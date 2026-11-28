@@ -132,6 +132,13 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
   del: <T>(path: string, query?: Query) => request<T>(path, { method: 'DELETE', query }),
   upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', form }),
+  /** A protected file (e.g. a private image) as an object URL; the caller revokes it. */
+  async objectUrl(path: string): Promise<string> {
+    const token = readToken();
+    const res = await fetch(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiRequestError('دریافت فایل ناموفق بود.', res.status, 'download_failed');
+    return URL.createObjectURL(await res.blob());
+  },
   /** Downloads a file the API generated, honouring the session token. */
   async download(path: string, query: Query, filename: string): Promise<void> {
     const token = readToken();

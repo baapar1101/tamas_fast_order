@@ -1356,3 +1356,115 @@ export const funnelMessages = pgTable('funnel_messages', {
   index('funnel_messages_created_idx').on(t.createdAt),
   uniqueIndex('funnel_messages_order_kind_key').on(t.orderId, t.kind),
 ]);
+
+/* ------------------------------------------------------------------ *
+ * Suppliers: daily price lists read from their Telegram channels
+ * ------------------------------------------------------------------ */
+
+/** A wholesale supplier whose price list is read (by AI) from its Telegram channel or an uploaded image. */
+export const suppliers = pgTable('suppliers', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 160 }).notNull(),
+  /** Public channel username without @, e.g. fardadhamrah. Empty: uploads only. */
+  telegramChannel: varchar('telegram_channel', { length: 64 }).notNull().default(''),
+  /** A post is a price list when its caption contains this text. */
+  captionKeyword: varchar('caption_keyword', { length: 120 }).notNull().default('لیست قیمت'),
+  priceUnit: varchar('price_unit', { length: 10 }).notNull().default('toman'),
+  /** The list's numbers times this = the price in priceUnit (1000 when a list says «۱۹۰٬۰۰۰» for 190 million). */
+  priceMultiplier: integer('price_multiplier').notNull().default(1),
+  isActive: boolean('is_active').notNull().default(true),
+  /** Apply formula prices to matched products as soon as a new list is read. */
+  autoApply: boolean('auto_apply').notNull().default(false),
+  lastMessageId: integer('last_message_id').notNull().default(0),
+  lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+  lastError: varchar('last_error', { length: 1000 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('suppliers_name_key').on(t.name)]);
+
+/** One price-list image and what the AI read from it. */
+export const supplierPriceLists = pgTable('supplier_price_lists', {
+  id: serial('id').primaryKey(),
+  supplierId: integer('supplier_id').notNull().references(() => suppliers.id, { onDelete: 'cascade' }),
+  /** telegram | upload */
+  source: varchar('source', { length: 16 }).notNull().default('telegram'),
+  telegramMessageId: integer('telegram_message_id'),
+  caption: text('caption').notNull().default(''),
+  postedAt: timestamp('posted_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Private storage key of the image. */
+  imageKey: varchar('image_key', { length: 500 }),
+  /** pending | extracting | ready | failed */
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  aiProvider: varchar('ai_provider', { length: 24 }),
+  aiModel: varchar('ai_model', { length: 120 }),
+  error: varchar('error', { length: 1000 }),
+  itemCount: integer('item_count').notNull().default(0),
+  extractedAt: timestamp('extracted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('supplier_price_lists_message_key').on(t.supplierId, t.telegramMessageId),
+  index('supplier_price_lists_supplier_idx').on(t.supplierId, t.postedAt),
+]);
+
+/** One row of a supplier list, optionally matched to a site product. */
+export const supplierPriceItems = pgTable('supplier_price_items', {
+  id: serial('id').primaryKey(),
+  listId: integer('list_id').notNull().references(() => supplierPriceLists.id, { onDelete: 'cascade' }),
+  supplierId: integer('supplier_id').notNull().references(() => suppliers.id, { onDelete: 'cascade' }),
+  section: varchar('section', { length: 120 }).notNull().default(''),
+  title: varchar('title', { length: 300 }).notNull(),
+  color: varchar('color', { length: 80 }).notNull().default(''),
+  /** Supplier price in toman; null when the row has no readable price. */
+  price: bigint('price', { mode: 'number' }),
+  priceText: varchar('price_text', { length: 80 }).notNull().default(''),
+  inStock: boolean('in_stock').notNull().default(true),
+  matchKey: varchar('match_key', { length: 300 }).notNull(),
+  productDbId: integer('product_db_id').references(() => products.id, { onDelete: 'set null' }),
+  /** auto | manual | '' */
+  matchSource: varchar('match_source', { length: 12 }).notNull().default(''),
+  matchScore: integer('match_score').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('supplier_price_items_list_idx').on(t.listId),
+  index('supplier_price_items_product_idx').on(t.productDbId),
+]);
+
+/** Remembered admin decisions: this supplier row is that product (null product = ignore the row). */
+export const supplierProductLinks = pgTable('supplier_product_links', {
+  id: serial('id').primaryKey(),
+  supplierId: integer('supplier_id').notNull().references(() => suppliers.id, { onDelete: 'cascade' }),
+  matchKey: varchar('match_key', { length: 300 }).notNull(),
+  productDbId: integer('product_db_id').references(() => products.id, { onDelete: 'cascade' }),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('supplier_product_links_key').on(t.supplierId, t.matchKey)]);
+
+/** Consumer-price formulas: the first active rule (by priority) that fits a row prices it. */
+export const supplierPriceRules = pgTable('supplier_price_rules', {
+  id: serial('id').primaryKey(),
+  /** Null: applies to every supplier. */
+  supplierId: integer('supplier_id').references(() => suppliers.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 160 }).notNull(),
+  priority: integer('priority').notNull().default(100),
+  /** Comma-separated words; the rule fits when any appears in the row's section or title. Empty: every row. */
+  matchText: varchar('match_text', { length: 300 }).notNull().default(''),
+  minCost: bigint('min_cost', { mode: 'number' }),
+  maxCost: bigint('max_cost', { mode: 'number' }),
+  formula: varchar('formula', { length: 500 }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('supplier_price_rules_supplier_idx').on(t.supplierId, t.priority)]);
+
+/** Every site price changed from a supplier list, so a change can be traced or undone. */
+export const supplierPriceChanges = pgTable('supplier_price_changes', {
+  id: serial('id').primaryKey(),
+  itemId: integer('item_id').references(() => supplierPriceItems.id, { onDelete: 'set null' }),
+  productDbId: integer('product_db_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  cost: bigint('cost', { mode: 'number' }).notNull(),
+  oldPrice: bigint('old_price', { mode: 'number' }).notNull(),
+  newPrice: bigint('new_price', { mode: 'number' }).notNull(),
+  ruleId: integer('rule_id').references(() => supplierPriceRules.id, { onDelete: 'set null' }),
+  appliedBy: integer('applied_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('supplier_price_changes_product_idx').on(t.productDbId, t.createdAt)]);

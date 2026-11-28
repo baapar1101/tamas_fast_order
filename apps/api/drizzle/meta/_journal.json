@@ -253,6 +253,13 @@
       "when": 1795708800000,
       "tag": "0035_sms_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795795200000,
+      "tag": "0036_suppliers",
+      "breakpoints": true
     }
   ]
 }

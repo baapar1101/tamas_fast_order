@@ -12,6 +12,7 @@ import { runScheduledTelegramBackup } from './services/telegram-backup.js';
 import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
+import { checkAllSupplierChannels } from './services/suppliers.js';
 import { pruneFunnelEvents, runFunnelAutomation } from './services/funnel.js';
 
 /**
@@ -45,6 +46,24 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
     };
     timers.push(setTimeout(() => void smsInbox(), 20_000));
     timers.push(setInterval(() => void smsInbox(), env.PAYAMRESAN_INBOX_POLL_SECONDS * 1000));
+  }
+
+  if (env.SUPPLIER_TELEGRAM_POLL_SECONDS > 0) {
+    // Suppliers' channels: a new price-list post is downloaded, read by AI and matched.
+    const supplierChannels = async () => {
+      try {
+        const result = await checkAllSupplierChannels();
+        if (Array.isArray(result)) {
+          const fresh = result.reduce((n, r) => n + r.newLists.length + r.updatedLists.length, 0);
+          if (fresh > 0) log.info({ fresh }, 'supplier price lists received');
+          for (const r of result) if (r.error) log.warn({ supplierId: r.supplierId, error: r.error }, 'supplier channel check failed');
+        }
+      } catch (err) {
+        log.warn({ err }, 'supplier channel check failed');
+      }
+    };
+    timers.push(setTimeout(() => void supplierChannels(), 60_000));
+    timers.push(setInterval(() => void supplierChannels(), env.SUPPLIER_TELEGRAM_POLL_SECONDS * 1000));
   }
 
   if (env.SHEETS_ENABLED && env.SHEETS_SYNC_INTERVAL_SECONDS > 0) {

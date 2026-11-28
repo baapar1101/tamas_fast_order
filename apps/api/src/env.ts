@@ -37,6 +37,24 @@ const envSchema = z.object({
   PAYAMRESAN_BASE_URL: z.string().url().default('https://api.sms-webservice.com/api/V3'),
   /** How often the server pulls the Payam Resan v4 inbox (GetInbox); 0 turns polling off. */
   PAYAMRESAN_INBOX_POLL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+
+  /** Supplier price lists: AI keys (server only; the admin panel picks provider and model). */
+  ANTHROPIC_API_KEY: z.string().default(''),
+  OPENAI_API_KEY: z.string().default(''),
+  GEMINI_API_KEY: z.string().default(''),
+  /** Any OpenAI-compatible gateway (AvalAI, GapGPT, OpenRouter…), e.g. https://api.avalai.ir/v1 */
+  OPENAI_COMPATIBLE_BASE_URL: z.string().default(''),
+  OPENAI_COMPATIBLE_API_KEY: z.string().default(''),
+  /** Optional socks5:// or http(s):// proxy for the AI calls. */
+  SUPPLIER_AI_PROXY_URL: z.string().default(''),
+  /** Telegram user account that reads suppliers' channels (from my.telegram.org + scripts/telegram-login.mjs). */
+  TELEGRAM_API_ID: z.coerce.number().int().min(0).default(0),
+  TELEGRAM_API_HASH: z.string().default(''),
+  TELEGRAM_USER_SESSION: z.string().default(''),
+  /** socks5://host:port for the Telegram user client; falls back to the Telegram bot proxy setting. */
+  TELEGRAM_USER_PROXY_URL: z.string().default(''),
+  /** How often suppliers' channels are checked for a new list; 0 turns checking off. */
+  SUPPLIER_TELEGRAM_POLL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(300),
   MELIPAYAMAK_USERNAME: z.string().default(''),
   MELIPAYAMAK_API_KEY: z.string().default(''),
   MELIPAYAMAK_FROM: z.string().default(''),

@@ -1,0 +1,303 @@
+import https from 'node:https';
+import { HttpsProxyAgent } from 'https-proxy-agent';
+import sharp from 'sharp';
+import { SocksProxyAgent } from 'socks-proxy-agent';
+import { env } from '../env.js';
+import { getAllSettings } from './settings.js';
+
+/**
+ * Reads a supplier's price-list image with whichever AI the admin picked:
+ * Claude, OpenAI, Gemini, or any OpenAI-compatible gateway (AvalAI, GapGPT,
+ * OpenRouter…). Keys live only in the server env; the admin panel stores just
+ * the chosen provider and model.
+ */
+
+export const AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'openai_compatible'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+export const DEFAULT_MODELS: Record<AiProvider, string> = {
+  anthropic: 'claude-sonnet-5-5',
+  openai: 'gpt-4.1',
+  gemini: 'gemini-2.5-flash',
+  openai_compatible: 'gpt-4.1',
+};
+
+export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
+  anthropic: 'Claude (Anthropic)',
+  openai: 'OpenAI',
+  gemini: 'Gemini (Google)',
+  openai_compatible: 'سرویس سازگار با OpenAI',
+};
+
+export interface AiConfig {
+  provider: AiProvider;
+  model: string;
+  apiKey: string;
+  baseUrl: string;
+  proxyUrl: string;
+}
+
+export const SETTING_PROVIDER = 'private_SUPPLIER_AI_PROVIDER';
+export const SETTING_MODEL = 'private_SUPPLIER_AI_MODEL';
+
+function keyFor(provider: AiProvider): string {
+  if (provider === 'anthropic') return env.ANTHROPIC_API_KEY;
+  if (provider === 'openai') return env.OPENAI_API_KEY;
+  if (provider === 'gemini') return env.GEMINI_API_KEY;
+  return env.OPENAI_COMPATIBLE_API_KEY;
+}
+
+function baseUrlFor(provider: AiProvider): string {
+  if (provider === 'anthropic') return 'https://api.anthropic.com/v1';
+  if (provider === 'openai') return 'https://api.openai.com/v1';
+  if (provider === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
+  return env.OPENAI_COMPATIBLE_BASE_URL.replace(/\/$/, '');
+}
+
+/** Which providers have a key on the server (never the keys themselves). */
+export function configuredProviders(): AiProvider[] {
+  return AI_PROVIDERS.filter((provider) => keyFor(provider) && baseUrlFor(provider));
+}
+
+export async function getAiConfig(): Promise<AiConfig | null> {
+  const settings = await getAllSettings();
+  const chosen = settings[SETTING_PROVIDER] as AiProvider | undefined;
+  const available = configuredProviders();
+  const provider = chosen && available.includes(chosen) ? chosen : available[0];
+  if (!provider) return null;
+  const model = (chosen === provider ? settings[SETTING_MODEL]?.trim() : '') || DEFAULT_MODELS[provider];
+  return { provider, model, apiKey: keyFor(provider), baseUrl: baseUrlFor(provider), proxyUrl: env.SUPPLIER_AI_PROXY_URL.trim() };
+}
+
+/* ----------------------------- Models ----------------------------- */
+
+export interface ExtractedItem {
+  section: string;
+  title: string;
+  color: string;
+  /** Digits as printed (before the supplier's multiplier), or null when no price is readable. */
+  price: number | null;
+  priceText: string;
+  inStock: boolean;
+}
+
+export interface ExtractedList {
+  date: string;
+  items: ExtractedItem[];
+}
+
+export class SupplierAiError extends Error {}
+
+/* ----------------------------- Prompt ----------------------------- */
+
+export const EXTRACTION_PROMPT = `You are reading a wholesale mobile-phone and accessory price list from an Iranian supplier (Persian/English).
+The images are consecutive horizontal slices of ONE tall image, top to bottom, with a small overlap: never output a row twice.
+Return ONLY JSON, no prose, in this shape:
+{"date":"1405/09/07","items":[{"section":"GALAXY A","title":"A17 6/128 Vietnam","color":"Black","price":"12450000","price_text":"12,450,000","in_stock":true}]}
+Rules:
+- One item per product row and colour. If a row lists several colours with one price, output one item per colour.
+- section: the column/block heading the row sits under (e.g. "GALAXY S", "XIAOMI", "IPHONE", "ACCESSORIES"). Keep it as printed.
+- title: the model text exactly as printed, including memory like 8/256 and region like Vietnam/India/CH. Do not translate.
+- color: the colour as printed (English or Persian); empty string if none.
+- price: digits only, exactly the number printed (no unit conversion). If the row shows two prices or a range, use the first one. Use null when the price cell is empty, crossed out, or says ناموجود / تماس / call.
+- price_text: the price cell text as printed.
+- in_stock: false when the row is marked unavailable (ناموجود, ❌, crossed out); otherwise true.
+- date: the list's date as printed (Persian calendar), or "" if not visible.
+Read every row of every column. Prefer precision: if a digit is unreadable, set price to null rather than guessing.`;
+
+/* ------------------------- Image preparation ------------------------- */
+
+export interface ImageSlice {
+  mediaType: 'image/jpeg';
+  base64: string;
+}
+
+/**
+ * Tall lists lose detail when a provider shrinks them to its pixel budget, so
+ * they are sent as overlapping horizontal slices of readable size.
+ */
+export async function sliceImage(buffer: Buffer): Promise<ImageSlice[]> {
+  const image = sharp(buffer, { failOn: 'none' }).rotate();
+  const meta = await image.metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (!width || !height) throw new SupplierAiError('تصویر لیست قیمت خوانده نشد.');
+  const sliceHeight = Math.max(600, Math.round(width * 1.1));
+  const overlap = Math.round(sliceHeight * 0.06);
+  const slices: ImageSlice[] = [];
+  for (let top = 0; top < height && slices.length < 8; top += sliceHeight - overlap) {
+    const h = Math.min(sliceHeight, height - top);
+    const data = await sharp(buffer, { failOn: 'none' }).rotate()
+      .extract({ left: 0, top, width, height: h })
+      .resize({ width: Math.min(width, 1800), withoutEnlargement: true })
+      .jpeg({ quality: 88 })
+      .toBuffer();
+    slices.push({ mediaType: 'image/jpeg', base64: data.toString('base64') });
+    if (top + h >= height) break;
+  }
+  return slices;
+}
+
+/* ------------------------------ HTTP ------------------------------ */
+
+function agentFor(proxyUrl: string): https.Agent | undefined {
+  if (!proxyUrl) return undefined;
+  if (/^socks/i.test(proxyUrl)) return new SocksProxyAgent(proxyUrl) as unknown as https.Agent;
+  return new HttpsProxyAgent(proxyUrl) as unknown as https.Agent;
+}
+
+export type JsonPost = (url: string, headers: Record<string, string>, body: unknown, proxyUrl: string) => Promise<{ status: number; json: unknown }>;
+
+/** POST JSON with a timeout; the error never contains the request headers (keys). */
+export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise((resolve, reject) => {
+  const payload = Buffer.from(JSON.stringify(body));
+  const target = new URL(url);
+  const req = https.request({
+    hostname: target.hostname,
+    port: target.port || 443,
+    path: `${target.pathname}${target.search}`,
+    method: 'POST',
+    agent: agentFor(proxyUrl),
+    headers: { 'content-type': 'application/json', 'content-length': String(payload.length), ...headers },
+    timeout: 180_000,
+  }, (res) => {
+    const chunks: Buffer[] = [];
+    res.on('data', (chunk: Buffer) => chunks.push(chunk));
+    res.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      let json: unknown;
+      try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 300) }; }
+      resolve({ status: res.statusCode ?? 0, json });
+    });
+  });
+  req.on('timeout', () => req.destroy(new SupplierAiError('پاسخ هوش مصنوعی بیش از حد طول کشید.')));
+  req.on('error', (error) => reject(error instanceof SupplierAiError ? error : new SupplierAiError(`اتصال به سرویس هوش مصنوعی ناموفق بود: ${error.message}`)));
+  req.end(payload);
+});
+
+/* --------------------------- Providers --------------------------- */
+
+function providerError(status: number, json: unknown): SupplierAiError {
+  const body = json as { error?: { message?: string } | string; message?: string };
+  const message = typeof body?.error === 'string' ? body.error : body?.error?.message ?? body?.message ?? '';
+  return new SupplierAiError(`سرویس هوش مصنوعی خطای ${status} داد${message ? `: ${String(message).slice(0, 300)}` : ''}`);
+}
+
+export function requestFor(config: AiConfig, slices: ImageSlice[]): { url: string; headers: Record<string, string>; body: unknown } {
+  if (config.provider === 'anthropic') {
+    return {
+      url: `${config.baseUrl}/messages`,
+      headers: { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' },
+      body: {
+        model: config.model,
+        max_tokens: 16000,
+        messages: [{
+          role: 'user',
+          content: [
+            ...slices.map((slice) => ({ type: 'image', source: { type: 'base64', media_type: slice.mediaType, data: slice.base64 } })),
+            { type: 'text', text: EXTRACTION_PROMPT },
+          ],
+        }],
+      },
+    };
+  }
+  if (config.provider === 'gemini') {
+    return {
+      url: `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`,
+      headers: { 'x-goog-api-key': config.apiKey },
+      body: {
+        contents: [{ role: 'user', parts: [...slices.map((slice) => ({ inline_data: { mime_type: slice.mediaType, data: slice.base64 } })), { text: EXTRACTION_PROMPT }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+      },
+    };
+  }
+  return {
+    url: `${config.baseUrl}/chat/completions`,
+    headers: { authorization: `Bearer ${config.apiKey}` },
+    body: {
+      model: config.model,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: EXTRACTION_PROMPT },
+          ...slices.map((slice) => ({ type: 'image_url', image_url: { url: `data:${slice.mediaType};base64,${slice.base64}`, detail: 'high' } })),
+        ],
+      }],
+    },
+  };
+}
+
+/** The model's text answer out of each provider's envelope. */
+export function responseText(provider: AiProvider, json: unknown): string {
+  const body = json as Record<string, any>;
+  if (provider === 'anthropic') {
+    return (Array.isArray(body?.content) ? body.content : []).filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('');
+  }
+  if (provider === 'gemini') {
+    return (body?.candidates?.[0]?.content?.parts ?? []).map((part: any) => part?.text ?? '').join('');
+  }
+  return String(body?.choices?.[0]?.message?.content ?? '');
+}
+
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+function digitsOnly(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value)
+    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)))
+    .replace(/[^\d]/g, '');
+  if (!text || text.length > 15) return null;
+  const n = Number(text);
+  return n > 0 ? n : null;
+}
+
+/** Parses the model's JSON (tolerating code fences or prose around it) into clean items. */
+export function parseExtraction(text: string): ExtractedList {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new SupplierAiError('پاسخ هوش مصنوعی JSON نبود.');
+  let data: any;
+  try {
+    data = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new SupplierAiError('JSON پاسخ هوش مصنوعی ناقص بود (احتمالاً پاسخ بریده شده است).');
+  }
+  const rows: any[] = Array.isArray(data?.items) ? data.items : [];
+  const seen = new Set<string>();
+  const items: ExtractedItem[] = [];
+  for (const row of rows) {
+    const title = String(row?.title ?? '').trim().slice(0, 300);
+    if (!title) continue;
+    const item: ExtractedItem = {
+      section: String(row?.section ?? '').trim().slice(0, 120),
+      title,
+      color: String(row?.color ?? '').trim().slice(0, 80),
+      price: digitsOnly(row?.price),
+      priceText: String(row?.price_text ?? row?.price ?? '').trim().slice(0, 80),
+      inStock: row?.in_stock !== false,
+    };
+    // Overlapping slices can repeat a row; keep the first.
+    const key = `${item.section}|${item.title}|${item.color}|${item.price}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(item);
+  }
+  return { date: String(data?.date ?? '').trim().slice(0, 40), items };
+}
+
+/** Reads one price-list image. Throws SupplierAiError with a Persian message on failure. */
+export async function extractPriceList(image: Buffer, config: AiConfig, post: JsonPost = postJson): Promise<ExtractedList> {
+  const slices = await sliceImage(image);
+  const request = requestFor(config, slices);
+  const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
+  if (status < 200 || status >= 300) throw providerError(status, json);
+  const text = responseText(config.provider, json);
+  if (!text.trim()) throw new SupplierAiError('هوش مصنوعی پاسخی برنگرداند.');
+  const list = parseExtraction(text);
+  if (!list.items.length) throw new SupplierAiError('هوش مصنوعی هیچ ردیفی از لیست نخواند.');
+  return list;
+}

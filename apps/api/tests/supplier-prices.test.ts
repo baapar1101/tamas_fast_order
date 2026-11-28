@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import sharp from 'sharp';
+import { compileFormula, consumerPrice, FormulaError, pickRule, type PriceRule } from '../src/services/supplier-pricing.js';
+import { bestMatch, matchScore, supplierMatchKey } from '../src/services/supplier-matching.js';
+import { extractPriceList, parseExtraction, requestFor, responseText, type AiConfig } from '../src/services/supplier-ai.js';
+import { gramProxy, isOriginalFileFor, isPriceListPost, type ChannelPost } from '../src/services/supplier-telegram.js';
+import { toToman } from '../src/services/suppliers.js';
+
+/* ------------------------------ formulas ------------------------------ */
+
+test('formulas use cost, arithmetic and rounding to a step', () => {
+  assert.equal(compileFormula('cost * 1.05').run(10_000_000), 10_500_000);
+  assert.equal(compileFormula('round(cost * 1.04 + 150000, 10000)').run(12_345_000), 12_990_000);
+  assert.equal(compileFormula('ceil(cost + cost * 3 / 100, 100000)').run(20_010_000), 20_700_000);
+  assert.equal(compileFormula('max(cost + 300000, cost * 1.02)').run(10_000_000), 10_300_000);
+  assert.equal(compileFormula('قیمت × ۱٫۱').run(1000), 1100);
+  assert.equal(compileFormula('(cost + 1_000) * 2').run(500), 3000);
+  assert.equal(compileFormula('-(-cost)').run(7), 7);
+});
+
+test('formulas never run code and explain mistakes in Persian', () => {
+  for (const bad of ['process.exit()', 'cost; 1', 'cost * ', 'foo(cost)', 'bar + 1', '12000', 'round(cost, 0)', '']) {
+    assert.throws(() => compileFormula(bad).run(1000), FormulaError, bad);
+  }
+  assert.throws(() => compileFormula('cost / (cost - cost)').run(5), FormulaError);
+});
+
+const rule = (over: Partial<PriceRule>): PriceRule => ({
+  id: 1, supplierId: null, name: 'پایه', priority: 100, matchText: '', minCost: null, maxCost: null, formula: 'cost * 1.05', isActive: true, ...over,
+});
+
+test('the supplier-specific, most urgent fitting rule prices a row', () => {
+  const rules = [
+    rule({ id: 1, name: 'همه', formula: 'cost * 1.05' }),
+    rule({ id: 2, name: 'آیفون', matchText: 'iphone, آیفون', priority: 10, formula: 'cost + 2000000' }),
+    rule({ id: 3, name: 'فرداد', supplierId: 7, priority: 500, minCost: 50_000_000, formula: 'cost * 1.02' }),
+    rule({ id: 4, name: 'خاموش', priority: 1, isActive: false, formula: 'cost * 9' }),
+  ];
+  const row = { section: 'IPHONE', title: '17 Pro Max 256 CH', supplierId: 3, cost: 120_000_000 };
+  assert.equal(pickRule(rules, row)?.name, 'آیفون');
+  assert.equal(pickRule(rules, { ...row, supplierId: 7 })?.name, 'فرداد');
+  assert.equal(pickRule(rules, { ...row, supplierId: 7, cost: 10_000_000 })?.name, 'آیفون');
+  assert.equal(pickRule(rules, { section: 'GALAXY A', title: 'A17', supplierId: 3, cost: 10_000_000 })?.name, 'همه');
+  assert.deepEqual(consumerPrice(rules, row)?.price, 122_000_000);
+  assert.equal(consumerPrice([rule({ matchText: 'xiaomi' })], row), null);
+});
+
+test('supplier numbers become toman with the list multiplier and unit', () => {
+  assert.equal(toToman(190_000, { priceMultiplier: 1000, priceUnit: 'toman' }), 190_000_000);
+  assert.equal(toToman(1_900_000_000, { priceMultiplier: 1, priceUnit: 'rial' }), 190_000_000);
+  assert.equal(toToman(null, { priceMultiplier: 1000, priceUnit: 'toman' }), null);
+});
+
+/* ------------------------------ matching ------------------------------ */
+
+const site = [
+  { id: 1, title: 'Galaxy A17 128/6 GB Vietnam', color: 'مشکی', model: 'GALAXY A17 128/6 GB Vietnam' },
+  { id: 2, title: 'Galaxy A17 128/6 GB Vietnam', color: 'خاکستری', model: null },
+  { id: 3, title: 'Galaxy A17 128/4 GB Vietnam', color: 'مشکی', model: null },
+  { id: 4, title: 'Galaxy A17 128/6 GB India', color: 'مشکی', model: null },
+  { id: 5, title: 'كاور متفرقه مدل گارد پاستيلي گوشي Samsung Galaxy A17ميكس', color: null, model: null },
+  { id: 6, title: 'iPhone 17 Pro 5G 256/12 GB CH/A', color: 'نارنجی', model: null },
+  { id: 7, title: 'iPhone 17 Pro Max 5G 256/12 GB CH/A', color: 'نارنجی', model: null },
+  { id: 8, title: 'Galaxy A17 5G 128/6 GB Vietnam', color: 'آبی', model: null },
+];
+
+test('a supplier row matches the one product with the same model, memory, region and colour', () => {
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A17 6/128 Vietnam', color: 'Black' }, site)?.productId, 1);
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A17 6/128 Vietnam', color: 'Gray' }, site)?.productId, 2);
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A17 4/128 Vietnam', color: 'Black' }, site)?.productId, 3);
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A17 6/128 India', color: 'مشکی' }, site)?.productId, 4);
+  assert.equal(bestMatch({ section: 'IPHONE', title: '17 Pro 256 CH', color: 'Cosmic Orange' }, site)?.productId, 6);
+  assert.equal(bestMatch({ section: 'IPHONE', title: '17 Pro Max 256 CH', color: 'Orange' }, site)?.productId, 7);
+});
+
+test('covers, other variants and ambiguous rows are never matched automatically', () => {
+  assert.equal(matchScore({ section: 'GALAXY A', title: 'A17 6/128', color: '' }, site[4]!), 0);
+  assert.equal(matchScore({ section: 'IPHONE', title: '17 Pro 256', color: '' }, site[6]!), 0);
+  // No colour and no region: several A17 6/128 products fit equally.
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A17 6/128', color: '' }, site), null);
+  assert.equal(bestMatch({ section: 'GALAXY A', title: 'A18 6/128 Vietnam', color: 'Black' }, site), null);
+});
+
+test('the match key is stable across Arabic/Persian letters and spacing', () => {
+  assert.equal(supplierMatchKey({ section: 'GALAXY A', title: 'A17  6/128', color: 'مشكي' }), supplierMatchKey({ section: 'galaxy a', title: 'A17 6/128', color: 'مشکی' }));
+});
+
+/* ------------------------------ AI ------------------------------ */
+
+test('the model answer is parsed leniently and duplicates from slice overlap dropped', () => {
+  const list = parseExtraction('```json\n{"date":"۱۴۰۵/۰۹/۰۷","items":[' +
+    '{"section":"GALAXY A","title":"A17 6/128","color":"Black","price":"۱۲٬۴۵۰٬۰۰۰","price_text":"12,450,000","in_stock":true},' +
+    '{"section":"GALAXY A","title":"A17 6/128","color":"Black","price":"12450000","price_text":"12,450,000"},' +
+    '{"section":"IPHONE","title":"17 Pro","color":"","price":null,"price_text":"❌","in_stock":false},' +
+    '{"title":""}]}\n```');
+  assert.equal(list.date, '۱۴۰۵/۰۹/۰۷');
+  assert.equal(list.items.length, 2);
+  assert.equal(list.items[0]!.price, 12_450_000);
+  assert.equal(list.items[1]!.price, null);
+  assert.equal(list.items[1]!.inStock, false);
+  assert.throws(() => parseExtraction('sorry, I cannot read this'));
+});
+
+const configs: AiConfig[] = [
+  { provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.anthropic.com/v1', proxyUrl: '' },
+  { provider: 'openai', model: 'gpt-4.1', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.openai.com/v1', proxyUrl: '' },
+  { provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'YOUR_API_KEY', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', proxyUrl: '' },
+  { provider: 'openai_compatible', model: 'gpt-4.1', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.example.ir/v1', proxyUrl: '' },
+];
+
+const answers: Record<string, unknown> = {
+  anthropic: { content: [{ type: 'text', text: '{"date":"","items":[{"title":"A17","price":"100"}]}' }] },
+  openai: { choices: [{ message: { content: '{"date":"","items":[{"title":"A17","price":"100"}]}' } }] },
+  gemini: { candidates: [{ content: { parts: [{ text: '{"date":"","items":[{"title":"A17","price":"100"}]}' }] } }] },
+  openai_compatible: { choices: [{ message: { content: '{"date":"","items":[{"title":"A17","price":"100"}]}' } }] },
+};
+
+test('every provider gets its own request shape, key outside the URL, and its answer is read', async () => {
+  const image = await sharp({ create: { width: 400, height: 1400, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  for (const config of configs) {
+    const seen: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
+    const list = await extractPriceList(image, config, async (url, headers, body) => {
+      seen.push({ url, headers, body });
+      return { status: 200, json: answers[config.provider] };
+    });
+    assert.equal(list.items[0]!.title, 'A17', config.provider);
+    assert.equal(seen.length, 1);
+    assert.ok(!seen[0]!.url.includes('YOUR_API_KEY'), `${config.provider} key must not be in the URL`);
+    assert.ok(Object.values(seen[0]!.headers).some((v) => v.includes('YOUR_API_KEY')));
+    const text = JSON.stringify(seen[0]!.body);
+    // A tall image is sent as several slices.
+    assert.ok((text.match(/base64/g)?.length ?? 0) + (text.match(/"data":"/g)?.length ?? 0) >= 2, config.provider);
+  }
+  assert.equal(responseText('anthropic', { content: [{ type: 'thinking' }, { type: 'text', text: 'x' }] }), 'x');
+  assert.equal(requestFor(configs[3]!, []).url, 'https://api.example.ir/v1/chat/completions');
+});
+
+test('a provider error is reported without the key', async () => {
+  const image = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+  await assert.rejects(
+    extractPriceList(image, configs[0]!, async () => ({ status: 401, json: { error: { message: 'invalid x-api-key' } } })),
+    (error: Error) => error.message.includes('401') && !error.message.includes('YOUR_API_KEY'),
+  );
+});
+
+/* ------------------------------ Telegram ------------------------------ */
+
+const post = (over: Partial<ChannelPost>): ChannelPost => ({ id: 100, date: new Date('2026-11-28T17:00:00Z'), caption: '', kind: 'photo', mimeType: 'image/jpeg', ...over });
+
+test('only image posts whose caption has the keyword are price lists', () => {
+  assert.equal(isPriceListPost(post({ caption: '🔥لیست قیمت مجموعه فردادهمراه🔥\n📆 تاریخ :1405/09/07' }), 'لیست قيمت'), true);
+  assert.equal(isPriceListPost(post({ caption: 'Honor 600 lite 8/256', kind: 'none', mimeType: '' }), 'لیست قیمت'), false);
+  assert.equal(isPriceListPost(post({ caption: 'سلام' }), 'لیست قیمت'), false);
+  assert.equal(isPriceListPost(post({ caption: 'لیست قیمت', kind: 'document', mimeType: 'application/pdf' }), 'لیست قیمت'), false);
+});
+
+test('an uncaptioned image file soon after the list is its original copy', () => {
+  const list = { postedAt: new Date('2026-11-28T17:00:00Z'), telegramMessageId: 100 };
+  assert.equal(isOriginalFileFor(post({ id: 106, kind: 'document', mimeType: 'image/png', date: new Date('2026-11-28T17:38:00Z') }), list), true);
+  assert.equal(isOriginalFileFor(post({ id: 106, kind: 'document', mimeType: 'image/png', date: new Date('2026-11-28T20:00:00Z') }), list), false);
+  assert.equal(isOriginalFileFor(post({ id: 106, kind: 'photo', date: new Date('2026-11-28T17:10:00Z') }), list), false);
+  assert.equal(isOriginalFileFor(post({ id: 99, kind: 'document', mimeType: 'image/png' }), list), false);
+});
+
+test('a SOCKS proxy URL becomes GramJS proxy options', () => {
+  assert.deepEqual(gramProxy('socks5://127.0.0.1:10808'), { ip: '127.0.0.1', port: 10808, socksType: 5 });
+  assert.deepEqual(gramProxy('socks5://u:p%40ss@10.0.0.2:1080'), { ip: '10.0.0.2', port: 1080, socksType: 5, username: 'u', password: 'p@ss' });
+  assert.equal(gramProxy('http://proxy:8080'), undefined);
+  assert.equal(gramProxy(''), undefined);
+});

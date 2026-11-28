@@ -49,6 +49,7 @@ const CrmChatPage = lazy(() => import('./pages/CrmChatPage').then((m) => ({ defa
 const CreditApplicationsPage = lazy(() => import('./pages/CreditApplicationsPage').then((m) => ({ default: m.CreditApplicationsPage })));
 const CatalogExportPage = lazy(() => import('./pages/CatalogExportPage').then((m) => ({ default: m.CatalogExportPage })));
 const TargetSitesPage = lazy(() => import('./pages/TargetSitesPage').then((m) => ({ default: m.TargetSitesPage })));
+const SuppliersPage = lazy(() => import('./pages/SuppliersPage').then((m) => ({ default: m.SuppliersPage })));
 const WalletsPage = lazy(() => import('./pages/WalletsPage').then((m) => ({ default: m.WalletsPage })));
 const ProductImportPage = lazy(() => import('./pages/ProductImportPage').then((m) => ({ default: m.ProductImportPage })));
 const ProductContentImportPage = lazy(() => import('./pages/ProductContentImportPage').then((m) => ({ default: m.ProductContentImportPage })));
@@ -239,6 +240,16 @@ const NAV_MAIN = [
       <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v8m-4-4h8" />
+      </svg>
+    ),
+    requiredPermission: 'manage_products',
+  },
+  {
+    to: '/admin/suppliers',
+    label: 'تامین‌کنندگان',
+    icon: (
+      <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
       </svg>
     ),
     requiredPermission: 'manage_products',
@@ -471,7 +482,7 @@ const NAV_GROUPS = [
     id: 'catalog',
     label: 'کالا و کاتالوگ',
     description: 'محصول، دسته‌بندی، انبار و انتشار',
-    paths: ['/admin/products', '/admin/bundles', '/admin/categories', '/admin/brands', '/admin/attributes', '/admin/warehouses', '/admin/sync', '/admin/product-import', '/admin/product-content-import', '/admin/catalog-export', '/admin/price-lists', '/admin/target-sites'],
+    paths: ['/admin/products', '/admin/bundles', '/admin/categories', '/admin/brands', '/admin/attributes', '/admin/warehouses', '/admin/sync', '/admin/product-import', '/admin/product-content-import', '/admin/catalog-export', '/admin/price-lists', '/admin/target-sites', '/admin/suppliers'],
     iconPath: 'M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m-.375 0h17.25M9 11.25h6m-6 3h6',
   },
   {
@@ -1028,6 +1039,7 @@ export default function AdminApp() {
             <Route path="attributes" element={<AttributesPage />} />
             <Route path="warehouses" element={<WarehousesPage />} />
             <Route path="target-sites" element={<TargetSitesPage />} />
+            <Route path="suppliers" element={<SuppliersPage />} />
             <Route path="slides" element={<SlidesPage />} />
             <Route path="landing" element={<LandingEditorPage />} />
             <Route path="flash-sale" element={<FlashSalePage />} />
