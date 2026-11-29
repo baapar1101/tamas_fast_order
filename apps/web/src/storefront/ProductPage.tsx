@@ -22,7 +22,6 @@ import { IncompleteProfilePopup } from './IncompleteProfilePopup';
 import { useBootstrap } from './hooks';
 import './storefront.css';
 import './product-page.css';
-import './black-friday.css';
 
 interface ProductDetailResponse {
   product: ProductDTO;
@@ -391,7 +390,6 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 }}
               />
             </button>
-            {selected.ribbon === BLACK_FRIDAY_RIBBON && <div className="black-friday-image-label">{BLACK_FRIDAY_RIBBON}</div>}
             {images.length > 1 && (
               <div className="pp-thumbs">
                 {images.map((src, index) => (

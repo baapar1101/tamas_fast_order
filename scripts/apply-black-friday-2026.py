@@ -156,6 +156,10 @@ def main(apply: bool, approved_hash: str | None) -> None:
         raise SystemExit('TAMAS_ADMIN_TOKEN is not set; no changes were sent.')
     for index, row in enumerate(plan, start=1):
         sku = row['sku']
+        if (row['current_price'] == row['sale_price'] and row['current_old_price'] == row['regular_price'] and
+                row['current_ribbon'] == RIBBON and row['current_sell_type'] == 'فقط نقدی'):
+            print(f'{index}/{len(plan)} SKU {sku} already applied')
+            continue
         detail = api('/catalog/products/' + urllib.parse.quote(str(row['productId']), safe=''))['product']
         if (detail.get('sku') != sku or int(detail['price']) != row['current_price'] or
                 (detail.get('oldPrice') or '') != row['current_old_price'] or
