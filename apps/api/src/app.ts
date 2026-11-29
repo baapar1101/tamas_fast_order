@@ -43,6 +43,7 @@ import { accessGroupsRoutes } from './routes/admin/access-groups.js';
 import { smsRoutes } from './routes/admin/sms.js';
 import { smsInboxRoutes } from './routes/admin/sms-inbox.js';
 import { supplierRoutes } from './routes/admin/suppliers.js';
+import { supplierConfigRoutes } from './routes/admin/supplier-config.js';
 import authRoutes from './routes/auth.js';
 import catalogRoutes from './routes/catalog.js';
 import orderRoutes from './routes/orders.js';
@@ -215,6 +216,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(smsRoutes);
         await api.register(smsInboxRoutes);
         await api.register(supplierRoutes);
+        await api.register(supplierConfigRoutes);
         await api.register(crmRoutes); // <-- CRM integration routes
         await api.register(creditRoutes);
         await api.register(adminCreditRoutes);

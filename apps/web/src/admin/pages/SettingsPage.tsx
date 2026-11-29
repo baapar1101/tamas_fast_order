@@ -7,6 +7,7 @@ import './settings-layout.css';
 import { PaymentMethodsSettings } from '../components/PaymentMethodsSettings';
 import { PaymentTermsSettings } from '../components/PaymentTermsSettings';
 import { FestivalSettings } from '../components/FestivalSettings';
+import { SupplierIntegrationSettings } from '../components/SupplierIntegrationSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState, TableState } from '../components/AdminState';
 import {
@@ -183,7 +184,7 @@ const KNOWN_SETTINGS = [
   { key: 'store_address', label: 'آدرس فروشگاه', textarea: true },
 ] as const;
 
-type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'tools' | 'logs';
+type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'tools' | 'logs';
 
 const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: string; hint: string }[] }[] = [
   {
@@ -215,6 +216,7 @@ const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: stri
     tabs: [
       { id: 'crm', label: 'CRM و همگام‌سازی', hint: 'اتصال، وضعیت و همگام‌سازی دستی' },
       { id: 'arvan', label: 'اروان کلاد و جذب', hint: 'تحلیل بازدید و لینک‌های رهگیری' },
+      { id: 'suppliers-ai', label: 'هوش مصنوعی و تامین‌کنندگان', hint: 'کلید و آدرس API، پروکسی، حساب تلگرام و تست' },
     ],
   },
   {
@@ -530,6 +532,8 @@ export function SettingsPage() {
       )}
 
       {activeTab === 'festival' && <FestivalSettings />}
+
+      {activeTab === 'suppliers-ai' && <SupplierIntegrationSettings />}
 
       {activeTab === 'payment-terms' && (
         <PaymentTermsSettings

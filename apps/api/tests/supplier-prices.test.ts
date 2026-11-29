@@ -169,3 +169,45 @@ test('a SOCKS proxy URL becomes GramJS proxy options', () => {
   assert.equal(gramProxy('http://proxy:8080'), undefined);
   assert.equal(gramProxy(''), undefined);
 });
+
+/* ------------------------------ settings view ------------------------------ */
+
+test('the settings view shows whether secrets are set, never the secrets', async () => {
+  const { configView, isSupplierSettingKey, proxyHint, secretHint } = await import('../src/services/supplier-config.js');
+  const set = (value: string, source: 'panel' | 'env' | 'default' | null = 'panel') => ({ value, source });
+  const view = configView({
+    provider: 'anthropic',
+    model: '',
+    ai: {
+      anthropic: { apiKey: set('sk-ant-SECRET-1234'), baseUrl: set('https://relay.example.ir/anthropic/v1') },
+      openai: { apiKey: set('sk-OPENAI-SECRET-9999', 'env'), baseUrl: set('https://api.openai.com/v1', 'default') },
+      gemini: { apiKey: set('', null), baseUrl: set('https://generativelanguage.googleapis.com/v1beta', 'default') },
+      openai_compatible: { apiKey: set('compat-SECRET-5555'), baseUrl: set('', null) },
+    },
+    aiProxyUrl: set('socks5://user:PROXYPASS@10.0.0.1:1080'),
+    telegram: { apiId: set('123456'), apiHash: set('abcdefSECRETHASH0000'), session: set('1BVtsSESSIONSECRET'), proxyUrl: set('', null) },
+  });
+  const json = JSON.stringify(view);
+  for (const secret of ['sk-ant-SECRET', 'sk-OPENAI-SECRET', 'compat-SECRET', 'PROXYPASS', 'SECRETHASH', 'SESSIONSECRET']) assert.ok(!json.includes(secret), secret);
+  assert.equal(view.providers.find((p) => p.id === 'anthropic')?.keyHint, '…1234');
+  assert.equal(view.providers.find((p) => p.id === 'anthropic')?.baseUrl, 'https://relay.example.ir/anthropic/v1');
+  assert.equal(view.providers.find((p) => p.id === 'openai_compatible')?.ready, false);
+  assert.equal(view.providers.find((p) => p.id === 'gemini')?.ready, false);
+  assert.equal(view.telegram.hasSession, true);
+  assert.equal(view.aiProxy.hint, 'socks5://***@10.0.0.1:1080');
+  assert.equal(secretHint(''), '');
+  assert.equal(proxyHint('http://proxy:8080'), 'http://proxy:8080');
+  assert.equal(isSupplierSettingKey('private_AI_OPENAI_API_KEY'), true);
+  assert.equal(isSupplierSettingKey('private_TG_USER_SESSION'), true);
+  assert.equal(isSupplierSettingKey('store_name'), false);
+});
+
+test('the AI test is a tiny text request to the configured address', async () => {
+  const { pingAi, pingRequest } = await import('../src/services/supplier-ai.js');
+  const relay = { provider: 'openai' as const, model: 'gpt-4.1', apiKey: 'YOUR_API_KEY', baseUrl: 'https://relay.example.ir/v1', proxyUrl: '' };
+  assert.equal(pingRequest(relay).url, 'https://relay.example.ir/v1/chat/completions');
+  assert.equal(pingRequest({ ...relay, provider: 'anthropic', baseUrl: 'https://relay.example.ir/anthropic/v1' }).url, 'https://relay.example.ir/anthropic/v1/messages');
+  const result = await pingAi(relay, async () => ({ status: 200, json: { choices: [{ message: { content: 'OK' } }] } }));
+  assert.equal(result.reply, 'OK');
+  await assert.rejects(pingAi(relay, async () => ({ status: 404, json: { error: { message: 'model not found' } } })), /404/);
+});

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/Toast';
 import { AdminState, TableState } from '../components/AdminState';
@@ -22,11 +23,10 @@ interface Supplier {
   lastError: string | null;
   latestList: { id: number; status: ListStatus; postedAt: string; itemCount: number } | null;
 }
-interface AiProviderInfo { id: string; label: string; defaultModel: string }
 interface SuppliersResponse {
   suppliers: Supplier[];
   telegramConfigured: boolean;
-  ai: { provider: string | null; model: string | null; available: string[]; providers: AiProviderInfo[] };
+  ai: { provider: string | null; label: string | null; model: string | null };
 }
 interface PriceList {
   id: number;
@@ -99,7 +99,7 @@ export function SuppliersPage() {
     onError: (err: Error) => toast.error(err.message),
   });
   const data = overview.data;
-  const aiLabel = data?.ai.provider ? data.ai.providers.find((p) => p.id === data.ai.provider)?.label : null;
+  const aiLabel = data?.ai.label ?? null;
 
   return (
     <div className="a-page space-y-6">
@@ -226,7 +226,7 @@ function SuppliersTab({ data, loading }: { data: SuppliersResponse | undefined; 
             <button type="submit" className="a-btn a-btn--primary" disabled={save.isPending} aria-busy={save.isPending || undefined}>{save.isPending ? 'در حال ذخیره…' : editing ? 'ذخیرهٔ تغییرات' : 'افزودن'}</button>
           </div>
         </form>
-        {data && <AiCard ai={data.ai} />}
+        {data && <IntegrationCard data={data} />}
       </div>
 
       <ConfirmDialog
@@ -241,35 +241,15 @@ function SuppliersTab({ data, loading }: { data: SuppliersResponse | undefined; 
   );
 }
 
-function AiCard({ ai }: { ai: SuppliersResponse['ai'] }) {
-  const toast = useToast();
-  const client = useQueryClient();
-  const [provider, setProvider] = useState(ai.provider ?? '');
-  const [model, setModel] = useState(ai.model ?? '');
-  useEffect(() => { setProvider(ai.provider ?? ''); setModel(ai.model ?? ''); }, [ai.provider, ai.model]);
-  const save = useMutation({
-    mutationFn: () => api.put('/admin/suppliers/ai', { provider, model }),
-    onSuccess: () => { toast.ok('سرویس هوش مصنوعی ذخیره شد.'); void client.invalidateQueries({ queryKey: ['admin', 'suppliers'] }); },
-    onError: (err: Error) => toast.error(err.message),
-  });
-  const chosen = ai.providers.find((p) => p.id === provider);
+function IntegrationCard({ data }: { data: SuppliersResponse }) {
   return (
-    <section className="a-card space-y-3" aria-labelledby="supplier-ai-title">
-      <div className="a-card-head"><div><h2 id="supplier-ai-title" className="a-card-title">هوش مصنوعی خواندن لیست</h2><p className="a-card-desc">کلیدها فقط در env سرور است؛ اینجا فقط سرویس و مدل انتخاب می‌شود.</p></div></div>
-      {!ai.available.length ? (
-        <p className="a-note supplier-warning">هیچ کلیدی روی سرور نیست. یکی از ANTHROPIC_API_KEY، OPENAI_API_KEY، GEMINI_API_KEY یا OPENAI_COMPATIBLE_API_KEY (با OPENAI_COMPATIBLE_BASE_URL) را در env سرور بگذارید.</p>
-      ) : (
-        <>
-          <label className="a-field"><span className="a-label">سرویس</span>
-            <select className="a-select" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); }}>
-              {ai.providers.map((p) => <option key={p.id} value={p.id} disabled={!ai.available.includes(p.id)}>{p.label}{ai.available.includes(p.id) ? '' : ' (کلید ندارد)'}</option>)}
-            </select>
-          </label>
-          <label className="a-field"><span className="a-label">مدل</span><input className="a-input a-ltr" dir="ltr" value={model} onChange={(e) => setModel(e.target.value)} placeholder={chosen?.defaultModel ?? ''} /></label>
-          <p className="a-note">خالی بماند: {chosen?.defaultModel}</p>
-          <div className="flex justify-end"><button type="button" className="a-btn a-btn--primary" disabled={save.isPending || !provider} aria-busy={save.isPending || undefined} onClick={() => save.mutate()}>{save.isPending ? 'در حال ذخیره…' : 'ذخیره'}</button></div>
-        </>
-      )}
+    <section className="a-card space-y-3" aria-labelledby="supplier-integration-title">
+      <div className="a-card-head"><div><h2 id="supplier-integration-title" className="a-card-title">اتصال‌ها</h2><p className="a-card-desc">کلید و آدرس هوش مصنوعی، پروکسی و ورود حساب تلگرام در تنظیمات است و همان‌جا تست می‌شود.</p></div></div>
+      <ul className="space-y-2">
+        <li className="flex items-center justify-between gap-2"><span>هوش مصنوعی</span><span className={`a-badge ${data.ai.label ? 'a-badge--success' : 'a-badge--warning'}`}>{data.ai.label ? `${data.ai.label} · ${data.ai.model}` : 'تنظیم نشده'}</span></li>
+        <li className="flex items-center justify-between gap-2"><span>حساب تلگرام</span><span className={`a-badge ${data.telegramConfigured ? 'a-badge--success' : 'a-badge--warning'}`}>{data.telegramConfigured ? 'وصل' : 'وارد نشده'}</span></li>
+      </ul>
+      <div className="flex justify-end"><Link className="a-btn a-btn--secondary" to="/admin/settings?tab=suppliers-ai">تنظیمات و تست اتصال</Link></div>
     </section>
   );
 }

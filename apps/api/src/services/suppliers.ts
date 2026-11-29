@@ -231,7 +231,7 @@ export function isSupplierCheckRunning(): boolean {
 
 /** Every active supplier with a channel; used by the scheduler and the admin's «check now». */
 export async function checkAllSupplierChannels(reader: ChannelReader = telegramChannelReader): Promise<ChannelCheckReport[] | 'not_configured' | 'running'> {
-  if (!reader.configured) return 'not_configured';
+  if (!(await reader.configured())) return 'not_configured';
   if (checking) return 'running';
   checking = true;
   try {

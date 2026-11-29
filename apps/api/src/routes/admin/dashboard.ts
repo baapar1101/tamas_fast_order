@@ -9,10 +9,15 @@ import { recentAudit } from '../../services/audit.js';
 import { configureTelegramWebhook, TELEGRAM_EVENTS, testTelegramGroup } from '../../services/telegram.js';
 import { runTelegramBackup } from '../../services/telegram-backup.js';
 import { badRequest } from '../../lib/errors.js';
+import { isSupplierSettingKey } from '../../services/supplier-config.js';
 
-/** Each admin's own panel backdrop is managed from the panel itself, not listed here. */
+/**
+ * Each admin's own panel backdrop is managed from the panel itself, and the
+ * supplier AI/Telegram secrets have their own write-only screen: neither is
+ * listed (or echoed) here.
+ */
 function visibleSettings(all: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(ADMIN_BACKGROUND_SETTING_PREFIX)));
+  return Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(ADMIN_BACKGROUND_SETTING_PREFIX) && !isSupplierSettingKey(key)));
 }
 
 const routes: FastifyPluginAsync = async (app) => {

@@ -120,6 +120,28 @@
   border-color: var(--a-brand);
 }
 
+.supplier-provider {
+  padding: var(--ds-space-4);
+  border: 1px solid var(--a-border);
+  border-radius: var(--a-radius-inner, 12px);
+}
+
+.supplier-provider legend {
+  padding-inline: var(--ds-space-2);
+  color: var(--a-t1);
+}
+
+.supplier-ok {
+  color: var(--a-green);
+  font-size: var(--ds-text-sm);
+}
+
+.supplier-error-wrap {
+  color: var(--a-red);
+  font-size: var(--ds-text-sm);
+  overflow-wrap: anywhere;
+}
+
 label.a-btn.is-disabled {
   opacity: 0.5;
   pointer-events: none;

@@ -2,32 +2,23 @@ import https from 'node:https';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import sharp from 'sharp';
 import { SocksProxyAgent } from 'socks-proxy-agent';
-import { env } from '../env.js';
-import { getAllSettings } from './settings.js';
+import {
+  AI_PROVIDERS,
+  DEFAULT_MODELS,
+  loadSupplierConfig,
+  providerReady,
+  type AiProvider,
+  type SupplierConfig,
+} from './supplier-config.js';
+
+export { AI_PROVIDER_LABELS, AI_PROVIDERS, DEFAULT_MODELS, type AiProvider } from './supplier-config.js';
 
 /**
  * Reads a supplier's price-list image with whichever AI the admin picked:
  * Claude, OpenAI, Gemini, or any OpenAI-compatible gateway (AvalAI, GapGPT,
- * OpenRouter…). Keys live only in the server env; the admin panel stores just
- * the chosen provider and model.
+ * OpenRouter…). Keys and addresses come from the admin panel (private
+ * settings) or the server env; they never reach the browser.
  */
-
-export const AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'openai_compatible'] as const;
-export type AiProvider = (typeof AI_PROVIDERS)[number];
-
-export const DEFAULT_MODELS: Record<AiProvider, string> = {
-  anthropic: 'claude-sonnet-5-5',
-  openai: 'gpt-4.1',
-  gemini: 'gemini-2.5-flash',
-  openai_compatible: 'gpt-4.1',
-};
-
-export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
-  anthropic: 'Claude (Anthropic)',
-  openai: 'OpenAI',
-  gemini: 'Gemini (Google)',
-  openai_compatible: 'سرویس سازگار با OpenAI',
-};
 
 export interface AiConfig {
   provider: AiProvider;
@@ -37,36 +28,27 @@ export interface AiConfig {
   proxyUrl: string;
 }
 
-export const SETTING_PROVIDER = 'private_SUPPLIER_AI_PROVIDER';
-export const SETTING_MODEL = 'private_SUPPLIER_AI_MODEL';
-
-function keyFor(provider: AiProvider): string {
-  if (provider === 'anthropic') return env.ANTHROPIC_API_KEY;
-  if (provider === 'openai') return env.OPENAI_API_KEY;
-  if (provider === 'gemini') return env.GEMINI_API_KEY;
-  return env.OPENAI_COMPATIBLE_API_KEY;
+/** Providers with both a key and an address. */
+export async function configuredProviders(config?: SupplierConfig): Promise<AiProvider[]> {
+  const c = config ?? await loadSupplierConfig();
+  return AI_PROVIDERS.filter((provider) => providerReady(c, provider));
 }
 
-function baseUrlFor(provider: AiProvider): string {
-  if (provider === 'anthropic') return 'https://api.anthropic.com/v1';
-  if (provider === 'openai') return 'https://api.openai.com/v1';
-  if (provider === 'gemini') return 'https://generativelanguage.googleapis.com/v1beta';
-  return env.OPENAI_COMPATIBLE_BASE_URL.replace(/\/$/, '');
-}
-
-/** Which providers have a key on the server (never the keys themselves). */
-export function configuredProviders(): AiProvider[] {
-  return AI_PROVIDERS.filter((provider) => keyFor(provider) && baseUrlFor(provider));
-}
-
-export async function getAiConfig(): Promise<AiConfig | null> {
-  const settings = await getAllSettings();
-  const chosen = settings[SETTING_PROVIDER] as AiProvider | undefined;
-  const available = configuredProviders();
-  const provider = chosen && available.includes(chosen) ? chosen : available[0];
-  if (!provider) return null;
-  const model = (chosen === provider ? settings[SETTING_MODEL]?.trim() : '') || DEFAULT_MODELS[provider];
-  return { provider, model, apiKey: keyFor(provider), baseUrl: baseUrlFor(provider), proxyUrl: env.SUPPLIER_AI_PROXY_URL.trim() };
+/** The config for one provider (for a test) or the admin's chosen one, falling back to the first ready provider. */
+export async function getAiConfig(only?: AiProvider): Promise<AiConfig | null> {
+  const config = await loadSupplierConfig();
+  const available = await configuredProviders(config);
+  const chosen = config.provider as AiProvider;
+  const provider = only ?? (available.includes(chosen) ? chosen : available[0]);
+  if (!provider || !available.includes(provider)) return null;
+  const model = (chosen === provider ? config.model : '') || DEFAULT_MODELS[provider];
+  return {
+    provider,
+    model,
+    apiKey: config.ai[provider].apiKey.value,
+    baseUrl: config.ai[provider].baseUrl.value.replace(/\/+$/, ''),
+    proxyUrl: config.aiProxyUrl.value,
+  };
 }
 
 /* ----------------------------- Models ----------------------------- */
@@ -170,6 +152,7 @@ export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise(
       resolve({ status: res.statusCode ?? 0, json });
     });
   });
+  req.setTimeout(180_000);
   req.on('timeout', () => req.destroy(new SupplierAiError('پاسخ هوش مصنوعی بیش از حد طول کشید.')));
   req.on('error', (error) => reject(error instanceof SupplierAiError ? error : new SupplierAiError(`اتصال به سرویس هوش مصنوعی ناموفق بود: ${error.message}`)));
   req.end(payload);
@@ -287,6 +270,40 @@ export function parseExtraction(text: string): ExtractedList {
     items.push(item);
   }
   return { date: String(data?.date ?? '').trim().slice(0, 40), items };
+}
+
+const PING_PROMPT = 'Reply with exactly: OK';
+
+/** The smallest text-only request each provider accepts; used by the panel's «test» button. */
+export function pingRequest(config: AiConfig): { url: string; headers: Record<string, string>; body: unknown } {
+  if (config.provider === 'anthropic') {
+    return {
+      url: `${config.baseUrl}/messages`,
+      headers: { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' },
+      body: { model: config.model, max_tokens: 16, messages: [{ role: 'user', content: PING_PROMPT }] },
+    };
+  }
+  if (config.provider === 'gemini') {
+    return {
+      url: `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`,
+      headers: { 'x-goog-api-key': config.apiKey },
+      body: { contents: [{ role: 'user', parts: [{ text: PING_PROMPT }] }], generationConfig: { maxOutputTokens: 16 } },
+    };
+  }
+  return {
+    url: `${config.baseUrl}/chat/completions`,
+    headers: { authorization: `Bearer ${config.apiKey}` },
+    body: { model: config.model, max_tokens: 16, messages: [{ role: 'user', content: PING_PROMPT }] },
+  };
+}
+
+/** Checks key, address, model and proxy with one tiny request. Throws SupplierAiError on failure. */
+export async function pingAi(config: AiConfig, post: JsonPost = postJson): Promise<{ reply: string; ms: number }> {
+  const started = Date.now();
+  const request = pingRequest(config);
+  const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
+  if (status < 200 || status >= 300) throw providerError(status, json);
+  return { reply: responseText(config.provider, json).trim().slice(0, 80), ms: Date.now() - started };
 }
 
 /** Reads one price-list image. Throws SupplierAiError with a Persian message on failure. */

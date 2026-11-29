@@ -5,17 +5,8 @@ import { db } from '../../db/client.js';
 import { supplierPriceLists, supplierPriceRules, suppliers } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { logAction } from '../../services/audit.js';
-import { setSettings } from '../../services/settings.js';
 import { openPrivateFile } from '../../services/private-storage.js';
-import {
-  AI_PROVIDER_LABELS,
-  AI_PROVIDERS,
-  configuredProviders,
-  DEFAULT_MODELS,
-  getAiConfig,
-  SETTING_MODEL,
-  SETTING_PROVIDER,
-} from '../../services/supplier-ai.js';
+import { AI_PROVIDER_LABELS, getAiConfig } from '../../services/supplier-ai.js';
 import { compileFormula, FormulaError } from '../../services/supplier-pricing.js';
 import { userClientConfigured } from '../../services/supplier-telegram.js';
 import {
@@ -75,13 +66,8 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
     return {
       ok: true,
       suppliers: await listSuppliersWithLatest(),
-      telegramConfigured: userClientConfigured(),
-      ai: {
-        provider: ai?.provider ?? null,
-        model: ai?.model ?? null,
-        available: configuredProviders(),
-        providers: AI_PROVIDERS.map((id) => ({ id, label: AI_PROVIDER_LABELS[id], defaultModel: DEFAULT_MODELS[id] })),
-      },
+      telegramConfigured: await userClientConfigured(),
+      ai: { provider: ai?.provider ?? null, label: ai ? AI_PROVIDER_LABELS[ai.provider] : null, model: ai?.model ?? null },
     };
   });
 
@@ -235,16 +221,6 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
   app.post('/admin/suppliers/rules/test', async (req) => {
     const { formula, cost } = z.object({ formula: z.string().max(500), cost: z.coerce.number().int().min(0).max(1e13) }).parse(req.body);
     return testFormula(formula, cost);
-  });
-
-  /* ------------------------------ AI choice ------------------------------ */
-
-  app.put('/admin/suppliers/ai', async (req) => {
-    const body = z.object({ provider: z.enum(AI_PROVIDERS), model: z.string().trim().max(120).default('') }).parse(req.body);
-    if (!configuredProviders().includes(body.provider)) throw badRequest('کلید این سرویس هوش مصنوعی روی سرور تنظیم نشده است.');
-    await setSettings({ [SETTING_PROVIDER]: body.provider, [SETTING_MODEL]: body.model });
-    await logAction(req.currentUser!.id, 'update', 'setting', 'supplier_ai', body);
-    return { ok: true };
   });
 
   app.get('/admin/suppliers/changes', async () => ({ ok: true, changes: await recentPriceChanges(100) }));

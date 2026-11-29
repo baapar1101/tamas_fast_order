@@ -42,6 +42,10 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().default(''),
   OPENAI_API_KEY: z.string().default(''),
   GEMINI_API_KEY: z.string().default(''),
+  /** Optional API addresses (a relay or regional gateway); empty: the provider's own. */
+  ANTHROPIC_BASE_URL: z.string().default(''),
+  OPENAI_BASE_URL: z.string().default(''),
+  GEMINI_BASE_URL: z.string().default(''),
   /** Any OpenAI-compatible gateway (AvalAI, GapGPT, OpenRouter…), e.g. https://api.avalai.ir/v1 */
   OPENAI_COMPATIBLE_BASE_URL: z.string().default(''),
   OPENAI_COMPATIBLE_API_KEY: z.string().default(''),
