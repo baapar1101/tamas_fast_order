@@ -279,7 +279,7 @@ export async function handleCustomerBotInput(channel: BotChannel, input: BotInco
 const COMMANDS: Record<string, string> = {
   '/menu': 'm', '/products': 'cat', '/search': 's', '/cart': 'cart', '/orders': 'o', '/track': 't',
   '/profile': 'pf', '/credit': 'cr', '/wallet': 'w', '/login': 'login', '/signup': 'login', '/help': 'help',
-  '/cancel': 'x', '/blackfriday': 'bf',
+  '/cancel': 'x',
 };
 
 async function onText(ctx: Ctx, text: string): Promise<void> {
@@ -312,7 +312,6 @@ async function onCallback(ctx: Ctx, data: string): Promise<void> {
     case 'lr': return resendOtp(ctx);
     case 'cat': return showCategories(ctx);
     case 'c': return showCategory(ctx, Number(args[0]));
-    case 'bf': return startBrowse(ctx, { blackFriday: true, page: 1 });
     case 's': setStep(ctx, { kind: 'search' }); return send(ctx, '🔎 نام کالا، برند یا مدل گوشی را بنویسید:', { buttons: [CANCEL_ROW] });
     case 'pg': return showBrowsePage(ctx, Math.max(1, Number(args[0]) || 1));
     case 'p': return showProduct(ctx, args[0] ?? '');
@@ -498,7 +497,6 @@ function mainMenuButtons(ctx: Ctx): BotButtons {
     ]
     : [
       [btn('🛍 محصولات', 'cat'), btn('🔎 جستجو', 's')],
-      [btn('🔥 ویژه بلک فرایدی', 'bf')],
       [btn('🔑 ورود / ثبت‌نام', 'login')],
       [btn('❓ راهنما', 'help'), site],
     ];
@@ -536,7 +534,7 @@ async function showHelp(ctx: Ctx): Promise<void> {
     '💳 /wallet — کیف پول',
     '❌ /cancel — لغو مرحله فعلی',
     '',
-    'قیمت‌های همکاری فقط برای حساب‌های تأییدشده نمایش داده می‌شود. کالاهای «ویژه بلک فرایدی» فقط با پرداخت نقدی فروخته می‌شوند.',
+    'قیمت‌های همکاری فقط برای حساب‌های تأییدشده نمایش داده می‌شود.',
   ].join('\n'), { buttons: [MENU_ROW] });
 }
 
@@ -735,7 +733,7 @@ async function showCategories(ctx: Ctx): Promise<void> {
   for (let index = 0; index < categories.length; index += 2) {
     buttons.push(categories.slice(index, index + 2).map((category) => btn(category.faName || category.name, `c:${category.id}`)));
   }
-  buttons.push([btn('🔎 جستجو', 's'), btn('🔥 بلک فرایدی', 'bf')], MENU_ROW);
+  buttons.push([btn('🔎 جستجو', 's')], MENU_ROW);
   return send(ctx, '<b>🛍 دسته‌بندی محصولات</b>\n\nیک دسته را انتخاب کنید یا نام کالا را بنویسید.', { buttons });
 }
 
@@ -756,9 +754,9 @@ async function showBrowsePage(ctx: Ctx, page: number): Promise<void> {
   ctx.session.browse = browse;
   ctx.dirty = true;
   const result = await ctx.deps.catalog.search({
-    q: browse.q, category: browse.category, blackFriday: browse.blackFriday, page, perPage: BOT_PAGE_SIZE,
+    q: browse.q, category: browse.category, page, perPage: BOT_PAGE_SIZE,
   });
-  const title = browse.q ? `نتایج «${escapeHtml(browse.q)}»` : browse.blackFriday ? '🔥 ویژه بلک فرایدی (فقط نقدی)' : browse.category ? escapeHtml(browse.category) : 'محصولات';
+  const title = browse.q ? `نتایج «${escapeHtml(browse.q)}»` : browse.category ? escapeHtml(browse.category) : 'محصولات';
   if (!result.groups.length) {
     return send(ctx, `${title}\n\nکالایی پیدا نشد. نام دیگری را امتحان کنید.`, { buttons: [[btn('🛍 دسته‌بندی‌ها', 'cat'), btn('🔎 جستجو', 's')], MENU_ROW] });
   }

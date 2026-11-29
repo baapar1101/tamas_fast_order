@@ -252,7 +252,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     });
     const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig);
     if (!blackFridayCashSelectionAllowed(paymentLines, paymentQuote, input.paymentPlanId, input.paymentMethod)) {
-      throw badRequest('سفارش دارای کالای ویژه بلک فرایدی فقط با برنامهٔ نقدی ثبت می‌شود.');
+      throw badRequest('این سفارش فقط با برنامهٔ نقدی ثبت می‌شود.');
     }
     if (paymentQuote.enforcedSettlement && !input.paymentPlanId) {
       throw badRequest(paymentQuote.message ?? 'روش تسویه این فاکتور باید مطابق محدودیت کالاها انتخاب شود.');

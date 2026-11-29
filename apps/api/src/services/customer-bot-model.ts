@@ -110,7 +110,7 @@ export interface BotCheckoutDraft {
 
 export interface BotSession {
   step?: BotStep;
-  browse?: { q?: string; category?: string; blackFriday?: boolean; page: number };
+  browse?: { q?: string; category?: string; page: number };
   checkout?: BotCheckoutDraft;
   credit?: BotCreditDraft;
   otpWindow?: { start: number; count: number };
@@ -393,8 +393,8 @@ export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSe
   const lines = [`<b>${escapeHtml(product.title)}</b>`];
   const meta = [product.brandFaName || product.brandName, product.categoryFaName || product.categoryName].filter(Boolean);
   if (meta.length) lines.push(escapeHtml(meta.join(' · ')));
-  if (product.ribbon) lines.push(`🏷 ${escapeHtml(product.ribbon)}`);
-  if (product.ribbon === BLACK_FRIDAY_RIBBON) lines.push('💵 این کالا فقط با پرداخت نقدی فروخته می‌شود.');
+  if (product.ribbon && product.ribbon !== BLACK_FRIDAY_RIBBON) lines.push(`🏷 ${escapeHtml(product.ribbon)}`);
+  if (product.sellType === 'فقط نقدی') lines.push('💵 این کالا فقط با پرداخت نقدی فروخته می‌شود.');
   if (product.warranty) lines.push(`🛡 گارانتی: ${escapeHtml(product.warranty)}`);
   lines.push('');
   for (const variant of all.slice(0, 15)) {

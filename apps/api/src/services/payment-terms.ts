@@ -43,7 +43,7 @@ export function quotePaymentTerms(
       plans: regular.plans.filter((plan) => plan.kind === 'cash'),
       enforcedSettlement: true,
       settlementPolicy: 'cash_only',
-      message: 'سفارش دارای کالای ویژه بلک فرایدی فقط نقدی تسویه می‌شود.',
+      message: 'این سفارش فقط نقدی تسویه می‌شود.',
     };
   }
   return buildRestrictedPaymentTermsQuote(lines.map((line) => ({
