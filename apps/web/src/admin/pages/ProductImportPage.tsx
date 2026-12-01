@@ -8,6 +8,8 @@ import {
   PRODUCT_IMPORT_GROUPS,
   PRODUCT_IMPORT_STATUS_LABELS,
   formatNumber,
+  importFieldRequired,
+  type ProductImportMode,
   type BrandDTO,
   type CategoryDTO,
   type ProductImportFieldKey,
@@ -33,6 +35,7 @@ type ResultFilter = 'all' | ProductImportStatus;
 
 const STATUS_BADGE: Record<ProductImportStatus, string> = {
   created: 'a-badge a-badge--success',
+  updated: 'a-badge a-badge--success',
   duplicate: 'a-badge a-badge--warning',
   error: 'a-badge a-badge--danger',
 };
@@ -76,10 +79,12 @@ export function ProductImportPage() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const [mode, setMode] = useState<ProductImportMode>('create');
   const [selected, setSelected] = useState<Set<ProductImportFieldKey>>(loadSelection);
   const [building, setBuilding] = useState(false);
 
   const [dragOver, setDragOver] = useState(false);
+  const [reading, setReading] = useState(false);
   const [fileName, setFileName] = useState('');
   const [parsed, setParsed] = useState<ParsedImportFile | null>(null);
   const [parseError, setParseError] = useState('');
@@ -112,7 +117,7 @@ export function ProductImportPage() {
     setSelected(next);
   };
 
-  const selectedCount = PRODUCT_IMPORT_FIELDS.filter((field) => field.required || selected.has(field.key)).length;
+  const selectedCount = PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || selected.has(field.key)).length;
 
   const downloadTemplate = async () => {
     setBuilding(true);
@@ -122,7 +127,7 @@ export function ProductImportPage() {
         queryKey: ['admin', 'taxonomy'],
         queryFn: () => api.get<{ categories: CategoryDTO[]; brands: BrandDTO[] }>('/admin/taxonomy'),
       }));
-      download(buildTemplateWorkbook(XLSX, selected, { categories: data?.categories ?? [], brands: data?.brands ?? [] }), `نمونه-ایمپورت-کالا-${today()}.xlsx`);
+      download(buildTemplateWorkbook(XLSX, selected, { categories: data?.categories ?? [], brands: data?.brands ?? [] }, mode), `نمونه-ایمپورت-کالا-${today()}.xlsx`);
       toast.ok(`فایل نمونه با ${formatNumber(selectedCount)} ستون ساخته شد.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'ساخت فایل نمونه انجام نشد.');
@@ -132,19 +137,21 @@ export function ProductImportPage() {
   };
 
   const readFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file || running || reading) return;
+    setReading(true);
     setParsed(null);
     setResults(null);
     setParseError('');
     setFileName(file.name);
     try {
       const XLSX = await loadXlsx();
-      const result = parseImportWorkbook(XLSX, await file.arrayBuffer());
+      const result = parseImportWorkbook(XLSX, await file.arrayBuffer(), mode);
       if (!result.rows.length) throw new Error('هیچ ردیف کالایی زیر سطر عنوان‌ها پیدا نشد.');
       setParsed(result);
     } catch (error) {
       setParseError(error instanceof Error ? error.message : 'خواندن فایل انجام نشد.');
     } finally {
+      setReading(false);
       if (fileInput.current) fileInput.current.value = '';
     }
   };
@@ -156,12 +163,16 @@ export function ProductImportPage() {
     setFilter('all');
     const collected: ProductImportRowResult[] = [];
     setResults([]);
-    for (let start = 0; start < parsed.rows.length; start += BATCH_SIZE) {
+    let start = 0;
+    while (start < parsed.rows.length) {
       const batch = parsed.rows.slice(start, start + BATCH_SIZE);
+      const remoteIndex = batch.findIndex(({ values }) => values.digikalaLink && !values.imageUrl && !values.gallery);
+      if (remoteIndex >= 0) batch.splice(Math.max(1, remoteIndex));
       try {
         const response = await api.post<{ results: ProductImportRowResult[] }>('/admin/products/import', {
           rows: batch.map((row) => ({ rowNumber: row.rowNumber, values: row.values })),
           createMissingTaxonomy,
+          mode,
         });
         collected.push(...response.results);
       } catch (error) {
@@ -175,21 +186,24 @@ export function ProductImportPage() {
         })));
       }
       setResults([...collected]);
-      setProgress(Math.min(parsed.rows.length, start + batch.length));
+      start += batch.length;
+      setProgress(start);
     }
     setRunning(false);
     const created = collected.filter((row) => row.status === 'created').length;
-    if (created) {
+    const updated = collected.filter((row) => row.status === 'updated').length;
+    if (created || updated) {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomy'] });
     }
     const duplicates = collected.filter((row) => row.status === 'duplicate').length;
     const errors = collected.filter((row) => row.status === 'error').length;
     const parts = [`${formatNumber(created)} کالا ساخته شد`];
+    if (updated) parts.push(`${formatNumber(updated)} کالا ویرایش شد`);
     if (duplicates) parts.push(`${formatNumber(duplicates)} کالا از قبل در سایت بود و تغییری نکرد`);
     if (errors) parts.push(`${formatNumber(errors)} ردیف خطا داشت`);
     const summary = `ایمپورت تمام شد: ${parts.join('، ')}.`;
-    if (created || !errors) toast.ok(summary);
+    if (created || updated || !errors) toast.ok(summary);
     else toast.error(summary);
   };
 
@@ -200,7 +214,7 @@ export function ProductImportPage() {
   };
 
   const counts = useMemo(() => {
-    const base = { created: 0, duplicate: 0, error: 0 };
+    const base = { created: 0, updated: 0, duplicate: 0, error: 0 };
     for (const row of results ?? []) base[row.status]++;
     return base;
   }, [results]);
@@ -212,13 +226,28 @@ export function ProductImportPage() {
     <div className="a-page a-fade product-import-page">
       <section className="a-page-head">
         <div className="a-titles">
-          <h2 className="a-title">ایمپورت کالای جدید با اکسل</h2>
+          <h2 className="a-title">ثبت و ویرایش کالا با اکسل</h2>
           <p className="a-subtitle">ستون‌های لازم را انتخاب کنید، فایل نمونه را پر کنید و برگردانید؛ نتیجهٔ هر ردیف نمایش داده می‌شود.</p>
         </div>
         <div className="a-page-actions">
+          <Link to="/admin/sync" className="a-btn a-btn--secondary">ورود قیمت و موجودی</Link>
           <Link to="/admin/products" className="a-btn a-btn--secondary">بازگشت به محصولات</Link>
         </div>
       </section>
+
+      <label className="pi-option">
+        <span>عملیات</span>
+        <select className="a-input" value={mode} disabled={running || building || reading} onChange={(event) => {
+          setMode(event.target.value === 'update' ? 'update' : 'create');
+          setParsed(null);
+          setFileName('');
+          setResults(null);
+          setParseError('');
+        }}>
+          <option value="create">ثبت کالای جدید</option>
+          <option value="update">ویرایش مشخصات کالای موجود</option>
+        </select>
+      </label>
 
       {/* Step 1: template */}
       <section className="a-card">
@@ -238,15 +267,15 @@ export function ProductImportPage() {
             <fieldset key={group.id} className="pi-group">
               <legend>{group.label}</legend>
               {PRODUCT_IMPORT_FIELDS.filter((field) => field.group === group.id).map((field) => (
-                <label key={field.key} className={`pi-field${field.required ? ' is-required' : ''}`} title={field.hint}>
+                <label key={field.key} className={`pi-field${importFieldRequired(field, mode) ? ' is-required' : ''}`} title={field.hint}>
                   <input
                     type="checkbox"
-                    checked={field.required || selected.has(field.key)}
-                    disabled={field.required}
+                    checked={importFieldRequired(field, mode) || selected.has(field.key)}
+                    disabled={importFieldRequired(field, mode)}
                     onChange={() => toggle(field.key)}
                   />
                   <span className="pi-field-copy">
-                    <span className="pi-field-label">{field.label}{field.required && <span className="pi-required">اجباری</span>}</span>
+                    <span className="pi-field-label">{field.label}{importFieldRequired(field, mode) && <span className="pi-required">اجباری</span>}</span>
                     <span className="pi-field-hint">{field.hint}</span>
                   </span>
                 </label>
@@ -268,7 +297,7 @@ export function ProductImportPage() {
           <div>
             <h3 className="a-card-title"><span className="pi-step">۲</span>ایمپورت فایل</h3>
             <p className="a-card-desc">
-              فایل پرشده را انتخاب کنید (حداکثر {formatNumber(MAX_PRODUCT_IMPORT_ROWS)} ردیف). فقط کالای جدید ساخته می‌شود؛ کالاهای موجود تغییری نمی‌کنند.
+              فایل پرشده را انتخاب کنید (حداکثر {formatNumber(MAX_PRODUCT_IMPORT_ROWS)} ردیف). {mode === 'create' ? 'کالاهای تکراری رد می‌شوند.' : 'کد فعلی محصول را وارد کنید. SKU فقط برای تطبیق است. فقط خانه‌های پُر ویرایش می‌شوند.'}
             </p>
           </div>
         </div>
@@ -284,7 +313,7 @@ export function ProductImportPage() {
               type="file"
               accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               aria-label="انتخاب فایل اکسل کالاها"
-              disabled={running}
+              disabled={running || reading}
               onChange={(event) => void readFile(event.target.files?.[0])}
             />
             <span className="a-dropzone-icon" aria-hidden="true">
@@ -358,11 +387,12 @@ export function ProductImportPage() {
           <div className="pi-stats">
             <div className="pi-stat"><span>کل ردیف‌ها</span><strong>{formatNumber(parsed?.rows.length ?? 0)}</strong></div>
             <div className="pi-stat is-created"><span>{PRODUCT_IMPORT_STATUS_LABELS.created}</span><strong>{formatNumber(counts.created)}</strong></div>
+            <div className="pi-stat is-created"><span>ویرایش شد</span><strong>{formatNumber(counts.updated)}</strong></div>
             <div className="pi-stat is-duplicate"><span>تکراری</span><strong>{formatNumber(counts.duplicate)}</strong></div>
             <div className="pi-stat is-error"><span>{PRODUCT_IMPORT_STATUS_LABELS.error}</span><strong>{formatNumber(counts.error)}</strong></div>
           </div>
           <nav className="a-segmented pi-filter" aria-label="فیلتر نتیجه">
-            {([['all', 'همه'], ['created', 'ایجادشده'], ['duplicate', 'تکراری'], ['error', 'خطا']] as const).map(([id, label]) => (
+            {([['all', 'همه'], ['created', 'ایجادشده'], ['updated', 'ویرایش‌شده'], ['duplicate', 'تکراری'], ['error', 'خطا']] as const).map(([id, label]) => (
               <button key={id} type="button" className={`a-seg${filter === id ? ' a-seg--on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>
                 {label} ({formatNumber(id === 'all' ? results.length : counts[id])})
               </button>

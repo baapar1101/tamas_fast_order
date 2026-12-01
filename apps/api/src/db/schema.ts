@@ -679,7 +679,7 @@ export const orders = pgTable(
     status: orderStatusEnum('status').notNull().default('new'),
     paymentStatus: paymentStatusEnum('payment_status').notNull().default('unpaid'),
     paymentMethod: varchar('payment_method', { length: 100 }),
-    /** Immutable snapshot of the selected payment rule at checkout time. */
+    /** Snapshot of the selected payment rule. Accounting may confirm and correct the installment schedule. */
     paymentPlan: jsonb('payment_plan').$type<PaymentPlanQuote>(),
     discountCode: varchar('discount_code', { length: 40 }),
     discountAmount: bigint('discount_amount', { mode: 'number' }).notNull().default(0),

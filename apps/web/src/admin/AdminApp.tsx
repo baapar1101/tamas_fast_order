@@ -25,6 +25,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ 
 const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage })));
 const BrandsPage = lazy(() => import('./pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
+const InstallmentSchedulesPage = lazy(() => import('./pages/InstallmentSchedulesPage').then((m) => ({ default: m.InstallmentSchedulesPage })));
 const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const ProformasPage = lazy(() => import('./pages/ProformasPage').then((m) => ({ default: m.ProformasPage })));
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
@@ -105,7 +106,7 @@ const NAV_MAIN = [
   },
   {
     to: '/admin/product-import',
-    label: 'ایمپورت کالای جدید با اکسل',
+    label: 'ثبت و ویرایش کالا با اکسل',
     icon: (
       <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125V5.625c0-.621.504-1.125 1.125-1.125h17.25c.621 0 1.125.504 1.125 1.125v12.75c0 .621-.504 1.125-1.125 1.125m-17.25 0h7.5M12 15.75V9m0 0l-2.25 2.25M12 9l2.25 2.25" />
@@ -1046,6 +1047,7 @@ export default function AdminApp() {
             <Route path="points-campaign" element={<PointsCampaignPage />} />
             <Route path="price-lists" element={<PriceListsAdminPage />} />
             <Route path="orders" element={<OrdersPage />} />
+            <Route path="orders/installment-schedules" element={<InstallmentSchedulesPage />} />
             <Route path="proformas" element={<ProformasPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="credit" element={<CreditApplicationsPage key="credit-applications" />} />

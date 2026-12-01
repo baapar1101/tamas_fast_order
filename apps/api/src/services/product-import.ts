@@ -1,16 +1,23 @@
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { ZodIssue } from 'zod';
 import {
   PRODUCT_IMPORT_FIELD_MAP,
   formatProductTitle,
   normalizeImportValues,
   productWriteSchema,
+  productPatchSchema,
+  type ProductImportMode,
   type ProductImportFieldKey,
   type ProductImportRowResult,
 } from '@tamas/shared';
-import { brands, categories } from '../db/schema.js';
+import { db } from '../db/client.js';
+import { brands, categories, products } from '../db/schema.js';
 import { env } from '../env.js';
 import { localizeOwnImageUrl } from '../lib/product-image-url.js';
-import { invalidateCatalog } from './catalog.js';
+import { buildSearchText, invalidateCatalog } from './catalog.js';
+import { badRequest } from '../lib/errors.js';
+import { enqueueCrmProductSync } from './crm-product-sync.js';
+import { extractExternalProductId, prepareContent } from './product-content-import.js';
 import { logAction } from './audit.js';
 import { basketCategoryFor, findTaxonomyId, insertProductRecord, resolveTaxonomy } from './product-create.js';
 import { duplicateProductMessage, loadDuplicateCandidates, matchProductDuplicate } from './product-duplicates.js';
@@ -51,16 +58,13 @@ export interface ImportRowInput {
 }
 
 /**
- * Creates new products from spreadsheet rows. Each row stands alone: a bad
- * row is reported and skipped, existing products are never changed, and a
- * product appearing twice in the file is created once. Products are matched by
- * SKU / product code only, never by name (names are edited on the site).
+ * Creates products or updates their catalogue details. Each row is validated independently.
  */
 export async function importProductRows(
   rows: ImportRowInput[],
-  options: { createMissingTaxonomy: boolean; actorId: number },
+  options: { mode: ProductImportMode; createMissingTaxonomy: boolean; actorId: number },
 ): Promise<ProductImportRowResult[]> {
-  const candidates = await loadDuplicateCandidates();
+  const candidates = options.mode === 'create' ? await loadDuplicateCandidates() : [];
   const categoryIds = new Map<string, number | null>();
   const brandIds = new Map<string, number | null>();
   const results: ProductImportRowResult[] = [];
@@ -84,16 +88,20 @@ export async function importProductRows(
     const base = { rowNumber: row.rowNumber, productId: rawText(values, 'productId'), title: rawText(values, 'title') };
 
     try {
-      const parsed = productWriteSchema.safeParse(normalizeImportValues(values), { reportInput: true });
+      const normalized = normalizeImportValues(values);
+      if (options.mode === 'update') {
+        const updated = await updateProductDetails(normalized, taxonomyId, options.actorId);
+        results.push({ ...base, ...updated, status: 'updated', message: 'مشخصات کالا ویرایش شد.' });
+        continue;
+      }
+
+      const parsed = productWriteSchema.safeParse(normalized, { reportInput: true });
       if (!parsed.success) {
         results.push({ ...base, status: 'error', message: describeImportIssue(parsed.error.issues[0]!) });
         continue;
       }
       const body = parsed.data;
       body.title = formatProductTitle(body.title);
-      const ownImage = (url: string) => localizeOwnImageUrl(url, env.PUBLIC_SITE_URL, env.STORAGE_PUBLIC_URL);
-      if (body.imageUrl) body.imageUrl = ownImage(body.imageUrl);
-      body.gallery = body.gallery.map(ownImage);
       const result = { ...base, productId: body.productId, title: body.title };
 
       const duplicate = matchProductDuplicate(candidates, body, undefined, { codesOnly: true });
@@ -122,6 +130,7 @@ export async function importProductRows(
         }
       }
 
+      Object.assign(body, await importImages(body, options.actorId));
       const created = await insertProductRecord(body, { categoryId, brandId });
       candidates.push({
         id: created.id,
@@ -141,13 +150,86 @@ export async function importProductRows(
   }
 
   const created = results.filter((result) => result.status === 'created');
-  if (created.length) invalidateCatalog();
+  const updated = results.filter((result) => result.status === 'updated');
+  if (created.length || updated.length) invalidateCatalog();
   await logAction(options.actorId, 'import', 'product', null, {
     rows: rows.length,
     created: created.length,
+    updated: updated.length,
     duplicate: results.filter((result) => result.status === 'duplicate').length,
     error: results.filter((result) => result.status === 'error').length,
-    productIds: created.map((result) => result.productId).slice(0, 200),
+    productIds: [...created, ...updated].map((result) => result.productId).slice(0, 200),
   });
   return results;
+}
+
+function normalizeImageUrl(url: string): string {
+  if (!/^\/(?![/\\])/.test(url)) {
+    let parsed = URL.canParse(url) ? new URL(url) : null;
+    if (parsed && ['www.google.com', 'google.com', 'images.google.com'].includes(parsed.hostname)) {
+      if (parsed.pathname === '/imgres') {
+        url = parsed.searchParams.get('imgurl') ?? '';
+        parsed = URL.canParse(url) ? new URL(url) : null;
+      } else if (['/search', '/url'].includes(parsed.pathname)) {
+        parsed = null;
+      }
+    }
+    if (!parsed || !['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw badRequest('آدرس مستقیم تصویر یا لینک فایل‌های سایت را وارد کنید.');
+    }
+  }
+  return localizeOwnImageUrl(url, env.PUBLIC_SITE_URL, env.STORAGE_PUBLIC_URL);
+}
+
+async function importImages(
+  row: { imageUrl?: string | null; gallery?: string[]; digikalaLink?: string | null },
+  actorId: number,
+): Promise<{ imageUrl?: string; gallery?: string[] }> {
+  const main = row.imageUrl ? normalizeImageUrl(row.imageUrl) : undefined;
+  const gallery = row.gallery?.length ? [...new Set(row.gallery.map(normalizeImageUrl))] : undefined;
+  if (row.digikalaLink) extractExternalProductId(row.digikalaLink);
+  if (main) return { imageUrl: main, ...(gallery ? { gallery: gallery.filter((url) => url !== main) } : {}) };
+  if (gallery?.length) return { imageUrl: gallery[0]!, gallery: gallery.slice(1) };
+  if (!row.digikalaLink) return {};
+  const images = await prepareContent(row.digikalaLink, actorId);
+  if (!images.imageUrl) throw badRequest('در صفحهٔ دیجی‌کالا تصویری پیدا نشد.');
+  return { imageUrl: images.imageUrl, gallery: images.gallery };
+}
+
+async function updateProductDetails(
+  values: Record<string, unknown>,
+  taxonomyId: (kind: 'category' | 'brand', name: string) => Promise<number | null>,
+  actorId: number,
+) {
+  const parsed = productPatchSchema.safeParse(values, { reportInput: true });
+  if (!parsed.success) throw badRequest(describeImportIssue(parsed.error.issues[0]!));
+  const { productId, sku, categoryName, brandName, ...patch } = parsed.data;
+  if (!productId) throw badRequest('کد فعلی محصول را وارد کنید.');
+  if (!Object.keys(patch).length && !categoryName && !brandName) throw badRequest('حداقل یک مشخصه برای ویرایش وارد کنید.');
+
+  const filter = and(eq(products.productId, productId), isNull(products.deletedAt));
+  const [existing] = await db.select().from(products).where(filter).limit(1);
+  if (!existing) throw badRequest('محصولی با این کد پیدا نشد.');
+  if (sku && sku !== existing.sku) throw badRequest('SKU این ردیف با SKU فعلی کالا یکی نیست.');
+
+  if (patch.title) patch.title = formatProductTitle(patch.title);
+  const categoryId = categoryName ? await taxonomyId('category', categoryName) : existing.categoryId;
+  if (categoryName && categoryId == null) throw badRequest(`دسته‌بندی «${categoryName}» پیدا نشد.`);
+  const brandId = brandName ? await taxonomyId('brand', brandName) : existing.brandId;
+  if (brandName && brandId == null) throw badRequest(`برند «${brandName}» پیدا نشد.`);
+  const brandLabel = brandId ? (await db.select({ name: brands.name }).from(brands).where(eq(brands.id, brandId)))[0]?.name : null;
+  const images = await importImages(patch, actorId);
+  const next = { ...existing, ...patch };
+  const [updated] = await db.update(products).set({
+    ...patch,
+    ...images,
+    ...(categoryName ? { categoryId } : {}),
+    ...(brandName ? { brandId } : {}),
+    searchText: buildSearchText([next.title, next.subTitle, next.model, brandLabel, next.color, next.colorEn, next.sku, productId]),
+    updatedAt: new Date(),
+  }).where(and(filter, eq(products.id, existing.id), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${existing.updatedAt.toISOString()}::timestamptz`))
+    .returning({ id: products.id, productId: products.productId, title: products.title });
+  if (!updated) throw badRequest('کالا هم‌زمان تغییر کرده است. این ردیف را دوباره وارد کنید.');
+  await enqueueCrmProductSync(updated.productId, 'update');
+  return updated;
 }

@@ -80,6 +80,7 @@ export interface PaymentPlanQuote {
   upfrontPercent: number | null;
   upfrontAmount: number | null;
   schedule: PaymentScheduleItem[];
+  installmentReminderApproval?: { actorId: number; approvedAt: string };
   instructions: string;
   requiresPaymentInfo: boolean;
   /** Checkout selector metadata for accessory cheque plans. */

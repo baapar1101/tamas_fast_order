@@ -4,6 +4,8 @@ import {
   PRODUCT_IMPORT_FIELD_MAP,
   PRODUCT_IMPORT_STATUS_LABELS,
   importHeaderLabel,
+  importFieldRequired,
+  type ProductImportMode,
   matchImportHeaders,
   type ImportHeaderMatch,
   type ProductImportFieldKey,
@@ -125,9 +127,10 @@ export function addListChecks(XLSX: XLSXModule, bytes: Uint8Array | ArrayBuffer,
 }
 
 /** Fields in template order (the catalogue's order, not the click order). */
-export function orderedImportFields(keys: Iterable<ProductImportFieldKey>) {
+export function orderedImportFields(keys: Iterable<ProductImportFieldKey>, mode: ProductImportMode = 'create') {
   const wanted = new Set(keys);
-  return PRODUCT_IMPORT_FIELDS.filter((field) => field.required || wanted.has(field.key));
+  return PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || wanted.has(field.key))
+    .map((field) => ({ ...field, required: importFieldRequired(field, mode) }));
 }
 
 /**
@@ -138,8 +141,9 @@ export function buildTemplateWorkbook(
   XLSX: XLSXModule,
   keys: Iterable<ProductImportFieldKey>,
   taxonomy: { categories: TaxonomyName[]; brands: TaxonomyName[] },
+  mode: ProductImportMode = 'create',
 ): Uint8Array {
-  const fields = orderedImportFields(keys);
+  const fields = orderedImportFields(keys, mode);
   const book = rtlBook(XLSX);
 
   XLSX.utils.book_append_sheet(
@@ -149,9 +153,10 @@ export function buildTemplateWorkbook(
   );
 
   const guide: unknown[][] = [
-    ['راهنمای ایمپورت کالای جدید'],
-    ['هر ردیف برگهٔ «کالاها» یک کالای جدید است. ستون‌های ستاره‌دار اجباری‌اند و بقیه را می‌توانید خالی بگذارید.'],
-    ['کالایی که کد محصول، SKU یا عنوان/مدل/رنگ آن قبلاً در سایت ثبت شده باشد، تکراری حساب می‌شود و تغییری نمی‌کند.'],
+    ['راهنمای ایمپورت کالا'],
+    [mode === 'create'
+      ? 'هر ردیف یک کالای جدید است. ستون‌های ستاره‌دار اجباری‌اند و کد محصول یا SKU تکراری رد می‌شود.'
+      : 'کد فعلی محصول را بنویسید. SKU در صورت ورود فقط بررسی می‌شود. برای ویرایش فقط سلول‌های موردنظر را پر کنید.'],
     ['نام دسته‌بندی و برند باید دقیقاً یکی از نام‌های برگه‌های «دسته‌بندی‌ها» و «برندها» باشد؛ در برگهٔ «کالاها» از فهرست کشویی همان خانه انتخاب کنید. نامی که در سایت نیست (مثلاً غلط تایپی) قرمز می‌شود.'],
     [],
     ['ستون', 'اجباری', 'توضیح', 'نمونه'],
@@ -198,19 +203,19 @@ function isBlank(value: unknown): boolean {
   return value == null || String(value).trim() === '';
 }
 
-export function parseImportWorkbook(XLSX: XLSXModule, data: ArrayBuffer | Uint8Array): ParsedImportFile {
+export function parseImportWorkbook(XLSX: XLSXModule, data: ArrayBuffer | Uint8Array, mode: ProductImportMode = 'create'): ParsedImportFile {
   const book = XLSX.read(data, { type: 'array', cellDates: false });
   const sheetName = book.SheetNames.includes(PRODUCTS_SHEET) ? PRODUCTS_SHEET : book.SheetNames[0];
   if (!sheetName) throw new Error('فایل اکسل هیچ برگه‌ای ندارد.');
   const sheet = book.Sheets[sheetName]!;
-  const firstRow = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).s.r : 0;
+  const start = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).s : { r: 0, c: 0 };
   const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null, blankrows: true });
 
   // The header is the first row (within the first 10) that names a known column.
   let headerIndex = -1;
   let match: ImportHeaderMatch | null = null;
   for (let index = 0; index < Math.min(10, grid.length); index++) {
-    const candidate = matchImportHeaders(grid[index] ?? []);
+    const candidate = matchImportHeaders(grid[index] ?? [], mode);
     if (candidate.columns.length > 0) {
       headerIndex = index;
       match = candidate;
@@ -227,8 +232,13 @@ export function parseImportWorkbook(XLSX: XLSXModule, data: ArrayBuffer | Uint8A
   for (let index = headerIndex + 1; index < grid.length; index++) {
     const cells = grid[index] ?? [];
     const values: ParsedImportRow['values'] = {};
+    const original = headers.map((_, column) => cells[column] ?? null);
     for (const column of match.columns) {
-      const cell = cells[column.index];
+      const source = sheet[XLSX.utils.encode_cell({ r: start.r + index, c: start.c + column.index })];
+      const kind = PRODUCT_IMPORT_FIELD_MAP.get(column.key)?.kind;
+      const cell = (kind === 'url' || kind === 'urls') && source?.l?.Target
+        ? source.l.Target : cells[column.index];
+      original[column.index] = cell ?? null;
       if (!isBlank(cell)) values[column.key] = cell;
     }
     if (Object.keys(values).length === 0) continue;
@@ -236,7 +246,7 @@ export function parseImportWorkbook(XLSX: XLSXModule, data: ArrayBuffer | Uint8A
       skippedOverLimit++;
       continue;
     }
-    rows.push({ rowNumber: firstRow + index + 1, values, original: headers.map((_, column) => cells[column] ?? null) });
+    rows.push({ rowNumber: start.r + index + 1, values, original });
   }
   return { sheetName, headers, match, rows, skippedOverLimit };
 }
@@ -273,6 +283,7 @@ export function buildResultWorkbook(
     ['خلاصه', 'تعداد'],
     ['کل ردیف‌ها', parsed.rows.length],
     [PRODUCT_IMPORT_STATUS_LABELS.created, count('created')],
+    [PRODUCT_IMPORT_STATUS_LABELS.updated, count('updated')],
     [PRODUCT_IMPORT_STATUS_LABELS.duplicate, count('duplicate')],
     [PRODUCT_IMPORT_STATUS_LABELS.error, count('error')],
   ], [24, 12], XLSX), 'خلاصه');

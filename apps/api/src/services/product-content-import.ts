@@ -190,7 +190,7 @@ async function downloadImage(urlString: string, externalId: string, index: numbe
   return uploaded.url;
 }
 
-async function prepareContent(link: string, uploadedBy: number | null): Promise<ImportedProductContent> {
+export async function prepareContent(link: string, uploadedBy: number | null): Promise<ImportedProductContent> {
   const externalId = extractExternalProductId(link);
   const parsed = parseProductContentPayload(await fetchProductPayload(externalId));
   const localImages: string[] = [];

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OrderDTO, OrderStatus, Warehouse } from '@tamas/shared';
@@ -231,6 +232,7 @@ export function OrdersPage() {
           <p className="a-subtitle">بررسی، تأیید و تغییر وضعیت سفارش‌های فروشگاه.</p>
         </div>
         <div className="a-page-actions">
+          <Link className="a-btn a-btn--secondary" to="/admin/orders/installment-schedules">سررسید اقساط اعتباری</Link>
           <button
             type="button"
             className="a-btn a-btn--secondary"

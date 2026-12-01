@@ -286,38 +286,27 @@ const routes: FastifyPluginAsync = async (app) => {
       throw badRequest('شناسه سفارش یا قسط معتبر نیست.');
     }
     const body = installmentReceiptWriteSchema.parse(req.body);
-    const [order] = await db.select().from(schema.orders).where(and(
-      eq(schema.orders.id, orderId),
-      eq(schema.orders.userId, user.id),
-      isNull(schema.orders.deletedAt),
-    )).limit(1);
-    if (!order || order.status === 'cancelled') throw notFound('سفارش قسطی یافت نشد.');
     body.receiptUrl = await claimPrivateFile(body.receiptUrl, user.id, 'payment');
-    const plan = order.paymentPlan;
-    if (!plan || (plan.kind !== 'cheque' && plan.kind !== 'daily')) throw badRequest('این سفارش پرداخت قسطی ندارد.');
-    const installment = plan.schedule[installmentIndex];
-    const dueDate = installment ? resolveInstallmentDueDate(order.createdAt, plan, installmentIndex) : null;
-    if (!installment || !dueDate || installment.amount == null || installment.amount <= 0) throw badRequest('قسط انتخاب‌شده معتبر نیست.');
+    const { order, installment, saved } = await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(schema.orders).where(and(
+        eq(schema.orders.id, orderId),
+        eq(schema.orders.userId, user.id),
+        isNull(schema.orders.deletedAt),
+      )).for('update').limit(1);
+      if (!order || order.status === 'cancelled') throw notFound('سفارش قسطی یافت نشد.');
+      const plan = order.paymentPlan;
+      if (!plan || (plan.kind !== 'cheque' && plan.kind !== 'daily')) throw badRequest('این سفارش پرداخت قسطی ندارد.');
+      const installment = plan.schedule[installmentIndex];
+      const dueDate = installment ? resolveInstallmentDueDate(order.createdAt, plan, installmentIndex) : null;
+      if (!installment || !dueDate || installment.amount == null || installment.amount <= 0) throw badRequest('قسط انتخاب‌شده معتبر نیست.');
 
-    const now = new Date();
-    const [saved] = await db.insert(schema.installmentReceipts).values({
-      orderId,
-      userId: user.id,
-      installmentIndex,
-      amount: installment.amount,
-      dueDate,
-      receiptUrl: body.receiptUrl,
-      trackingCode: body.trackingCode || null,
-      note: body.note || null,
-      status: 'pending',
-      rejectionReason: null,
-      submittedAt: now,
-      reviewedAt: null,
-      reviewedBy: null,
-      updatedAt: now,
-    }).onConflictDoUpdate({
-      target: [schema.installmentReceipts.orderId, schema.installmentReceipts.installmentIndex],
-      set: {
+      const now = new Date();
+      const [saved] = await tx.insert(schema.installmentReceipts).values({
+        orderId,
+        userId: user.id,
+        installmentIndex,
+        amount: installment.amount,
+        dueDate,
         receiptUrl: body.receiptUrl,
         trackingCode: body.trackingCode || null,
         note: body.note || null,
@@ -327,9 +316,23 @@ const routes: FastifyPluginAsync = async (app) => {
         reviewedAt: null,
         reviewedBy: null,
         updatedAt: now,
-      },
-    }).returning();
-    if (!saved) throw badRequest('ثبت رسید انجام نشد.');
+      }).onConflictDoUpdate({
+        target: [schema.installmentReceipts.orderId, schema.installmentReceipts.installmentIndex],
+        set: {
+          receiptUrl: body.receiptUrl,
+          trackingCode: body.trackingCode || null,
+          note: body.note || null,
+          status: 'pending',
+          rejectionReason: null,
+          submittedAt: now,
+          reviewedAt: null,
+          reviewedBy: null,
+          updatedAt: now,
+        },
+      }).returning();
+      if (!saved) throw badRequest('ثبت رسید انجام نشد.');
+      return { order, installment, saved };
+    });
 
     const { sendTelegramNotification } = await import('../services/telegram.js');
     void sendTelegramNotification('payment.info_submitted', {

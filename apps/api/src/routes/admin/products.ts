@@ -237,10 +237,11 @@ const routes: FastifyPluginAsync = async (app) => {
     return { ok: true, product: { ...toProductDTO(created, null, null, { includeAdminSource: true }), trackingLinks: trackingLinkMap.get(created.id) ?? [] } };
   });
 
-  /** Excel import of new products: one result per row, existing products are never changed. */
+  /** Excel import of catalogue details, with one result per row. */
   app.post('/admin/products/import', { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
     const body = productImportRequestSchema.parse(req.body);
     const results = await importProductRows(body.rows, {
+      mode: body.mode,
       createMissingTaxonomy: body.createMissingTaxonomy,
       actorId: req.currentUser!.id,
     });

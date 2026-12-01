@@ -154,20 +154,30 @@ export async function sendDueInstallmentReceiptReminders(log?: FastifyBaseLogger
   const slot = reminderSlot(now.hour);
   if (!slot) return 0;
 
-  const [orders, receipts] = await Promise.all([
+  const [orders, receipts, cheques] = await Promise.all([
     installmentOrders(),
     db.select().from(schema.installmentReceipts),
+    db.select({ orderId: schema.creditCheques.orderId, status: schema.creditCheques.status })
+      .from(schema.creditCheques).where(isNotNull(schema.creditCheques.orderId))
+      .orderBy(asc(schema.creditCheques.createdAt), asc(schema.creditCheques.id)),
   ]);
+  const chequeStatuses = new Map<number, Array<(typeof cheques)[number]['status']>>();
+  for (const cheque of cheques) {
+    if (cheque.orderId == null) continue;
+    const statuses = chequeStatuses.get(cheque.orderId) ?? [];
+    statuses.push(cheque.status);
+    chequeStatuses.set(cheque.orderId, statuses);
+  }
   const receiptsByKey = new Map(receipts.map((item) => [`${item.orderId}:${item.installmentIndex}`, item]));
   const pendingByUser = new Map<number, Array<{ order: InstallmentOrderRow; index: number; amount: number; dueDate: string }>>();
 
   for (const order of orders) {
-    if (!order.userId || order.paymentStatus === 'paid' || !isInstallmentPlan(order.paymentPlan)) continue;
+    if (!order.userId || order.paymentStatus === 'paid' || !isInstallmentPlan(order.paymentPlan) || !order.paymentPlan.installmentReminderApproval) continue;
     order.paymentPlan.schedule.forEach((item, index) => {
-      const dueDate = resolveInstallmentDueDate(order.createdAt, order.paymentPlan!, index);
+      const dueDate = item.dueDate;
       if (!dueDate || !item.amount || item.amount <= 0 || dueDate > now.date) return;
       const receipt = receiptsByKey.get(`${order.id}:${index}`);
-      if (receipt && receipt.status !== 'rejected') return;
+      if ((receipt && receipt.status !== 'rejected') || chequeStatuses.get(order.id)?.[index] === 'passed') return;
       const list = pendingByUser.get(order.userId!) ?? [];
       list.push({ order, index, amount: item.amount, dueDate });
       pendingByUser.set(order.userId!, list);
@@ -196,7 +206,7 @@ export async function sendDueInstallmentReceiptReminders(log?: FastifyBaseLogger
       first.order.phone,
       'sms_template_installment_receipt_reminder',
       { name: first.order.customerName, count: String(missing.length), amount: Math.round(total).toLocaleString('fa-IR'), order: orderCodes },
-      `کاربر گرامی، رسید ${missing.length.toLocaleString('fa-IR')} قسط سررسیدشده سفارش ${orderCodes} ثبت نشده است. لطفاً رسید پرداخت را در پنل اعتباری بارگذاری کنید.`,
+      `کاربر گرامی، رسید ${missing.length.toLocaleString('fa-IR')} قسط سررسیدشده سفارش ${orderCodes} ثبت نشده است. جمع مبلغ ${Math.round(total).toLocaleString('fa-IR')} تومان است. لطفاً رسید پرداخت را در پنل اعتباری بارگذاری کنید.`,
     ).catch((error: unknown) => ({ ok: false, error: error instanceof Error ? error.message : String(error) }));
     await db.update(schema.installmentReminderDeliveries).set({
       deliveredChannels: { telegram: channels.telegram, bale: channels.bale, sms: smsResult.ok && !smsResult.error },
