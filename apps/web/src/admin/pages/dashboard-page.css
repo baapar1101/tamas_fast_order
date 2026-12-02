@@ -1,12 +1,5 @@
-/* Dashboard — docs/ui-guidelines.md §1 (calm, monochrome), §2.4 (chart series), §4.11 (KPI).
+/* Dashboard — docs/ui-guidelines.md §1 (calm, monochrome), §4.11 (KPI), §12 (glass).
    Overrides the legacy dashboard rules in admin.css/theme.css, scoped to the page root. */
-
-.dash-page {
-  /* §2.4 chart series: 1 = primary series, "other" = comparison / rest. */
-  --dash-series-1: var(--a-series-1);
-  --dash-series-other: var(--a-series-other);
-  --dash-grid: var(--a-border);
-}
 
 /* Hero */
 .dash-page .dash-eyebrow {
@@ -16,14 +9,6 @@
   color: var(--a-t3);
 }
 .dash-page .dash-em { font-weight: 700; color: var(--a-t1); }
-
-.dash-page .admin-goal-ring { width: 8.5rem; height: 8.5rem; }
-.dash-page .dash-ring-track { stroke: var(--a-soft); }
-.dash-page .dash-ring-value {
-  stroke: var(--a-t1);
-  transition: stroke-dashoffset 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.dash-page .dash-ring-caption { margin-top: 2px; font-size: var(--ds-text-xs); color: var(--a-t3); }
 
 /* KPI cards: neutral icon tiles, no decorative colour. */
 .dash-page .stat-icon.dash-stat-icon {
@@ -35,37 +20,167 @@
 .dash-page .dash-unit { font-size: var(--ds-text-caption); font-weight: 400; color: var(--a-t3); }
 .dash-page .dash-toman { display: inline; width: 1em; height: 1em; vertical-align: -0.1em; }
 
-/* Sparklines: single series, flat fill. */
-.dash-page .admin-sparkline { color: var(--dash-series-1); }
-.dash-page .dash-spark-area { fill: currentColor; fill-opacity: 0.12; }
-.dash-page .dash-spark-line { stroke: currentColor; }
-
-/* Revenue chart */
-.dash-page .admin-real-grid { stroke: var(--dash-grid); stroke-dasharray: none; }
-.dash-page .admin-revenue-current { stroke: var(--dash-series-1); stroke-width: 2.5; }
-.dash-page .admin-revenue-previous { stroke: var(--dash-series-other); stroke-width: 2; }
-.dash-page .dash-revenue-area { fill: var(--dash-series-1); fill-opacity: 0.08; }
-.dash-page .admin-y-axis,
-.dash-page .admin-x-axis { color: var(--a-t3); }
-
+/* Legend: line keys, like the marks. */
 .dash-page .dash-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-3); }
 .dash-page .dash-legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ds-text-caption); color: var(--a-t2); }
-.dash-page .dash-legend-swatch { display: inline-block; width: 14px; height: 0; border-top: 2.5px solid var(--dash-series-1); border-radius: 2px; }
-.dash-page .dash-legend-swatch--previous { border-top: 2px dashed var(--dash-series-other); }
 
-/* Acquisition donut (segment colours come from the data). */
-.dash-page .admin-donut,
-body.admin-page-active.admin-theme-light .dash-page .admin-donut { filter: none; }
-.dash-page .admin-donut::after { border-color: var(--a-border); }
-.dash-page .dash-donut-caption { margin-top: 2px; font-size: var(--ds-text-xs); font-weight: 500; color: var(--a-t3); }
-.dash-page .dash-donut-legend { border-top: 1px solid var(--a-border); }
-.dash-page .dash-legend-label { color: var(--a-t2); }
-.dash-page .dash-legend-dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 999px; }
+/* --------------------------------------------------------------------------
+   Charts (dashboard-charts.tsx). Colours are the validated dataviz palette:
+   validate_palette.js passes every gate in both themes (adjacent CVD ΔE ≥ 8.4,
+   normal-vision ΔE ≥ 19.3). Each channel keeps its own slot; text never wears
+   a series colour.
+   -------------------------------------------------------------------------- */
+.dash-page {
+  --viz-accent: #3987e5;
+  --viz-accent-rgb: 57 135 229;
+  --viz-muted: #898781;
+  --viz-surface: rgb(22 24 30 / 0.92);
+  --viz-slot-1: #3987e5;
+  --viz-slot-2: #d95926;
+  --viz-slot-3: #199e70;
+  --viz-slot-4: #c98500;
+  --viz-slot-5: #d55181;
+  --viz-slot-6: #0ca30c;
+  --viz-slot-7: #9085e9;
+  --viz-slot-8: #e66767;
+  --viz-slot-other: #898781;
+}
+body.admin-page-active.admin-theme-light .dash-page {
+  --viz-accent: #2a78d6;
+  --viz-accent-rgb: 42 120 214;
+  --viz-surface: rgb(255 255 255 / 0.95);
+  --viz-slot-1: #2a78d6;
+  --viz-slot-2: #eb6834;
+  --viz-slot-3: #1baf7a;
+  --viz-slot-4: #eda100;
+  --viz-slot-5: #e87ba4;
+  --viz-slot-6: #008300;
+  --viz-slot-7: #6250d6;
+  --viz-slot-8: #e34948;
+}
+.dash-slot-1 { --slot: var(--viz-slot-1); }
+.dash-slot-2 { --slot: var(--viz-slot-2); }
+.dash-slot-3 { --slot: var(--viz-slot-3); }
+.dash-slot-4 { --slot: var(--viz-slot-4); --slot-ink: #0b0b0b; }
+.dash-slot-5 { --slot: var(--viz-slot-5); }
+.dash-slot-6 { --slot: var(--viz-slot-6); }
+.dash-slot-7 { --slot: var(--viz-slot-7); }
+.dash-slot-8 { --slot: var(--viz-slot-8); }
+.dash-slot-other { --slot: var(--viz-slot-other); }
+
+/* Shared plot pieces: hairline solid grid, recessive axis text. */
+.dash-page .dash-grid { stroke: var(--a-border); stroke-width: 1; shape-rendering: crispEdges; }
+.dash-page .dash-axis { stroke: var(--a-border-2); stroke-width: 1; shape-rendering: crispEdges; }
+.dash-page .dash-tick { fill: var(--a-t3); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.dash-page .dash-crosshair { stroke: var(--a-border-2); stroke-width: 1; }
+.dash-page .dash-dot { fill: var(--viz-accent); stroke: var(--viz-surface); stroke-width: 2; }
+.dash-page .dash-dot--muted { fill: var(--viz-muted); }
+.dash-page .dash-endlabel { fill: var(--a-t1); font-size: 0.75rem; font-weight: 700; }
+.dash-page .dash-key { display: inline-block; flex-shrink: 0; width: 14px; height: 0; border-top: 2px solid var(--viz-accent); border-radius: 2px; }
+.dash-page .dash-key--previous { border-top-color: var(--viz-muted); }
+
+/* Tooltip: values lead, labels follow. */
+.dash-page .dash-tip {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  min-width: 9rem;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--a-border);
+  border-radius: 12px;
+  background: var(--viz-surface);
+  color: var(--a-t1);
+  font-size: 0.75rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  transform: translate(-50%, 0);
+  pointer-events: none;
+}
+.dash-page .dash-tip__title { font-size: 0.6875rem; color: var(--a-t3); }
+.dash-page .dash-tip__row { display: flex; align-items: center; gap: var(--ds-space-2); }
+.dash-page .dash-tip__row strong { font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.dash-page .dash-tip__row span { margin-inline-start: auto; color: var(--a-t2); }
+.dash-page .dash-tip--spark { top: auto; bottom: calc(100% + 6px); min-width: 0; flex-direction: row; align-items: baseline; gap: var(--ds-space-2); white-space: nowrap; }
+.dash-page .dash-tip--spark span { color: var(--a-t3); font-size: 0.6875rem; }
+
+/* Meter (active products): the track is a lighter step of the same hue. */
+.dash-page .dash-meter { position: relative; display: grid; place-items: center; width: 9rem; height: 9rem; margin: 0; }
+.dash-page .dash-meter svg { position: absolute; inset: 0; overflow: visible; }
+.dash-page .dash-meter__track { fill: none; stroke: rgb(var(--viz-accent-rgb) / 0.18); stroke-width: 9; }
+.dash-page .dash-meter__fill {
+  fill: none;
+  stroke: var(--viz-accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px rgb(var(--viz-accent-rgb) / 0.55));
+  transition: stroke-dashoffset 1100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dash-page .dash-meter__text { position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1.25; text-align: center; }
+.dash-page .dash-meter__text strong { font-size: 1.875rem; font-weight: 800; color: var(--a-t1); letter-spacing: -0.01em; }
+.dash-page .dash-meter__text span { font-size: 0.71875rem; font-weight: 600; color: var(--a-t2); }
+.dash-page .dash-meter__text small { margin-top: 2px; font-size: 0.65625rem; color: var(--a-t3); font-variant-numeric: tabular-nums; }
+
+/* Sparkline */
+.dash-page .dash-spark { position: relative; height: 48px; margin-top: var(--ds-space-4); margin-inline: calc(var(--ds-space-1) * -1); }
+.dash-page .dash-spark svg { display: block; overflow: visible; cursor: crosshair; }
+.dash-page .dash-spark__line { fill: none; stroke: var(--viz-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dash-page .dash-spark__wash-top { stop-color: var(--viz-accent); stop-opacity: 0.22; }
+.dash-page .dash-spark__wash-bottom { stop-color: var(--viz-accent); stop-opacity: 0; }
+
+/* Revenue trend */
+.dash-page .dash-trend { position: relative; margin-top: var(--ds-space-3); }
+.dash-page .dash-trend svg { display: block; overflow: visible; cursor: crosshair; outline: none; }
+.dash-page .dash-trend svg:focus-visible { outline: 2px solid var(--a-t1); outline-offset: 4px; border-radius: 8px; }
+.dash-page .dash-trend__current { fill: none; stroke: var(--viz-accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.dash-page .dash-trend__previous { fill: none; stroke: var(--viz-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.dash-page .dash-trend__wash-top { stop-color: var(--viz-accent); stop-opacity: 0.28; }
+.dash-page .dash-trend__wash-bottom { stop-color: var(--viz-accent); stop-opacity: 0; }
+
+/* Sources: tall segmented bar (28px, 2px gaps, 4px corners) and its list. */
+.dash-page .dash-split { display: flex; flex-direction: column; gap: var(--ds-space-4); margin-top: var(--ds-space-4); }
+.dash-page .dash-split__lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ds-space-2); margin: 0; }
+.dash-page .dash-split__lead strong { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--a-t1); }
+.dash-page .dash-split__lead span { font-size: 0.78125rem; color: var(--a-t2); }
+.dash-page .dash-split__bar { display: flex; gap: 2px; height: 28px; }
+.dash-page .dash-split__part {
+  display: flex;
+  align-items: center;
+  min-width: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--slot);
+  color: var(--slot-ink, rgb(255 255 255));
+  transition: opacity 140ms ease, filter 140ms ease;
+}
+.dash-page .dash-split__part b { padding-inline: var(--ds-space-2); font-size: 0.71875rem; font-weight: 700; white-space: nowrap; }
+.dash-page .dash-split__part.is-hover { filter: brightness(1.12); }
+.dash-page :is(.dash-split__part, .dash-split__list li).is-dim { opacity: 0.4; }
+.dash-page .dash-split__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.dash-page .dash-split__list li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 3.25rem;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) 0;
+  border-bottom: 1px solid var(--a-border);
+  font-size: 0.8125rem;
+  transition: opacity 140ms ease;
+}
+.dash-page .dash-split__list li:last-child { border-bottom: 0; }
+.dash-page .dash-split__swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--slot); }
+.dash-page .dash-split__name { overflow: hidden; color: var(--a-t1); text-overflow: ellipsis; white-space: nowrap; }
+.dash-page .dash-split__count { color: var(--a-t3); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.dash-page .dash-split__share { color: var(--a-t1); font-weight: 700; text-align: end; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
-  .dash-page .admin-goal-ring { width: 7.25rem; height: 7.25rem; }
+  .dash-page .dash-meter { width: 7.5rem; height: 7.5rem; }
+  .dash-page .dash-meter__text strong { font-size: 1.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-page .dash-ring-value { transition: none; }
+  .dash-page .dash-meter__fill { transition: none; }
 }

@@ -5,6 +5,7 @@ import { Price } from '../../components/Price';
 import { api } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 import { AdminState, Skeleton, TableState } from '../components/AdminState';
+import { ActiveMeter, RevenueTrend, SourceSplit, Sparkline, formatCompact } from './dashboard-charts';
 import './dashboard-page.css';
 
 export function DashboardPage() {
@@ -28,7 +29,7 @@ export function DashboardPage() {
   const totalRevenue = stats?.revenueTotal ?? 0;
   const recentOrders = data?.recentOrders ?? [];
   const dailySeries = stats?.dailySeries ?? [];
-  const activeProductPercent = productsCount > 0 ? Math.round((stats?.activeProductCount ?? 0) * 100 / productsCount) : 0;
+  const days = dailySeries.map((item) => item.day);
   const statValue = (value: number) => (isLoading ? '…' : isError ? '—' : formatNumber(value));
 
   return (
@@ -63,31 +64,8 @@ export function DashboardPage() {
             </div>
           </div>
 
-          {/* Actual active-product coverage, derived from API totals. */}
-          <div
-            className="admin-goal-ring relative mx-auto grid place-items-center shrink-0 sm:mx-0"
-            role="img"
-            aria-label={isLoading || isError ? 'سهم کالاهای فعال در دسترس نیست' : `سهم کالاهای فعال: ${formatNumber(activeProductPercent)}٪`}
-          >
-            <svg className="block h-full w-full -rotate-90" width="100%" height="100%" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-              <circle cx="60" cy="60" r="52" fill="none" className="dash-ring-track" strokeWidth="10" />
-              <circle
-                cx="60"
-                cy="60"
-                r="52"
-                fill="none"
-                className="dash-ring-value"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray="326.7"
-                strokeDashoffset={326.7 * (1 - activeProductPercent / 100)}
-              />
-            </svg>
-            <div className="absolute text-center" aria-hidden="true">
-              <p className="a-title-fallback a-title-mega-sm">{isLoading || isError ? '—' : `${formatNumber(activeProductPercent)}٪`}</p>
-              <p className="dash-ring-caption">سهم کالاهای فعال</p>
-            </div>
-          </div>
+          {/* Active-product coverage, derived from API totals: a meter. */}
+          <ActiveMeter active={stats?.activeProductCount ?? 0} total={productsCount} loading={isLoading || isError} />
         </div>
       </section>
 
@@ -108,7 +86,7 @@ export function DashboardPage() {
             {statValue(totalRevenue)}{' '}
             <span className="dash-unit"><img src="/toman.svg" alt="تومان" className="dash-toman" /></span>
           </p>
-          <Sparkline values={dailySeries.map((item) => item.revenue)} />
+          <Sparkline name="ارزش سفارش‌ها" values={dailySeries.map((item) => item.revenue)} days={days} format={formatCompact} />
         </div>
 
         {/* Orders Count */}
@@ -126,7 +104,7 @@ export function DashboardPage() {
             {statValue(ordersCount)}{' '}
             <span className="dash-unit">سفارش</span>
           </p>
-          <Sparkline values={dailySeries.map((item) => item.orders)} />
+          <Sparkline name="سفارش‌ها" values={dailySeries.map((item) => item.orders)} days={days} />
         </div>
 
         {/* Users Count */}
@@ -144,7 +122,7 @@ export function DashboardPage() {
             {statValue(usersCount)}{' '}
             <span className="dash-unit">کاربر</span>
           </p>
-          <Sparkline values={dailySeries.map((item) => item.users)} />
+          <Sparkline name="ثبت‌نام کاربران" values={dailySeries.map((item) => item.users)} days={days} />
         </div>
 
         {/* Products Count */}
@@ -162,7 +140,7 @@ export function DashboardPage() {
             {statValue(productsCount)}{' '}
             <span className="dash-unit">کالا</span>
           </p>
-          <Sparkline values={dailySeries.map((item) => item.products)} />
+          <Sparkline name="کالاهای تازه" values={dailySeries.map((item) => item.products)} days={days} />
         </div>
       </section>
 
@@ -177,25 +155,29 @@ export function DashboardPage() {
             </div>
             <div className="a-card-actions dash-legend">
               <span className="dash-legend-item">
-                <span className="dash-legend-swatch" aria-hidden="true" />
+                <span className="dash-key dash-key--current" aria-hidden="true" />
                 امسال
               </span>
               <span className="dash-legend-item">
-                <span className="dash-legend-swatch dash-legend-swatch--previous" aria-hidden="true" />
+                <span className="dash-key dash-key--previous" aria-hidden="true" />
                 سال قبل
               </span>
             </div>
           </div>
 
-          {isLoading ? <Skeleton block /> : isError ? <AdminState kind="empty" compact title="اطلاعات نمودار در دسترس نیست." /> : <RevenueChart data={stats?.monthlyRevenue ?? []} />}
+          {isLoading ? <Skeleton block /> : isError ? <AdminState kind="empty" compact title="اطلاعات نمودار در دسترس نیست." /> : (stats?.monthlyRevenue ?? []).length ? <RevenueTrend data={stats!.monthlyRevenue} /> : <AdminState kind="empty" compact title="هنوز ارزش سفارشی برای نمایش ثبت نشده است." />}
         </div>
 
-        {/* Traffic Sources Donut Chart Card */}
+        {/* Customer sources: one whole split into parts */}
         <div className="a-card flex flex-col">
           <h3 className="a-card-title">منابع جذب مشتری</h3>
           <p className="a-card-desc">سهم هر کانال از سفارش‌های ثبت‌شده</p>
 
-          {isLoading ? <Skeleton block /> : isError ? <AdminState kind="empty" compact title="اطلاعات نمودار در دسترس نیست." /> : <AcquisitionChart sources={stats?.acquisitionSources ?? []} />}
+          {isLoading ? <Skeleton block /> : isError ? <AdminState kind="empty" compact title="اطلاعات نمودار در دسترس نیست." /> : (stats?.acquisitionSources ?? []).some((source) => source.count > 0) ? (
+            <SourceSplit sources={stats!.acquisitionSources} />
+          ) : (
+            <AdminState kind="empty" compact title="هنوز منبع جذبی ثبت نشده است." text="پس از ثبت سفارش از لینک‌های رهگیری، منابع واقعی این‌جا نمایش داده می‌شوند." />
+          )}
         </div>
       </section>
 
@@ -269,26 +251,6 @@ export function DashboardPage() {
   );
 }
 
-function Sparkline({ values }: { values: number[] }) {
-  const width = 100;
-  const height = 30;
-  const max = Math.max(1, ...values);
-  const points = (values.length > 0 ? values : [0]).map((value, index, list) => ({
-    x: list.length === 1 ? width / 2 : (index / (list.length - 1)) * width,
-    y: height - 3 - (value / max) * (height - 7),
-  }));
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
-  const area = `0,${height} ${line} ${width},${height}`;
-  return (
-    <div className="admin-sparkline" aria-hidden="true">
-      <svg width="100" height="30" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-        <polygon points={area} className="dash-spark-area" />
-        <polyline points={line} fill="none" className="dash-spark-line" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-  );
-}
-
 function TrendBadge({ values }: { values: number[] }) {
   const midpoint = Math.max(1, Math.floor(values.length / 2));
   const before = values.slice(0, midpoint).reduce((sum, value) => sum + value, 0);
@@ -302,89 +264,4 @@ function TrendBadge({ values }: { values: number[] }) {
       <span className="a-ltr">{sign}{formatNumber(Math.abs(percent))}٪</span>
     </span>
   );
-}
-
-function RevenueChart({ data }: { data: DashboardStats['monthlyRevenue'] }) {
-  const width = 1000;
-  const height = 260;
-  const plotHeight = 225;
-  const max = Math.max(1, ...data.flatMap((item) => [item.current, item.previous]));
-  const pointList = (values: number[]) => values.map((value, index) => {
-    const x = values.length <= 1 ? width / 2 : (index / (values.length - 1)) * width;
-    const y = plotHeight - (value / max) * (plotHeight - 18) + 8;
-    return `${x},${y}`;
-  }).join(' ');
-  const currentPoints = pointList(data.map((item) => item.current));
-  const previousPoints = pointList(data.map((item) => item.previous));
-  const area = data.length ? `0,${height} ${currentPoints} ${width},${height}` : '';
-  const ticks = [1, 0.75, 0.5, 0.25, 0];
-
-  return (
-    <div className="admin-revenue-chart" role="img" aria-label="نمودار روند ارزش سفارش‌ها در ماه‌های اخیر، امسال و سال قبل">
-      <div className="admin-y-axis" aria-hidden="true">
-        {ticks.map((ratio) => <span key={ratio}>{formatCompact(max * ratio)}</span>)}
-      </div>
-      <div className="admin-revenue-plot">
-        <svg width="1000" height="260" viewBox={`0 0 ${width} ${height}`} aria-hidden="true" preserveAspectRatio="none">
-          {ticks.map((ratio) => <line key={ratio} x1="0" x2={width} y1={8 + ratio * (plotHeight - 8)} y2={8 + ratio * (plotHeight - 8)} className="admin-real-grid" />)}
-          {data.length > 0 && <polygon points={area} className="dash-revenue-area" />}
-          {data.length > 0 && <polyline points={previousPoints} fill="none" className="admin-revenue-previous" />}
-          {data.length > 0 && <polyline points={currentPoints} fill="none" className="admin-revenue-current" />}
-        </svg>
-        <div className="admin-x-axis">
-          {data.map((item) => <span key={item.month}>{new Date(item.month).toLocaleDateString('fa-IR', { month: 'long' })}</span>)}
-        </div>
-        {data.length === 0 && <AdminState kind="empty" compact title="هنوز ارزش سفارشی برای نمایش ثبت نشده است." />}
-      </div>
-    </div>
-  );
-}
-
-function AcquisitionChart({ sources }: { sources: DashboardStats['acquisitionSources'] }) {
-  const total = sources.reduce((sum, item) => sum + item.count, 0);
-  let cursor = 0;
-  const gradient = sources.map((item) => {
-    const start = cursor;
-    cursor += total > 0 ? (item.count / total) * 100 : 0;
-    return `${item.color} ${start}% ${cursor}%`;
-  }).join(', ');
-  const leader = sources[0];
-  const leaderPercent = leader && total > 0 ? Math.round((leader.count / total) * 100) : 0;
-
-  if (total === 0) {
-    return (
-      <AdminState
-        kind="empty"
-        compact
-        title="هنوز منبع جذبی ثبت نشده است."
-        text="پس از ثبت سفارش از لینک‌های رهگیری، منابع واقعی اینجا نمایش داده می‌شوند."
-      />
-    );
-  }
-  return (
-    <>
-      <div className="admin-donut-wrap">
-        <div className="admin-donut" role="img" style={{ background: `conic-gradient(${gradient})` }} aria-label={`نمودار منابع جذب از ${formatNumber(total)} سفارش`} />
-        <div className="admin-donut-label" aria-hidden="true">
-          <p className="a-title-fallback a-title-mega-sm">{formatNumber(leaderPercent)}٪</p>
-          <p className="dash-donut-caption">{leader?.label}</p>
-        </div>
-      </div>
-      <div className="admin-donut-legend dash-donut-legend mt-6 space-y-3 pt-4">
-        {sources.map((source) => (
-          <div className="flex items-center justify-between gap-3 text-xs" key={source.source}>
-            <span className="dash-legend-label flex min-w-0 items-center gap-2">
-              <span className="dash-legend-dot" aria-hidden="true" style={{ backgroundColor: source.color }} />
-              <span className="truncate">{source.label}</span>
-            </span>
-            <span className="shrink-0 font-bold a-title-fallback">{formatNumber(Math.round((source.count / total) * 100))}٪ · {formatNumber(source.count)}</span>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function formatCompact(value: number): string {
-  return new Intl.NumberFormat('fa-IR', { notation: 'compact', maximumFractionDigits: 1 }).format(Math.round(value));
 }
