@@ -15,6 +15,7 @@
     "@tamas/shared": "*",
     "@tanstack/react-query": "^5.62.11",
     "clsx": "^2.1.1",
+    "framer-motion": "^13.4.0",
     "lucide-react": "^1.47.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -23,9 +24,11 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.0.4",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.7.3",
     "vite": "^6.0.7"
   }

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -38,7 +39,8 @@ function sharedShopPublicFiles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), sharedShopPublicFiles()],
+  // Tailwind compiles the landing page's injected stylesheet, as on the shop's home page.
+  plugins: [tailwindcss(), react(), sharedShopPublicFiles()],
   resolve: {
     alias: [
       { find: '@web', replacement: webSrc },

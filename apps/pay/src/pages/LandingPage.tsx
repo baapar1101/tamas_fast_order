@@ -1,22 +1,47 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Icon, type IconName } from '@web/components/Icon';
+import {
+  ArrowLeft,
+  CalendarClock,
+  ChartLine,
+  ChevronDown,
+  CircleCheck,
+  CreditCard,
+  FileText,
+  Landmark,
+  LockKeyhole,
+  Receipt,
+  ShieldCheck,
+  ShoppingBag,
+  Store,
+  UserRound,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import { ThemeToggle } from '@web/components/ThemeToggle';
+import { cn } from '@web/components/ui/cn';
+import { useInjectedStyles } from '@web/components/ui/useInjectedStyles';
+// The shop home page's own motion and pointer effects, so both landings feel the same.
+import { FlipWords, GlowCard, Marquee, Reveal, SpotCard, TiltFrame } from '@web/storefront/landing/effects';
 import { shopLink, useSites } from '../lib/sites';
-import '../landing.css';
-
-interface Service {
-  icon: IconName;
-  title: string;
-  text: string;
-}
+import landingCss from '../landing.css?inline';
 
 // Every claim below matches how the system works today (see apps/api/src/services).
-const SERVICES: Service[] = [
-  { icon: 'wallet', title: 'کیف پول', text: 'موجودی را از درگاه بانکی شارژ کنید و سفارش‌ها را در یک لحظه بپردازید. اگر سفارشی لغو شود، مبلغش خودکار به کیف پول برمی‌گردد.' },
-  { icon: 'doc', title: 'خرید چکی', text: 'سفارش‌های عمده را با چک صیادی دو یا چهار ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
-  { icon: 'calendar', title: 'اعتبار هفتگی', text: 'با تأیید واحد مالی، خرید کنید و هر پنجشنبه تسویه کنید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
-  { icon: 'receipt', title: 'اقساط و رسیدها', text: 'سررسید اقساط را ببینید، رسید پرداخت را بارگذاری کنید و وضعیت بررسی هر قسط را دنبال کنید.' },
-  { icon: 'card', title: 'پرداخت سفارش‌ها', text: 'روش پرداخت سفارش‌های تماس مارکت را این‌جا انتخاب کنید: کیف پول، درگاه بانکی، چکی یا اعتباری.' },
-  { icon: 'chart', title: 'گزارش اعتبارسنجی', text: 'گزارش رسمی ICS24 را بارگذاری کنید. اطلاعاتش خودکار خوانده می‌شود و تا دو ماه برای پرونده‌تان معتبر است.' },
+const SERVICES: Array<{ icon: LucideIcon; title: string; text: string }> = [
+  { icon: Wallet, title: 'کیف پول', text: 'موجودی را از درگاه بانکی شارژ کنید و سفارش‌ها را در یک لحظه بپردازید. اگر سفارشی لغو شود، مبلغش خودکار به کیف پول برمی‌گردد.' },
+  { icon: FileText, title: 'خرید چکی', text: 'سفارش‌های عمده را با چک صیادی دو یا چهار ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
+  { icon: CalendarClock, title: 'اعتبار هفتگی', text: 'با تأیید واحد مالی، خرید کنید و هر پنجشنبه تسویه کنید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
+  { icon: Receipt, title: 'اقساط و رسیدها', text: 'سررسید اقساط را ببینید، رسید پرداخت را بارگذاری کنید و وضعیت بررسی هر قسط را دنبال کنید.' },
+  { icon: CreditCard, title: 'پرداخت سفارش‌ها', text: 'روش پرداخت سفارش‌های تماس مارکت را این‌جا انتخاب کنید: کیف پول، درگاه بانکی، چکی یا اعتباری.' },
+  { icon: ChartLine, title: 'گزارش اعتبارسنجی', text: 'گزارش رسمی ICS24 را بارگذاری کنید. اطلاعاتش خودکار خوانده می‌شود و تا دو ماه برای پرونده‌تان معتبر است.' },
+];
+
+const PAYMENT_METHODS = ['کیف پول تماس پی', 'درگاه بانکی', 'چک صیادی دو ماهه', 'چک صیادی چهار ماهه', 'اعتبار هفتگی', 'پرداخت اقساط', 'شارژ آنلاین کیف پول'];
+
+const CHECKOUT_FLOW = [
+  { title: 'سبد خرید در فروشگاه', text: 'کالاها را در تماس مارکت انتخاب کنید.' },
+  { title: 'انتخاب روش پرداخت در تماس پی', text: 'کیف پول، درگاه بانکی، چکی یا اعتباری.' },
+  { title: 'ثبت سفارش و بازگشت', text: 'پیگیری سفارش در حساب تماس مارکت.' },
 ];
 
 const CREDIT_STEPS = [
@@ -24,6 +49,12 @@ const CREDIT_STEPS = [
   { title: 'تشکیل پروندهٔ اعتباری', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی ICS24 را بارگذاری کنید.' },
   { title: 'بررسی واحد مالی', text: 'کارشناسان تماس مارکت پرونده را بررسی می‌کنند و وضعیت آن را همین‌جا می‌بینید.' },
   { title: 'خرید با اعتبار', text: 'پس از تأیید، هنگام خرید روش چکی یا اعتباری برایتان فعال می‌شود.' },
+];
+
+const SECURITY: Array<{ icon: LucideIcon; title: string; text: string }> = [
+  { icon: ShieldCheck, title: 'ورود یکپارچه و یک‌بارمصرف', text: 'ورود از فروشگاه با یک کد کوتاه‌مدت انجام می‌شود که فقط در همان مرورگر و فقط یک بار قابل استفاده است.' },
+  { icon: LockKeyhole, title: 'مدارک محرمانه', text: 'مدارک و گزارش‌های اعتباری خصوصی ذخیره می‌شوند و فقط شما و کارشناسان مجاز به آن‌ها دسترسی دارید.' },
+  { icon: Landmark, title: 'پرداخت از درگاه بانکی', text: 'شارژ کیف پول و پرداخت آنلاین سفارش‌ها از درگاه پرداخت بانکی انجام می‌شود.' },
 ];
 
 const FAQ = [
@@ -36,209 +67,371 @@ const FAQ = [
   { q: 'اطلاعات و مدارک من کجا نگهداری می‌شود؟', a: 'مدارک و گزارش‌های اعتباری به‌صورت محرمانه ذخیره می‌شوند و فقط خود شما و کارشناسان مجاز تماس مارکت به آن‌ها دسترسی دارند.' },
 ];
 
-export function LandingPage() {
-  const { shop } = useSites();
+const ROTATING_WORDS = ['کیف پول', 'خرید چکی', 'اعتبار هفتگی', 'اقساط'];
+
+const ANCHORS = [
+  { id: 'services', label: 'خدمات' },
+  { id: 'checkout', label: 'پرداخت سفارش' },
+  { id: 'credit', label: 'خرید اعتباری' },
+  { id: 'faq', label: 'سؤالات رایج' },
+];
+
+/** The shop's "خرید عمده" button: a light running around its border. */
+function PrimaryButton({ to, label, size = 'md', className }: { to: string; label: string; size?: 'md' | 'lg'; className?: string }) {
+  return (
+    <Link to={to} className={cn('lp-moving-border group shadow-[0_0_40px_-8px_rgba(34,211,238,.55)]', className)}>
+      <span
+        className={cn(
+          'flex w-full items-center justify-center gap-3 bg-[#06121c] font-extrabold text-white transition group-hover:bg-[#0a1c2a]',
+          size === 'lg' ? 'whitespace-nowrap px-5 py-4 text-base sm:px-8 sm:py-5 sm:text-lg md:text-xl' : 'whitespace-nowrap px-6 py-3.5 text-base',
+        )}
+      >
+        <CreditCard className={size === 'lg' ? 'size-6' : 'size-5'} />
+        {label}
+        <ArrowLeft className="size-5 transition group-hover:-translate-x-1" />
+      </span>
+    </Link>
+  );
+}
+
+function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 className="text-2xl font-black text-title-50 md:text-4xl">{title}</h2>
+        {subtitle && <p className="mt-2 text-text-100 md:text-lg">{subtitle}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Header({ shop }: { shop: string }) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    // On narrow screens <body> scrolls instead of the window.
+    const onScroll = () => setScrolled(Math.max(window.scrollY, document.body.scrollTop) > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
+  }, []);
 
   return (
-    <div className="lp">
-      <a className="lp-skip" href="#lp-main">رفتن به محتوای اصلی</a>
-      <header className="lp-header">
-        <div className="lp-container lp-header__inner">
-          <Link to="/" className="lp-brand" aria-label="تماس پی">
-            <img src="/brand/T-mark-white.svg" alt="" width={30} height={36} />
-            <img src="/brand/logotype-fa-white.svg" alt="تماس پی" height={30} />
+    <header
+      data-theme="dark"
+      className={cn(
+        'tg-store fixed inset-x-0 top-0 z-[60] transition-all duration-300',
+        scrolled ? 'border-b border-white/10 bg-[#070c14]/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
+      )}
+    >
+      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4">
+        <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="تماس پی">
+          <img src="/brand/T-mark-white.svg" alt="" className="h-9 w-auto md:h-10" />
+          <img src="/brand/logotype-fa-white.svg" alt="تماس پی" className="h-7 w-auto md:h-8" />
+        </Link>
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="بخش‌های صفحه">
+          {ANCHORS.map((anchor) => (
+            <a key={anchor.id} href={`#${anchor.id}`} className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">{anchor.label}</a>
+          ))}
+        </nav>
+        <div className="ms-auto flex items-center gap-2">
+          <div className="hidden sm:block"><ThemeToggle /></div>
+          <a href={shopLink(shop, '/')} className="hidden items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 xl:flex">
+            <Store className="size-4" /> فروشگاه تماس مارکت
+          </a>
+          <Link to="/login" className="lp-moving-border shrink-0">
+            <span className="flex items-center gap-2 whitespace-nowrap bg-[#06121c] px-4 py-2.5 text-sm font-extrabold text-white"><UserRound className="size-4" /> ورود به تماس پی</span>
           </Link>
-          <nav className="lp-nav" aria-label="بخش‌های صفحه">
-            <a href="#services">خدمات</a>
-            <a href="#how">خرید اعتباری</a>
-            <a href="#security">امنیت</a>
-            <a href="#faq">سؤالات رایج</a>
-          </nav>
-          <span className="lp-header__spacer" />
-          <a className="lp-header__link" href={shopLink(shop, '/')}>فروشگاه تماس مارکت</a>
-          <Link to="/login" className="lp-btn lp-btn--light lp-btn--sm">ورود به تماس پی</Link>
         </div>
-      </header>
+      </div>
+    </header>
+  );
+}
 
-      <main id="lp-main">
-        <section className="lp-hero" aria-labelledby="lp-hero-title">
-          <div className="lp-container lp-hero__inner">
-            <div className="lp-hero__copy">
-              <span className="lp-kicker">سامانهٔ پرداخت و اعتبار تماس مارکت</span>
-              <h1 id="lp-hero-title">
-                خرید عمده،{' '}
-                <br />
-                <span>با اعتبار و آرامش.</span>
-              </h1>
-              <p>
-                کیف پول، خرید چکی، اعتبار هفتگی و اقساط همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
-              </p>
-              <div className="lp-hero__actions">
-                <Link to="/login?next=%2Fcredit" className="lp-btn lp-btn--accent">درخواست اعتبار خرید</Link>
-                <Link to="/login" className="lp-btn lp-btn--ghost">ورود با حساب تماس مارکت</Link>
+/** Decorative wallet and credit preview under the hero, tilted like the shop's banner frame. */
+function Showcase() {
+  return (
+    <Reveal delay={0.15} className="mx-auto mt-14 max-w-5xl md:mt-16">
+      <TiltFrame>
+        <div aria-hidden="true" className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-white/[0.03] p-3 shadow-[0_40px_120px_-40px_rgba(34,211,238,.45)] backdrop-blur md:p-4">
+          <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-cyan-300 to-transparent" />
+          <div className="grid gap-3 md:grid-cols-[1.2fr_1fr] md:gap-4">
+            <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#142b4f,#0d1d37)] p-6 text-start md:p-8">
+              <div className="pointer-events-none absolute -end-16 -top-16 size-56 rounded-full bg-cyan-400/25 blur-3xl" />
+              <div className="relative flex items-center justify-between text-sm text-slate-300">
+                <span className="flex items-center gap-2"><Wallet className="size-4" /> موجودی کیف پول</span>
+                <img src="/brand/T-mark-white.svg" alt="" className="h-7 w-auto" />
               </div>
-              <ul className="lp-hero__points">
-                <li><Icon name="check" /> بدون ساخت حساب جدید</li>
-                <li><Icon name="check" /> پرداخت از درگاه بانکی</li>
-                <li><Icon name="check" /> مدارک محرمانه</li>
-              </ul>
+              <div className="relative mt-8 text-3xl font-black text-white md:text-5xl">۲۴٬۵۰۰٬۰۰۰ <span className="text-base font-bold text-slate-300 md:text-lg">تومان</span></div>
+              <div className="relative mt-8 flex items-center justify-between">
+                <span className="text-sm text-slate-400">تماس پی</span>
+                <span className="rounded-full bg-cyan-400/15 px-3 py-1 text-xs font-bold text-cyan-200">آماده پرداخت</span>
+              </div>
             </div>
-
-            <div className="lp-hero__visual" aria-hidden="true">
-              <div className="lp-mock lp-mock--card">
-                <div className="lp-mock__row">
-                  <span>موجودی کیف پول</span>
-                  <img src="/brand/T-mark-white.svg" alt="" width={22} height={26} />
-                </div>
-                <strong>۲۴٬۵۰۰٬۰۰۰ <small>تومان</small></strong>
-                <div className="lp-mock__row lp-mock__row--foot">
-                  <span>تماس پی</span>
-                  <span className="lp-mock__chip">آماده پرداخت</span>
-                </div>
+            <div className="grid gap-3 md:gap-4">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-start">
+                <span className="flex items-center gap-2 text-xs font-bold text-slate-400"><CreditCard className="size-4" /> اعتبار خرید</span>
+                <div className="mt-3 text-lg font-black text-white">۱۸۰٬۰۰۰٬۰۰۰ تومان باقی‌مانده</div>
+                <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full w-[64%] rounded-full bg-gradient-to-l from-cyan-300 to-primary-500" /></div>
               </div>
-              <div className="lp-mock lp-mock--credit">
-                <span className="lp-mock__label"><Icon name="card" /> اعتبار خرید</span>
-                <b>۱۸۰٬۰۰۰٬۰۰۰ تومان باقی‌مانده</b>
-                <span className="lp-mock__meter"><span /></span>
-              </div>
-              <div className="lp-mock lp-mock--cheque">
-                <span className="lp-mock__dot" />
+              <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-start">
+                <span className="lp-pulse size-3 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_6px_rgba(52,211,153,.18)]" />
                 <div>
-                  <b>چک دوم · ثبت شد</b>
-                  <span>طرح چکی دو ماهه</span>
+                  <div className="font-black text-white">چک دوم · ثبت شد</div>
+                  <div className="text-xs text-slate-400">طرح چکی دو ماهه</div>
                 </div>
               </div>
-              <span className="lp-hero__caption">نمای نمونه</span>
             </div>
           </div>
-        </section>
+          <span className="absolute bottom-2 start-4 text-[10px] text-slate-500">نمای نمونه</span>
+        </div>
+      </TiltFrame>
+    </Reveal>
+  );
+}
 
-        <section className="lp-strip" aria-label="ویژگی‌های کلیدی">
-          <div className="lp-container lp-strip__inner">
-            <div><Icon name="user" /><span>یک حساب برای فروشگاه و تماس پی</span></div>
-            <div><Icon name="shield" /><span>ورود یکپارچه، بی‌نیاز از رمز جدید</span></div>
-            <div><Icon name="bank" /><span>پرداخت آنلاین از درگاه بانکی</span></div>
-            <div><Icon name="doc" /><span>نگهداری محرمانهٔ مدارک</span></div>
+function Hero() {
+  return (
+    <section data-theme="dark" className="tg-store relative overflow-hidden bg-[#070c14] pb-16 pt-28 md:pb-24 md:pt-36">
+      <div className="lp-grid pointer-events-none absolute inset-0" />
+      <div className="lp-beam animate-lp-drift -top-24 -start-40 bg-[radial-gradient(closest-side,#0b8ca2,transparent)]" />
+      <div className="lp-beam animate-lp-drift-rev -top-10 -end-48 bg-[radial-gradient(closest-side,#22d3ee,transparent)] opacity-35" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#070c14] to-transparent" />
+
+      <div className="relative mx-auto max-w-7xl px-4">
+        <Reveal className="mx-auto max-w-4xl text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-4 py-1.5 text-sm font-medium text-cyan-200">
+            <span className="lp-pulse size-2 rounded-full bg-cyan-400" />
+            سامانهٔ پرداخت و اعتبار تماس مارکت
+          </span>
+          <h1 className="mt-6 text-4xl font-black leading-[1.35] text-white md:text-6xl md:leading-[1.3]">
+            خرید عمده با{' '}
+            <span className="block md:inline"><FlipWords words={ROTATING_WORDS} className="lp-gradient-text" /></span>
+            <br className="hidden md:block" /> با اعتبار و آرامش
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-slate-300 md:text-lg">
+            کیف پول، خرید چکی، اعتبار هفتگی و اقساط همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
+          </p>
+
+          <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+            <PrimaryButton to="/login?next=%2Fcredit" label="درخواست اعتبار خرید" size="lg" />
+            <Link to="/login" className="rounded-2xl border border-white/15 bg-white/5 px-7 py-5 text-base font-bold text-white transition hover:border-white/30 hover:bg-white/10">
+              ورود با حساب تماس مارکت
+            </Link>
           </div>
-        </section>
 
-        <section id="services" className="lp-section" aria-labelledby="lp-services-title">
-          <div className="lp-container">
-            <div className="lp-section__head">
-              <span className="lp-kicker lp-kicker--teal">خدمات تماس پی</span>
-              <h2 id="lp-services-title">هر آن‌چه برای پرداخت و اعتبار خرید لازم دارید</h2>
-              <p>از شارژ کیف پول تا مدیریت چک‌ها و اقساط، بدون رفت‌وآمد و تماس تلفنی.</p>
-            </div>
-            <div className="lp-services">
-              {SERVICES.map((service) => (
-                <article key={service.title} className="lp-service">
-                  <span className="lp-service__icon" aria-hidden="true"><Icon name={service.icon} /></span>
-                  <h3>{service.title}</h3>
-                  <p>{service.text}</p>
-                </article>
-              ))}
-            </div>
+          <div className="lp-hide-scrollbar mt-7 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:justify-center">
+            {SERVICES.map((service) => (
+              <a key={service.title} href="#services" className="shrink-0 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-400/40 hover:text-white">
+                {service.title}
+              </a>
+            ))}
           </div>
-        </section>
 
-        <section className="lp-checkout" aria-labelledby="lp-checkout-title">
-          <div className="lp-container lp-checkout__inner">
-            <div className="lp-checkout__copy">
-              <span className="lp-kicker">پرداخت سفارش‌های تماس مارکت</span>
-              <h2 id="lp-checkout-title">سبد را در فروشگاه بچینید، پرداخت را به تماس پی بسپارید.</h2>
-              <p>هنگام خرید در تماس مارکت، برای انتخاب روش پرداخت به تماس پی می‌آیید و پس از ثبت سفارش، به فروشگاه برمی‌گردید. مبلغ نهایی هر روش، پیش از ثبت سفارش نمایش داده می‌شود.</p>
-            </div>
-            <ol className="lp-flow">
-              <li><span>۱</span><div><b>سبد خرید در فروشگاه</b><small>کالاها را در تماس مارکت انتخاب کنید.</small></div></li>
-              <li><span>۲</span><div><b>انتخاب روش پرداخت در تماس پی</b><small>کیف پول، درگاه بانکی، چکی یا اعتباری.</small></div></li>
-              <li><span>۳</span><div><b>ثبت سفارش و بازگشت</b><small>پیگیری سفارش در حساب تماس مارکت.</small></div></li>
-            </ol>
-          </div>
-        </section>
+          <dl className="mx-auto mt-8 flex max-w-xl flex-wrap justify-center gap-x-8 gap-y-4 text-center">
+            <div><dt className="text-xs text-slate-400">خرید چکی</dt><dd className="text-xl font-black text-white">۲ و ۴ ماهه</dd></div>
+            <div><dt className="text-xs text-slate-400">تسویهٔ اعتبار هفتگی</dt><dd className="text-xl font-black text-white">پنجشنبه‌ها</dd></div>
+            <div><dt className="text-xs text-slate-400">اعتبار گزارش ICS24</dt><dd className="text-xl font-black text-white">۲ ماه</dd></div>
+          </dl>
+        </Reveal>
 
-        <section id="how" className="lp-section" aria-labelledby="lp-how-title">
-          <div className="lp-container">
-            <div className="lp-section__head">
-              <span className="lp-kicker lp-kicker--teal">خرید اعتباری</span>
-              <h2 id="lp-how-title">در چهار قدم به اعتبار خرید برسید</h2>
+        <Showcase />
+      </div>
+    </section>
+  );
+}
+
+function ServicesSection() {
+  return (
+    <section id="services" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
+      <Reveal><SectionHeading title="هر آن‌چه برای پرداخت و اعتبار خرید لازم دارید" subtitle="از شارژ کیف پول تا مدیریت چک‌ها و اقساط، بدون رفت‌وآمد و تماس تلفنی." /></Reveal>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {SERVICES.map((item, index) => (
+          <Reveal key={item.title} delay={index * 0.06} className="h-full">
+            <SpotCard className="h-full overflow-hidden rounded-2xl border border-base-100 bg-card-background-50 p-6 transition hover:border-primary-400">
+              <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-white shadow-lg shadow-primary-500/25"><item.icon className="size-6" /></span>
+              <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
+              <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
+            </SpotCard>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MethodsMarquee() {
+  return (
+    <section aria-label="روش‌های پرداخت" className="py-6">
+      <Marquee seconds={30}>
+        {PAYMENT_METHODS.map((method) => (
+          <span key={method} className="flex h-16 min-w-44 items-center justify-center gap-3 rounded-2xl border border-base-100 bg-card-background-50 px-5 text-sm font-black text-title-50">
+            <CircleCheck className="size-5 shrink-0 text-primary-500" /> {method}
+          </span>
+        ))}
+      </Marquee>
+    </section>
+  );
+}
+
+function CheckoutSection() {
+  return (
+    <section id="checkout" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 md:py-20">
+      <Reveal>
+        <GlowCard className="overflow-hidden rounded-[2rem] border border-base-100 bg-card-background-50 shadow-xl">
+          <div className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-primary-500/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 -start-16 size-72 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="relative grid gap-10 p-7 md:grid-cols-[1.15fr_1fr] md:p-12">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-bold text-primary-500"><ShoppingBag className="size-4" /> پرداخت سفارش‌های تماس مارکت</span>
+              <h2 className="mt-4 text-3xl font-black leading-tight text-title-50 md:text-5xl">سبد را در فروشگاه بچینید، پرداخت را به تماس پی بسپارید.</h2>
+              <p className="mt-4 text-base leading-8 text-text-100 md:text-lg">هنگام خرید در تماس مارکت، برای انتخاب روش پرداخت به تماس پی می‌آیید و پس از ثبت سفارش، به فروشگاه برمی‌گردید. مبلغ نهایی هر روش، پیش از ثبت سفارش نمایش داده می‌شود.</p>
             </div>
-            <ol className="lp-steps">
-              {CREDIT_STEPS.map((step, index) => (
-                <li key={step.title}>
-                  <span className="lp-steps__n">{(index + 1).toLocaleString('fa-IR')}</span>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
+            <ol className="flex flex-col justify-center gap-3">
+              {CHECKOUT_FLOW.map((step, index) => (
+                <li key={step.title} className="flex items-center gap-4 rounded-2xl border border-base-100 bg-background-soft-50 p-4">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-lg font-black text-white shadow-lg shadow-primary-500/25">{(index + 1).toLocaleString('fa-IR')}</span>
+                  <div>
+                    <div className="font-black text-title-50">{step.title}</div>
+                    <div className="text-sm text-text-100">{step.text}</div>
+                  </div>
                 </li>
               ))}
             </ol>
-            <div className="lp-center">
-              <Link to="/login?next=%2Fcredit" className="lp-btn lp-btn--primary">شروع تشکیل پرونده</Link>
-            </div>
           </div>
-        </section>
+        </GlowCard>
+      </Reveal>
+    </section>
+  );
+}
 
-        <section id="security" className="lp-section lp-section--tint" aria-labelledby="lp-security-title">
-          <div className="lp-container lp-security">
-            <div>
-              <span className="lp-kicker lp-kicker--teal">امنیت</span>
-              <h2 id="lp-security-title">اطلاعات مالی شما، با دقت محافظت می‌شود</h2>
-              <p>تماس پی برای جابه‌جایی بین فروشگاه و سامانهٔ پرداخت، رمز یا اطلاعات ورود شما را جابه‌جا نمی‌کند.</p>
-            </div>
-            <ul className="lp-security__list">
-              <li><Icon name="shield" /><div><b>ورود یکپارچه و یک‌بارمصرف</b><span>ورود از فروشگاه با یک کد کوتاه‌مدت انجام می‌شود که فقط در همان مرورگر و فقط یک بار قابل استفاده است.</span></div></li>
-              <li><Icon name="doc" /><div><b>مدارک محرمانه</b><span>مدارک و گزارش‌های اعتباری خصوصی ذخیره می‌شوند و فقط شما و کارشناسان مجاز به آن‌ها دسترسی دارید.</span></div></li>
-              <li><Icon name="bank" /><div><b>پرداخت از درگاه بانکی</b><span>شارژ کیف پول و پرداخت آنلاین سفارش‌ها از درگاه پرداخت بانکی انجام می‌شود.</span></div></li>
-            </ul>
-          </div>
-        </section>
+function CreditStepsSection() {
+  return (
+    <section id="credit" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
+      <Reveal><SectionHeading title="در چهار قدم به اعتبار خرید برسید" /></Reveal>
+      <div className="relative grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div className="pointer-events-none absolute inset-x-[12%] top-8 hidden h-px bg-gradient-to-l from-transparent via-primary-500 to-transparent lg:block" />
+        {CREDIT_STEPS.map((item, index) => (
+          <Reveal key={item.title} delay={index * 0.12} className="relative text-center">
+            <div className="mx-auto grid size-16 place-items-center rounded-2xl border border-primary-400/40 bg-card-background-50 text-2xl font-black text-primary-500 shadow-lg shadow-primary-500/15">{(index + 1).toLocaleString('fa-IR')}</div>
+            <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
+            <p className="mx-auto mt-2 max-w-xs text-sm leading-7 text-text-100">{item.text}</p>
+          </Reveal>
+        ))}
+      </div>
+      <Reveal className="mt-10 flex justify-center">
+        <PrimaryButton to="/login?next=%2Fcredit" label="شروع تشکیل پرونده" />
+      </Reveal>
+    </section>
+  );
+}
 
-        <section id="faq" className="lp-section" aria-labelledby="lp-faq-title">
-          <div className="lp-container lp-faq">
-            <div className="lp-section__head">
-              <span className="lp-kicker lp-kicker--teal">سؤالات رایج</span>
-              <h2 id="lp-faq-title">پاسخ پرسش‌های پرتکرار</h2>
-            </div>
-            <div className="lp-faq__list">
-              {FAQ.map((item) => (
-                <details key={item.q} className="lp-faq__item">
-                  <summary>{item.q}<Icon name="chevron" /></summary>
-                  <p>{item.a}</p>
-                </details>
-              ))}
-            </div>
-          </div>
-        </section>
+function SecuritySection() {
+  return (
+    <section id="security" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
+      <Reveal><SectionHeading title="اطلاعات مالی شما، با دقت محافظت می‌شود" subtitle="تماس پی برای جابه‌جایی بین فروشگاه و سامانهٔ پرداخت، رمز یا اطلاعات ورود شما را جابه‌جا نمی‌کند." /></Reveal>
+      <div className="grid gap-4 md:grid-cols-3">
+        {SECURITY.map((item, index) => (
+          <Reveal key={item.title} delay={index * 0.08} className="h-full">
+            <GlowCard className="h-full rounded-2xl border border-base-100 bg-card-background-50 p-6">
+              <item.icon className="size-8 text-primary-500" />
+              <h3 className="mt-4 text-lg font-black text-title-50">{item.title}</h3>
+              <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
+            </GlowCard>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-        <section className="lp-cta" aria-labelledby="lp-cta-title">
-          <div className="lp-container lp-cta__inner">
-            <img src="/brand/T-mark-white.svg" alt="" width={44} height={54} />
-            <h2 id="lp-cta-title">آمادهٔ خرید با اعتبار هستید؟</h2>
-            <p>با حساب تماس مارکت وارد شوید؛ کیف پول و پروندهٔ اعتباری‌تان منتظر شماست.</p>
-            <div className="lp-hero__actions lp-hero__actions--center">
-              <Link to="/login" className="lp-btn lp-btn--accent">ورود به تماس پی</Link>
-              <a href={shopLink(shop, '/')} className="lp-btn lp-btn--ghost">رفتن به فروشگاه</a>
-            </div>
+function FaqSection() {
+  return (
+    <section id="faq" className="mx-auto max-w-4xl scroll-mt-24 px-4 py-14">
+      <Reveal><SectionHeading title="سؤالات رایج" /></Reveal>
+      <div className="grid gap-3">
+        {FAQ.map((item, index) => (
+          <Reveal key={item.q} delay={index * 0.04}>
+            <details className="group rounded-2xl border border-base-100 bg-card-background-50 transition open:border-primary-400">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-black text-title-50 [&::-webkit-details-marker]:hidden">
+                {item.q}
+                <ChevronDown className="size-5 shrink-0 text-text-100 transition group-open:rotate-180" />
+              </summary>
+              <p className="px-5 pb-5 leading-8 text-text-100">{item.a}</p>
+            </details>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CtaSection({ shop }: { shop: string }) {
+  return (
+    <section className="px-4 py-14">
+      <div data-theme="dark" className="tg-store relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#070c14] px-6 py-20 text-center md:py-28">
+        <div className="lp-lamp pointer-events-none absolute inset-x-0 top-0 h-72" />
+        <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-cyan-300 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-[30%] top-0 h-10 bg-cyan-400/30 blur-2xl" />
+        <div className="lp-grid pointer-events-none absolute inset-0 opacity-50" />
+        <Reveal className="relative">
+          <img src="/brand/T-mark-white.svg" alt="" className="mx-auto h-14 w-auto" />
+          <h2 className="mx-auto mt-6 max-w-3xl text-3xl font-black leading-tight text-white md:text-5xl">آمادهٔ خرید با اعتبار هستید؟</h2>
+          <p className="mx-auto mt-5 max-w-2xl leading-8 text-slate-300 md:text-lg">با حساب تماس مارکت وارد شوید؛ کیف پول و پروندهٔ اعتباری‌تان منتظر شماست.</p>
+          <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+            <PrimaryButton to="/login" label="ورود به تماس پی" size="lg" />
+            <a href={shopLink(shop, '/')} className="rounded-2xl border border-white/15 bg-white/5 px-7 py-5 text-base font-bold text-white transition hover:border-white/30 hover:bg-white/10">رفتن به فروشگاه</a>
           </div>
-        </section>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function Footer({ shop }: { shop: string }) {
+  return (
+    <footer data-theme="dark" className="tg-store border-t border-white/10 bg-[#070c14]">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-10">
+        <div className="flex items-center gap-4">
+          <img src="/brand/logo-reversed-for-navy.svg" alt="تماس پی" className="h-20 w-auto" />
+          <p className="max-w-xs text-sm leading-7 text-slate-400">تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت.</p>
+        </div>
+        <nav className="flex flex-wrap gap-5 text-sm font-bold" aria-label="پیوندهای پایین صفحه">
+          <a href={shopLink(shop, '/')} className="text-slate-200 transition hover:text-cyan-300">فروشگاه تماس مارکت</a>
+          <a href={shopLink(shop, '/terms')} className="text-slate-200 transition hover:text-cyan-300">قوانین و مقررات</a>
+          <Link to="/login" className="text-slate-200 transition hover:text-cyan-300">ورود به تماس پی</Link>
+        </nav>
+      </div>
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-5 text-xs text-slate-500">
+        <img src="/brand/wordmark-en-white.svg" alt="Tamas Pay" className="h-4 w-auto opacity-70" />
+        <span>© {new Date().toLocaleDateString('fa-IR', { year: 'numeric' })} تماس مارکت. همهٔ حقوق محفوظ است.</span>
+      </div>
+    </footer>
+  );
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return <div className="tg-root tg-store lp-page min-h-screen">{children}</div>;
+}
+
+/** tamaspay.com for visitors: the shop home page's look and motion, Tamas Pay's content. */
+export function LandingPage() {
+  const ready = useInjectedStyles('pay-landing', landingCss);
+  const { shop } = useSites();
+  if (!ready) return null;
+  return (
+    <Page>
+      <Header shop={shop} />
+      <main>
+        <Hero />
+        <ServicesSection />
+        <MethodsMarquee />
+        <CheckoutSection />
+        <CreditStepsSection />
+        <SecuritySection />
+        <FaqSection />
+        <CtaSection shop={shop} />
       </main>
-
-      <footer className="lp-footer">
-        <div className="lp-container lp-footer__inner">
-          <div className="lp-footer__brand">
-            <img src="/brand/logo-primary-stacked.svg" alt="تماس پی" width={96} />
-            <p>تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت.</p>
-          </div>
-          <nav className="lp-footer__links" aria-label="پیوندهای پایین صفحه">
-            <a href={shopLink(shop, '/')}>فروشگاه تماس مارکت</a>
-            <a href={shopLink(shop, '/terms')}>قوانین و مقررات</a>
-            <Link to="/login">ورود به تماس پی</Link>
-          </nav>
-        </div>
-        <div className="lp-container lp-footer__legal">
-          <img src="/brand/wordmark-en.svg" alt="Tamas Pay" height={16} />
-          <span>© {new Date().toLocaleDateString('fa-IR', { year: 'numeric' })} تماس مارکت. همهٔ حقوق محفوظ است.</span>
-        </div>
-      </footer>
-    </div>
+      <Footer shop={shop} />
+    </Page>
   );
 }
