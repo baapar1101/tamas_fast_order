@@ -1,3 +1,4 @@
+import { StorefrontArtwork } from './StorefrontArtwork';
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { OrderDTO, PaymentTermsQuoteResult } from "@tamas/shared";
@@ -853,7 +854,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
             {activePaymentPlan && (
               <div className="checkout-plan-card">
                 <div className="checkout-plan-card__head">
-                  <span className="checkout-plan-card__icon"><Icon name={activePaymentPlan.kind === 'cash' ? 'cash' : 'calendar'} /></span>
+                  <StorefrontArtwork name={activePaymentPlan.kind === 'daily' ? 'credit' : activePaymentPlan.kind} size={40} />
                   <div><span>طرح انتخاب‌شده</span><strong>{activePaymentPlan.label}</strong></div>
                   <strong className="checkout-plan-card__price"><Price amount={activePaymentPlan.finalAmount} /></strong>
                 </div>

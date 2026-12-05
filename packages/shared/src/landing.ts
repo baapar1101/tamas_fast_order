@@ -12,7 +12,7 @@ export const LANDING_SETTING_KEY = 'landing_page';
 const text = (max: number) => z.string().trim().max(max);
 const id = z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/i);
 
-export const LANDING_BENEFIT_ICONS = ['warehouse', 'price', 'credit', 'speed', 'support', 'shield', 'truck', 'sparkles'] as const;
+export const LANDING_BENEFIT_ICONS = ['warehouse', 'price', 'credit', 'speed', 'support', 'shield', 'truck', 'sparkles', 'one-business-day'] as const;
 export type LandingBenefitIcon = (typeof LANDING_BENEFIT_ICONS)[number];
 
 export const LANDING_FEATURED_SOURCES = ['promotion', 'newest', 'category', 'brand'] as const;

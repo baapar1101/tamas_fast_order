@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Zap } from 'lucide-react';
 import { formatNumber } from '@tamas/shared';
 import { useAuth } from '../../store/auth';
@@ -8,7 +8,7 @@ import { useInjectedStyles } from '../../components/ui/useInjectedStyles';
 import { AuthDialog } from '../AuthDialog';
 import { StoreFooter } from '../StoreFooter';
 import { MobileAppNavigation } from '../MobileAppNavigation';
-import { useFlashSale } from '../flashSale';
+import { SALE_PRODUCTS_ID, useFlashSale } from '../flashSale';
 import { LandingHeader } from './LandingPage';
 import { SaleCard, SaleCountdown, SaleStatusBadge, isSoldOut, saleItemsInOrder } from './FlashSaleSection';
 import { SHOP_PATH } from './shopLinks';
@@ -16,12 +16,14 @@ import landingCss from './landing.css?inline';
 
 /**
  * «۴ ساعت فروش با پَ مَ سود»: the daily sale on its own page, reached from
- * the sale tab in the header and the phone tab bar. A large hourglass drains
+ * the floating sale link. A large hourglass drains
  * through the sale window; before the start it waits full.
  */
 export function FlashSalePage() {
   const ready = useInjectedStyles('landing', landingCss);
   const navigate = useNavigate();
+  const { hash, key } = useLocation();
+  const productsRef = useRef<HTMLElement>(null);
   const { user } = useAuth();
   const lines = useCart((state) => state.lines);
   const { data: sale, isLoading } = useFlashSale();
@@ -33,6 +35,15 @@ export function FlashSalePage() {
     document.title = `${sale?.title ?? 'فروش ویژه'} | تماس مارکت`;
     return () => { document.title = previous; };
   }, [sale?.title]);
+
+  useEffect(() => {
+    if (!ready || isLoading || hash !== `#${SALE_PRODUCTS_ID}`) return;
+    const frame = window.requestAnimationFrame(() => {
+      productsRef.current?.scrollIntoView({ block: 'start' });
+      productsRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hash, key, ready, isLoading]);
 
   if (!ready) return null;
   const items = sale ? saleItemsInOrder(sale) : [];
@@ -64,7 +75,7 @@ export function FlashSalePage() {
             </div>
           </section>
 
-          <section className="mx-auto max-w-7xl px-4 py-8 md:py-12" aria-label="کالاهای فروش ویژه">
+          <section ref={productsRef} id={SALE_PRODUCTS_ID} tabIndex={-1} className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 md:py-12" aria-label="کالاهای فروش ویژه">
             {isLoading && <p className="py-16 text-center text-text-200">در حال بارگذاری…</p>}
             {!isLoading && !sale && (
               <div className="mx-auto max-w-md py-16 text-center">

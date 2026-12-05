@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
-import { formatNumber, type FlashSaleShowcase } from '@tamas/shared';
+import { formatNumber } from '@tamas/shared';
 import { Icon } from '../components/Icon';
-import { FLASH_SALE_PATH, Hourglass, pad, useFlashSale, useSaleClock } from './flashSale';
 
 export type MobileAppTab = 'home' | 'categories' | 'search' | 'cart' | 'profile';
 
@@ -16,7 +15,7 @@ const ITEMS: Array<{ tab: MobileAppTab; label: string; icon: 'home' | 'grid' | '
 ];
 
 interface MobileAppNavigationProps {
-  /** 'sale' marks the daily sale page, whose tab shows only while the sale is on. */
+  /** 'sale' keeps the regular tabs unselected on the daily sale page. */
   activeTab: MobileAppTab | 'sale';
   cartItemCount?: number;
   links?: TabLinks;
@@ -47,16 +46,9 @@ export function MobileAppNavigation({
   profileLabel,
   onSelect,
 }: MobileAppNavigationProps) {
-  const { data: sale } = useFlashSale();
   return (
     <nav className="tabbar" aria-label="ناوبری اصلی فروشگاه">
-      {ITEMS.flatMap((item) => {
-        // The daily sale sits in the middle of the bar while the admin has it on.
-        const saleTab = item.tab === 'search' && sale
-          ? [<SaleTabItem key="sale" sale={sale} active={activeTab === 'sale'} />]
-          : [];
-        return [...saleTab, renderItem(item)];
-      })}
+      {ITEMS.map(renderItem)}
     </nav>
   );
 
@@ -92,16 +84,4 @@ export function MobileAppNavigation({
           </button>
         );
   }
-}
-
-function SaleTabItem({ sale, active }: { sale: FlashSaleShowcase; active: boolean }) {
-  const clock = useSaleClock(sale);
-  return (
-    <Link to={FLASH_SALE_PATH} className={`tabbar-item tabbar-item--sale${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-      <span className="tabbar-icon">
-        <Hourglass remaining={clock.remaining} running={sale.active} />
-      </span>
-      <span>{sale.active ? `${pad(clock.hours)}:${pad(clock.minutes)}` : 'فروش ویژه'}</span>
-    </Link>
-  );
 }

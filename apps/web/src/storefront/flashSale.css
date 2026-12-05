@@ -26,47 +26,77 @@
   90% { transform: rotate(8deg); }
 }
 
-.flash-sale-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.75rem 0.35rem 0.6rem;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #9f1239, #e2401f 55%, #f05a28);
-  color: var(--ds-on-interactive);
-  font-size: 0.8125rem;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-  text-decoration: none;
-  box-shadow: 0 6px 18px -8px rgba(240, 90, 40, 0.8);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.flash-sale-tab:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -8px rgba(240, 90, 40, 0.9); }
-.flash-sale-tab[aria-current='page'] { outline: 2px solid #fde68a; outline-offset: 2px; }
-.flash-sale-tab-glass { width: 0.9rem; height: 1.4rem; }
-.flash-sale-tab-time {
-  font-variant-numeric: tabular-nums;
-  padding: 0.1rem 0.4rem;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.25);
-  font-size: 0.75rem;
-}
-.flash-sale-tab--live .flash-sale-tab-time { color: #fde68a; }
 
-/* Bottom tab bar item on phones. */
-.tabbar-item.tabbar-item--sale { color: #e2401f; font-weight: 800; }
-.tabbar-item--sale .tabbar-icon .hourglass { width: 0.95rem; height: 1.45rem; color: currentColor; }
-.tabbar-item--sale { --sale-hourglass-sand: #f59e0b; }
-.tabbar-item--sale .hourglass-sand { fill: var(--sale-hourglass-sand); }
+.daily-sale-dock {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(var(--ds-space-5) + env(safe-area-inset-bottom, 0px));
+  z-index: calc(var(--ds-layer-sticky) + 1);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  min-height: 44px;
+  margin-inline: auto;
+  padding: var(--ds-space-1);
+  display: flex;
+  align-items: center;
+  color: var(--ds-white);
+  text-decoration: none;
+  background: linear-gradient(115deg, #124557, #092c3a);
+  border: 1px solid var(--ds-teal-500);
+  border-radius: var(--ds-radius-full);
+  box-shadow: var(--ds-shadow-md);
+}
+
+.daily-sale-dock:hover,
+.daily-sale-dock:focus-visible { color: var(--ds-white); }
+.daily-sale-dock:focus-visible { outline: 2px solid var(--ds-interactive); outline-offset: 3px; }
+
+.daily-sale-dock__countdown {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-full);
+  background: rgb(255 255 255 / 12%);
+  color: var(--ds-white);
+  font-size: var(--ds-text-sm);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-sale-dock .daily-sale-dock__hourglass { width: 17px; height: 25px; }
+
+.daily-sale-dock__details {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  max-inline-size: 210px;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-inline: var(--ds-space-2);
+  opacity: 1;
+  transition: max-inline-size 180ms ease, padding 180ms ease, opacity 120ms ease;
+}
+
+.daily-sale-dock__details strong,
+.daily-sale-dock__details small { display: block; }
+.daily-sale-dock__details strong { font-size: var(--ds-text-sm); }
+.daily-sale-dock__details small { font-size: var(--ds-text-xs); color: #fbd189; }
+
+.daily-sale-dock--compact:not(:focus-visible) .daily-sale-dock__details {
+  max-inline-size: 0;
+  padding-inline: 0;
+  opacity: 0;
+}
+
+@media (max-width: 768px) {
+  .daily-sale-dock {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .hourglass--running .hourglass-stream,
-  .hourglass--idle { animation: none; }
-  .hourglass-sand { transition: none; }
-}
-
-@media (max-width: 767px) {
-  /* Phones reach the sale from the bottom tab bar. */
-  .site-header-sale-tab { display: none; }
+  .daily-sale-dock__details, .hourglass-sand { transition: none; }
+  .hourglass--running .hourglass-stream, .hourglass--idle { animation: none; }
 }

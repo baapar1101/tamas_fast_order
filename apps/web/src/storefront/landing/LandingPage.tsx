@@ -1,3 +1,4 @@
+import { StorefrontArtwork, type StorefrontArtworkName } from '../StorefrontArtwork';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -7,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  CreditCard,
   Headset,
   LayoutGrid,
   Lock,
@@ -17,7 +17,6 @@ import {
   ShoppingCart,
   Sparkles,
   Store,
-  Truck,
   User,
   Warehouse,
   Zap,
@@ -52,7 +51,6 @@ import { FlipWords, GlowCard, Marquee, Reveal, SpotCard, TiltFrame } from './eff
 import { SHOP_PATH, featuredQuery, featuredShopHref, shopHref, shopSearchHref } from './shopLinks';
 import landingCss from './landing.css?inline';
 import { FlashSaleSection } from './FlashSaleSection';
-import { FlashSaleTab } from '../flashSale';
 import { CampaignTab } from '../pointsCampaign';
 
 type Section<T extends LandingSection['type']> = Extract<LandingSection, { type: T }>;
@@ -167,7 +165,6 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
           ))}
         </nav>
         <Link to="/prices" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white md:inline-block">لیست قیمت</Link>
-        <FlashSaleTab className="hidden md:inline-flex" />
         <CampaignTab className="hidden md:inline-flex" />
         <form onSubmit={submit} role="search" className="relative ms-auto hidden max-w-xs flex-1 md:block">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -592,14 +589,15 @@ function BannersSectionView({ section, slides }: { section: Section<'banners'>; 
   );
 }
 
-const BENEFIT_ICONS: Record<LandingBenefitIcon, typeof Warehouse> = {
+const BENEFIT_ICONS: Record<LandingBenefitIcon, typeof Warehouse | StorefrontArtworkName> = {
   warehouse: Warehouse,
   price: BadgePercent,
-  credit: CreditCard,
+  credit: 'credit',
   speed: Zap,
   support: Headset,
   shield: ShieldCheck,
-  truck: Truck,
+  truck: 'express',
+  'one-business-day': 'one-business-day',
   sparkles: Sparkles,
 };
 
@@ -614,7 +612,9 @@ function BenefitsSectionView({ section }: { section: Section<'benefits'> }) {
           return (
             <Reveal key={`${item.title}-${index}`} delay={index * 0.06} className="h-full">
               <SpotCard className="h-full overflow-hidden rounded-2xl border border-base-100 bg-card-background-50 p-6 transition hover:border-primary-400">
-                <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-white shadow-lg shadow-primary-500/25"><Icon className="size-6" /></span>
+                {typeof Icon === 'string' ? <StorefrontArtwork name={Icon} size={48} /> : (
+                  <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-white shadow-lg shadow-primary-500/25"><Icon className="size-6" /></span>
+                )}
                 <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
                 {item.text && <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>}
               </SpotCard>

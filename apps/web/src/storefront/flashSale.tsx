@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatNumber, type FlashSaleShowcase } from '@tamas/shared';
 import { api } from '../lib/api';
@@ -7,6 +6,7 @@ import { cn } from '../components/ui/cn';
 import './flashSale.css';
 
 export const FLASH_SALE_PATH = '/flash-sale';
+export const SALE_PRODUCTS_ID = 'sale-products';
 export const FLASH_SALE_QUERY_KEY = ['flash-sale'];
 
 /** The daily sale, or null when the admin has it off. Shared by the home section, the page and the tabs. */
@@ -99,30 +99,5 @@ export function Hourglass({ remaining, running, className }: { remaining: number
       </g>
       {running && top > 0 && <rect className="hourglass-stream" x="39.25" y="58" width="1.5" height={Math.max(4, bottomSurface - 56)} fill="#fbbf24" />}
     </svg>
-  );
-}
-
-/** Header pill: shown only while the admin has the sale on; counts down live when it runs. */
-export function FlashSaleTab({ className }: { className?: string }) {
-  const { data: sale } = useFlashSale();
-  const location = useLocation();
-  if (!sale) return null;
-  return <FlashSaleTabLink sale={sale} current={location.pathname === FLASH_SALE_PATH} className={className} />;
-}
-
-function FlashSaleTabLink({ sale, current, className }: { sale: FlashSaleShowcase; current: boolean; className?: string }) {
-  const clock = useSaleClock(sale);
-  return (
-    <Link
-      to={FLASH_SALE_PATH}
-      className={cn('flash-sale-tab', sale.active && 'flash-sale-tab--live', className)}
-      aria-current={current ? 'page' : undefined}
-    >
-      <Hourglass remaining={clock.remaining} running={sale.active} className="flash-sale-tab-glass" />
-      <span>فروش ویژه</span>
-      <span className="flash-sale-tab-time" dir="ltr">
-        {sale.active ? `${pad(clock.hours)}:${pad(clock.minutes)}:${pad(clock.seconds)}` : `${formatNumber(sale.startHour)}:۰۰`}
-      </span>
-    </Link>
   );
 }

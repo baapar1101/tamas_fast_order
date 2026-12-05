@@ -6,7 +6,6 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../store/auth';
 import { useFavorites } from '../store/favorites';
 import { FavoritesDialog } from './FavoritesDialog';
-import { FlashSaleTab } from './flashSale';
 import { CampaignTab } from './pointsCampaign';
 import { useBootstrap } from './hooks';
 
@@ -121,7 +120,6 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
         </form>
 
         <div className="user-actions">
-          <FlashSaleTab className="site-header-sale-tab" />
           <CampaignTab className="site-header-campaign-tab" />
           <ThemeToggle />
           <button

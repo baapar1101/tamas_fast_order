@@ -12,6 +12,7 @@ import { resolveImageUrl } from '../lib/images';
 import { ProductImageGallery } from './ProductImageGallery';
 import { faText } from '../lib/text';
 import { useFavorites } from '../store/favorites';
+import { StorefrontArtwork } from './StorefrontArtwork';
 
 import type { CartLine } from '../store/cart';
 import { PointsBadge } from './pointsCampaign';
@@ -28,7 +29,7 @@ interface Props {
 }
 
 /** The sheet keeps sell types as a free-text list: "نقدی, اعتباری". */
-function sellTypes(raw: string | null): Array<{ label: string; icon: 'cash' | 'card' | 'doc' | 'tag' }> {
+function sellTypes(raw: string | null): Array<{ label: string; icon: 'cash' | 'credit' | 'cheque' | 'tag' }> {
   if (!raw) return [];
   return raw
     .split(/[,،;|]+/)
@@ -37,8 +38,8 @@ function sellTypes(raw: string | null): Array<{ label: string; icon: 'cash' | 'c
     .slice(0, 4)
     .map((label) => {
       if (label.includes('نقد')) return { label, icon: 'cash' as const };
-      if (label.includes('اعتبار')) return { label, icon: 'card' as const };
-      if (label.includes('چک')) return { label, icon: 'doc' as const };
+      if (label.includes('اعتبار')) return { label, icon: 'credit' as const };
+      if (label.includes('چک')) return { label, icon: 'cheque' as const };
       return { label, icon: 'tag' as const };
     });
 }
@@ -123,23 +124,16 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
               return (
                 <div key={v.productId} className="variant">
                   <div className="variant-info">
-                    <div className="color-title" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: "var(--ds-space-1) var(--ds-space-2)" }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span className="color-dot" style={{ background: resolveProductColor(v, colorMap) }} aria-hidden />
-                        <span>{v.color || v.colorEn || 'تک‌رنگ'}</span>
-                      </div>
-                      {v.sku && (
-                        <span className="variant-sku" style={{ fontSize: "var(--ds-text-xs)", color: 'var(--tamas-muted, #737373)', background: 'var(--tamas-surface-alt, #f5f5f5)', padding: '2px 6px', borderRadius: '4px' }}>
-                          کد: {v.sku}
-                        </span>
-                      )}
+                    <div className="color-title">
+                      <span className="color-dot" style={{ background: resolveProductColor(v, colorMap) }} aria-hidden />
+                      <span>{v.color || v.colorEn || 'تک‌رنگ'}</span>
                     </div>
                     <div className="sell-types">
                       {v.flashSale && <span className="sell-badge flash-sale-badge">فروش ویژه · {formatPercent(v.discount)}</span>}
                       <PointsBadge points={v.campaignPoints} />
                       {types.map((t) => (
                         <span key={t.label} className="sell-badge">
-                          <Icon name={t.icon} /> {t.label}
+                          {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}
                         </span>
                       ))}
                     </div>
@@ -252,7 +246,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                     ariaLabel="انتخاب رنگ"
                     options={displayVariants.map((v, i) => ({
                       value: String(i),
-                      label: `${v.color || 'اصلی'}${canViewPrices && !isProductUnavailable(v) && v.price ? ` — ${formatMoney(v.price)}` : ''}${v.sku ? ` (${v.sku})` : ''}`,
+                      label: `${v.color || 'اصلی'}${canViewPrices && !isProductUnavailable(v) && v.price ? ` — ${formatMoney(v.price)}` : ''}`,
                     }))}
                   /> : <select
                     className="color-select"
@@ -262,7 +256,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                   >
                     {displayVariants.map((v, i) => (
                       <option key={v.productId} value={i}>
-                        {v.color || 'اصلی'}{canViewPrices && !isProductUnavailable(v) && v.price ? ` — ${formatMoney(v.price)}` : ''}{v.sku ? ` (${v.sku})` : ''}
+                        {v.color || 'اصلی'}{canViewPrices && !isProductUnavailable(v) && v.price ? ` — ${formatMoney(v.price)}` : ''}
                       </option>
                     ))}
                   </select>}
@@ -282,7 +276,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             <PointsBadge points={selectedVariant.campaignPoints} />
             {sellTypes(selectedVariant.sellType).map((t) => (
               <span key={t.label} className="sell-badge">
-                <Icon name={t.icon} /> {t.label}
+                {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}
               </span>
             ))}
           </div>

@@ -28,7 +28,8 @@ const BENEFIT_ICON_LABELS: Record<LandingBenefitIcon, string> = {
   speed: 'سرعت',
   support: 'پشتیبانی',
   shield: 'اطمینان',
-  truck: 'ارسال',
+  truck: 'ارسال سریع',
+  'one-business-day': 'ارسال یک روز کاری',
   sparkles: 'ویژه',
 };
 

@@ -1714,14 +1714,14 @@
 
 .products-list .catalog-image-gallery--list {
   grid-area: image;
-  width: 156px;
+  width: 100%;
   align-self: center;
   justify-self: center;
 }
 
 .products-list .catalog-image-gallery--list .catalog-image-gallery__thumbs {
   justify-content: flex-start;
-  width: 156px;
+  width: 100%;
 }
 
 .product-list-detail {
@@ -2670,15 +2670,30 @@
   .products-list .product-head {
     grid-area: head;
     justify-content: flex-start;
-    align-items: center;
+    align-content: start;
+    flex-wrap: wrap;
+    gap: var(--ds-space-1) var(--ds-space-2);
     padding: 0;
   }
 
   .products-list .product-title {
-    flex: 1;
+    flex: 0 0 100%;
     min-width: 0;
     font-size: var(--ds-text-caption);
-    line-height: 1.8;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .products-list .product-list-detail {
+    margin-inline-start: 0;
+    min-height: 44px;
+    max-width: 100%;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    white-space: normal;
+  }
+
+  .products-list .product-head .card-rating {
+    flex-shrink: 0;
   }
 
   .products-list .product-thumb {
@@ -2692,11 +2707,10 @@
   }
 
   .products-list .catalog-image-gallery--list {
-    width: 90px;
+    align-self: start;
   }
 
   .products-list .catalog-image-gallery--list .catalog-image-gallery__thumbs {
-    width: 90px;
     gap: 3px;
     padding-bottom: 3px;
   }
