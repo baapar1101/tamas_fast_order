@@ -63,6 +63,23 @@ services:
         # nginx keeps the API's address from start-up; restart it with the API.
         restart: true
 
+  # Tamas Pay on its own port (PAY_PORT, default 8081). Set PAY_SITE_URL in
+  # docker/app.env to its public address to switch the shop over to it.
+  pay:
+    build:
+      context: .
+      dockerfile: docker/pay.Dockerfile
+    image: tamas-pay:latest
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:3001
+    ports:
+      - "${PAY_PORT:-8081}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+
 volumes:
   pgdata:
   appdata:

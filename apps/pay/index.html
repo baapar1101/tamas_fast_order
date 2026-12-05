@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>تماس پی | کیف پول، اعتبار و پرداخت</title>
+    <meta name="description" content="تماس پی: کیف پول، خرید اعتباری، چک و اقساط مشتریان تماس مارکت" />
+    <meta name="theme-color" content="#142b4f" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/brand/T-mark.svg" />
+    <link rel="apple-touch-icon" href="/brand/T-mark.png" />
+    <script>
+      // Start the first data request while the scripts download; useBootstrap picks it up.
+      (function () {
+        if (!window.fetch) return;
+        window.__tamasBootstrap = fetch('/api/catalog/bootstrap', { credentials: 'same-origin' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .catch(function () { return null; });
+      })();
+    </script>
+  </head>
+  <body>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('tamas_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

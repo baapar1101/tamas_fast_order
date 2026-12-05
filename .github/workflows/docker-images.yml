@@ -2,7 +2,8 @@ name: Docker images
 
 # Builds the API and web images and pushes them to GitHub Container Registry,
 # for hosts that deploy prebuilt images (Hamravesh compose import, any VPS):
-#   ghcr.io/<owner>/tamas-api:<branch>  and  ghcr.io/<owner>/tamas-web:<branch>
+#   ghcr.io/<owner>/tamas-api:<branch>, ghcr.io/<owner>/tamas-web:<branch> and
+#   ghcr.io/<owner>/tamas-pay:<branch> (Tamas Pay)
 # (e.g. :dev), plus a tag per commit SHA. Pushes to dev are then deployed to
 # Hamravesh automatically (see the deploy job).
 on:
@@ -33,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image: [api, web]
+        image: [api, web, pay]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -62,6 +63,8 @@ jobs:
   # Needs the repository secrets HAMRAVESH_DEPLOY_TOKEN_API and
   # HAMRAVESH_DEPLOY_TOKEN_WEB ("توکن دیپلوی" under each app's CI/CD
   # settings); without them this job only prints a notice.
+  # Tamas Pay deploys only once its Hamravesh app exists: set the repository
+  # variable HAMRAVESH_PAY_APP_ID and the secret HAMRAVESH_DEPLOY_TOKEN_PAY.
   deploy:
     needs: build
     if: github.ref == 'refs/heads/dev'
@@ -74,6 +77,8 @@ jobs:
       WEB_APP_ID: 9474eeef-587f-4f04-9927-43e72b384c3e
       API_TOKEN: ${{ secrets.HAMRAVESH_DEPLOY_TOKEN_API }}
       WEB_TOKEN: ${{ secrets.HAMRAVESH_DEPLOY_TOKEN_WEB }}
+      PAY_APP_ID: ${{ vars.HAMRAVESH_PAY_APP_ID }}
+      PAY_TOKEN: ${{ secrets.HAMRAVESH_DEPLOY_TOKEN_PAY }}
       TAG: ${{ github.sha }}
     steps:
       - name: Deploy to Hamravesh
@@ -112,3 +117,9 @@ jobs:
           # Give the API time to apply migrations and pass its readiness check.
           sleep 90
           deploy tamas-web "$WEB_APP_ID" "$WEB_TOKEN"
+          if [ -n "$PAY_APP_ID" ] && [ -n "$PAY_TOKEN" ]; then
+            check HAMRAVESH_DEPLOY_TOKEN_PAY "$PAY_TOKEN"
+            deploy tamas-pay "$PAY_APP_ID" "$PAY_TOKEN"
+          else
+            echo "::notice::Tamas Pay has no Hamravesh app yet; its image was pushed but not deployed."
+          fi

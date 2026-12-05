@@ -9,6 +9,8 @@ export interface BootstrapData {
   colors: ColorDTO[];
   settings: Record<string, string>;
   slides?: StorefrontSlide[];
+  /** Customer sites; `pay` stays null until Tamas Pay has a domain (PAY_SITE_URL). */
+  sites?: { shop: string; pay: string | null };
 }
 
 export interface StorefrontSlide {

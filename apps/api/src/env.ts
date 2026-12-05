@@ -10,6 +10,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().default('0.0.0.0'),
   PUBLIC_SITE_URL: z.string().url().default('https://tamasmarket.com'),
+  /**
+   * Tamas Pay: the separate wallet, credit and payment site (e.g.
+   * https://pay.tamasmarket.com). Empty keeps those pages on the shop.
+   */
+  PAY_SITE_URL: z.union([z.literal(''), z.string().url()]).default(''),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),

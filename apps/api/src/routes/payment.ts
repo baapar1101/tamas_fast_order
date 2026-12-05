@@ -10,6 +10,7 @@ import { transitionOrderStatusInTransaction } from '../services/order-inventory.
 import { quoteCartPaymentTerms } from '../services/cart-quote.js';
 import { createGatewayPayment } from '../services/gateway-payment.js';
 import { issueFirstPurchaseReward } from '../services/discounts.js';
+import { paymentReturnUrl } from '../lib/sites.js';
 
 const routes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
@@ -43,7 +44,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const transid = query.transid;
     
     if (!transid) {
-       return reply.redirect('/payment/result?status=failed&error=missing_transid');
+       return reply.redirect(paymentReturnUrl('order', { status: 'failed', error: 'missing_transid' }));
     }
 
     const [paymentRecord] = await db
@@ -53,14 +54,15 @@ const routes: FastifyPluginAsync = async (app) => {
       .limit(1);
 
     if (!paymentRecord) {
-       return reply.redirect('/payment/result?status=failed&error=invalid_transid');
+       return reply.redirect(paymentReturnUrl('order', { status: 'failed', error: 'invalid_transid' }));
     }
 
     const isWalletTopup = paymentRecord.note?.startsWith('wallet_topup:') && paymentRecord.userId;
-    const resultPath = isWalletTopup ? '/wallet' : '/payment/result';
+    // Tamas Pay's result/wallet page when it is configured, else the shop's.
+    const returnKind = isWalletTopup ? 'wallet' : 'order';
 
     if (paymentRecord.status === 'success') {
-       return reply.redirect(`${resultPath}?status=success&orderId=${paymentRecord.orderId ?? ''}&trackingCode=${paymentRecord.trackingCode ?? ''}`);
+       return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode: paymentRecord.trackingCode }));
     }
 
     try {
@@ -102,7 +104,7 @@ const routes: FastifyPluginAsync = async (app) => {
            return true;
         });
 
-        if (!newlySettled) return reply.redirect(`${resultPath}?status=success&orderId=${paymentRecord.orderId ?? ''}`);
+        if (!newlySettled) return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId }));
 
         if (paymentRecord.orderId) {
           const [paidOrder] = await db.select().from(orders).where(eq(orders.id, paymentRecord.orderId)).limit(1);
@@ -135,7 +137,7 @@ const routes: FastifyPluginAsync = async (app) => {
           )).catch((err) => req.log.error({ err }, 'failed to send customer Telegram wallet notification'));
         }
 
-        return reply.redirect(`${resultPath}?status=success&orderId=${paymentRecord.orderId ?? ''}&trackingCode=${trackingCode}`);
+        return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode }));
       } else {
         await db.update(payments)
            .set({ status: 'failed', updatedAt: new Date() })
@@ -157,7 +159,7 @@ const routes: FastifyPluginAsync = async (app) => {
           `پرداخت ${paymentRecord.amount.toLocaleString('fa-IR')} تومان تأیید نشد. مبلغ کسرشده احتمالی طبق روال بانک بازگردانده می‌شود.`,
         )).catch((notifyError) => req.log.error({ err: notifyError }, 'failed to send customer Telegram payment failure notification'));
            
-        return reply.redirect(`${resultPath}?status=failed&orderId=${paymentRecord.orderId ?? ''}&error=${verifyData?.code || 'verification_failed'}`);
+        return reply.redirect(paymentReturnUrl(returnKind, { status: 'failed', orderId: paymentRecord.orderId, error: verifyData?.code || 'verification_failed' }));
       }
     } catch (err) {
       req.log.error({ err }, 'Payment verify failed');
@@ -182,7 +184,7 @@ const routes: FastifyPluginAsync = async (app) => {
         `بررسی پرداخت ${paymentRecord.amount.toLocaleString('fa-IR')} تومان با خطا روبه‌رو شد. در صورت کسر وجه، مبلغ طبق روال بانک بازگردانده می‌شود.`,
       )).catch((notifyError) => req.log.error({ err: notifyError }, 'failed to send customer Telegram payment failure notification'));
          
-      return reply.redirect(`${resultPath}?status=failed&orderId=${paymentRecord.orderId ?? ''}&error=server_error`);
+      return reply.redirect(paymentReturnUrl(returnKind, { status: 'failed', orderId: paymentRecord.orderId, error: 'server_error' }));
     }
   });
 };

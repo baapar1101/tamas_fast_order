@@ -1,0 +1,62 @@
+import { useEffect, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { SvgSprite } from '@web/components/Icon';
+import { useAuth } from '@web/store/auth';
+import { PayShell } from './components/PayShell';
+import { PayState } from './components/PayState';
+import { HomePage } from './pages/HomePage';
+import { WalletRoute } from './pages/WalletRoute';
+import { CreditRoute } from './pages/CreditRoute';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { ResultPage } from './pages/ResultPage';
+import { ContinuePage } from './pages/ContinuePage';
+import { LoginPage } from './pages/LoginPage';
+import { StartPage } from './pages/StartPage';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo({ top: 0 });
+  }, [pathname, navigationType]);
+  return null;
+}
+
+/** Signed-in pages; anyone else is offered the sign-in page and brought back. */
+function RequireUser({ children }: { children: ReactNode }) {
+  const { user, ready } = useAuth();
+  const location = useLocation();
+  if (!ready) return <PayState kind="loading" title="در حال بررسی حساب…" />;
+  if (!user) {
+    const next = `${location.pathname}${location.search}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+  return <>{children}</>;
+}
+
+export function App() {
+  const restore = useAuth((state) => state.restore);
+  useEffect(() => {
+    void restore();
+  }, [restore]);
+
+  return (
+    <>
+      <SvgSprite />
+      <ScrollToTop />
+      <Routes>
+        <Route element={<PayShell />}>
+          <Route index element={<RequireUser><HomePage /></RequireUser>} />
+          <Route path="wallet" element={<RequireUser><WalletRoute /></RequireUser>} />
+          <Route path="credit" element={<RequireUser><CreditRoute /></RequireUser>} />
+          <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="result" element={<ResultPage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="auth/start" element={<StartPage />} />
+          <Route path="auth/continue" element={<ContinuePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </>
+  );
+}

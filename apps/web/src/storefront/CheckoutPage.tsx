@@ -7,6 +7,8 @@ import { trackFunnel } from '../lib/funnel';
 import { useCart } from '../store/cart';
 import { AuthDialog } from './AuthDialog';
 import { CheckoutFlow } from './CheckoutFlow';
+import { PayCheckoutHandoff } from './PayCheckoutHandoff';
+import { usePaySite } from '../lib/paySite';
 import { StoreFooter } from './StoreFooter';
 import './storefront.css';
 import './checkout-page.css';
@@ -16,6 +18,8 @@ export function CheckoutPage() {
   const location = useLocation();
   const { user, ready, complete } = useAuth();
   const lines = useCart((state) => state.lines);
+  // With Tamas Pay live, payment happens there (DigiPay-style); otherwise here as before.
+  const paySite = usePaySite();
   const [profileOpen, setProfileOpen] = useState(false);
   // Keep the post-order instructions mounted after the successful order clears the cart.
   const [hasStarted, setHasStarted] = useState(lines.length > 0);
@@ -92,6 +96,10 @@ export function CheckoutPage() {
             <p>ابتدا کالاهای موردنظرتان را به سبد اضافه کنید.</p>
             <Link to={returnTo} className="btn primary">بازگشت به فروشگاه</Link>
           </div>
+        ) : !paySite.ready ? (
+          <div className="card checkout-page-state" role="status">در حال آماده‌سازی پرداخت…</div>
+        ) : paySite.pay ? (
+          <PayCheckoutHandoff pay={paySite.pay} onCancel={() => navigate(returnTo)} />
         ) : (
           <CheckoutFlow
             onCancel={() => navigate(returnTo)}

@@ -11,6 +11,7 @@ import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
 import { pointsCampaignShowcase, releasePointsCampaignWaiters, waitForPointsCampaignChange } from '../services/points-campaign.js';
 import { priceList, priceListSummaries } from '../services/price-lists.js';
+import { paySiteUrl, shopSiteUrl } from '../lib/sites.js';
 
 const liveQuerySchema = z.object({ rev: z.string().regex(/^[0-9a-f]{0,64}$/).default('') });
 
@@ -125,7 +126,9 @@ const routes: FastifyPluginAsync = async (app) => {
       : activeSlides;
     // Festival banners show only while the festival runs (and may hide the rest).
     const visibleSlides = festivalSlides(campaignSlides, festival);
-    return { ok: true, categories, brands, colors, settings, slides: visibleSlides };
+    // Tamas Pay is linked only once PAY_SITE_URL is set; the shop reads this at runtime.
+    const sites = { shop: shopSiteUrl(), pay: paySiteUrl() };
+    return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites };
   });
 };
 

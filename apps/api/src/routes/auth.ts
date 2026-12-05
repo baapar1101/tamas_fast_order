@@ -21,6 +21,8 @@ import { createSession, destroySession, missingProfileFields, findOrCreateUser, 
 import { resendCooldown, sendOtp, verifyOtp } from '../services/otp.js';
 import { saveCustomerProfile, verifyCustomerIdentity } from '../services/customer-profile.js';
 import { hashPassword, verifyPassword } from '../lib/hash.js';
+import { paySiteUrl, safeSitePath } from '../lib/sites.js';
+import { createSiteHandoff, isValidHandoffChallenge, redeemSiteHandoff } from '../services/site-handoff.js';
 
 /**
  * The whole point of this file: verification now happens on the server. The
@@ -191,6 +193,47 @@ const routes: FastifyPluginAsync = async (app) => {
     const { national_code, birth_date } = req.body as { national_code?: string; birth_date?: string };
     return verifyCustomerIdentity(req.currentUser!, national_code, birth_date, req.log);
   });
+
+  /**
+   * Shop side of the Tamas Pay sign-in: issues a one-time code bound to the
+   * challenge Tamas Pay sent, and the fixed Tamas Pay address to return to.
+   */
+  app.post(
+    '/auth/handoff',
+    { preHandler: [app.requireUser], config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (req) => {
+      const { challenge, next } = z.object({
+        challenge: z.string().trim().toLowerCase().refine(isValidHandoffChallenge, 'challenge'),
+        next: z.string().max(300).optional(),
+      }).parse(req.body ?? {});
+      const payBase = paySiteUrl();
+      if (!payBase) throw badRequest('تماس پی هنوز راه‌اندازی نشده است.');
+      const code = await createSiteHandoff(req.currentUser!.id, challenge, req.ip);
+      const params = new URLSearchParams({ code, next: safeSitePath(next) });
+      // The code travels in the fragment, which browsers never send to a server or in a Referer.
+      return { ok: true, url: `${payBase}/auth/continue#${params.toString()}` };
+    },
+  );
+
+  /** Tamas Pay side: exchanges code + verifier for a session on its own domain. */
+  app.post(
+    '/auth/handoff/redeem',
+    { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } },
+    async (req, reply) => {
+      const { code, verifier } = z.object({
+        code: z.string().trim().min(20).max(100),
+        verifier: z.string().trim().min(32).max(200),
+      }).parse(req.body ?? {});
+      const userId = await redeemSiteHandoff(code, verifier);
+      const row = userId == null ? undefined : await db.query.users.findFirst({ where: and(eq(users.id, userId), isNull(users.deletedAt)) });
+      if (!row) throw new AppError('لینک ورود منقضی شده است. دوباره از فروشگاه وارد شوید.', 400, 'handoff_invalid');
+
+      const token = await createSession(row.id, { ip: req.ip, userAgent: req.headers['user-agent'] });
+      setBrowserSession(reply, token);
+      const missing = missingProfileFields(row);
+      return { ok: true, token, user: toUserDTO(row), isNew: false, complete: missing.length === 0, missing };
+    },
+  );
 
   app.post('/auth/logout', async (req, reply) => {
     await destroySession(req.sessionToken ?? undefined);

@@ -16,6 +16,7 @@ COPY scripts/fix-perms.js scripts/fix-perms.js
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/pay/package.json apps/pay/
 COPY payment/package.json payment/
 RUN npm ci --ignore-scripts --no-audit --no-fund
 

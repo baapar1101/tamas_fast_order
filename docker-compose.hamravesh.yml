@@ -8,6 +8,8 @@
 #   - the same database password in POSTGRES_PASSWORD and DATABASE_URL
 #   - APP_SECRET: a long random string (openssl rand -hex 32)
 #   - your domain in PUBLIC_SITE_URL and CORS_ORIGINS
+#   - Tamas Pay: leave PAY_SITE_URL empty until its domain is ready; then set
+#     it (e.g. https://pay.tamasmarket.com) and add it to CORS_ORIGINS
 #   - ADMIN_PHONES and the SMS settings (see docker/app.env.example for all keys)
 # Never commit the filled-in copy: this repository is public.
 #
@@ -40,6 +42,8 @@ services:
       APP_SECRET: CHANGE_ME_TO_A_LONG_RANDOM_STRING
       PUBLIC_SITE_URL: https://CHANGE_ME.example
       CORS_ORIGINS: https://CHANGE_ME.example
+      # Tamas Pay's address. Empty = wallet, credit and checkout stay on the shop.
+      PAY_SITE_URL: ""
       ADMIN_PHONES: ""
       OTP_PROVIDER: console
       SMS_PROVIDER: rastin
@@ -62,6 +66,16 @@ services:
     image: ghcr.io/baapar1101/tamas-web:dev
     environment:
       # The API's address inside the namespace (shown on its app page).
+      API_UPSTREAM: tamas-api:3001
+    ports:
+      - "80:80"
+    depends_on:
+      - tamas-api
+
+  # Tamas Pay: wallet, credit and payments on their own domain, same API.
+  tamas-pay:
+    image: ghcr.io/baapar1101/tamas-pay:dev
+    environment:
       API_UPSTREAM: tamas-api:3001
     ports:
       - "80:80"

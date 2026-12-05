@@ -1,0 +1,110 @@
+/* Tamas Pay hand-off screens on the shop (navy #142b4f, teal #13a6a0 from the Tamas Pay logo). */
+.pay-handoff-shell {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-6) var(--ds-space-4);
+}
+
+.pay-handoff-card {
+  max-width: 460px;
+  width: 100%;
+}
+
+.pay-handoff-mark {
+  width: 40px;
+  height: auto;
+}
+
+.pay-checkout-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--ds-space-6);
+}
+
+.pay-checkout-handoff__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.pay-checkout-handoff h2 {
+  margin: 0;
+  font-size: var(--ds-text-xl);
+}
+
+.pay-checkout-handoff > p {
+  margin: 0;
+  color: var(--ds-text-muted);
+  line-height: 1.8;
+}
+
+.pay-checkout-handoff__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.pay-checkout-handoff__lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+}
+
+.pay-checkout-handoff__lines li + li {
+  border-top: 1px solid var(--ds-border);
+}
+
+.pay-checkout-handoff__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pay-checkout-handoff__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-subtle);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.pay-checkout-handoff__total b {
+  color: var(--ds-text);
+  font-size: var(--ds-text-lg);
+}
+
+.pay-checkout-handoff__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.btn.primary.pay-checkout-handoff__go {
+  border-color: #142b4f;
+  background: #142b4f;
+  color: var(--ds-on-interactive);
+}
+
+.btn.primary.pay-checkout-handoff__go:hover:not(:disabled) {
+  border-color: #0d1d37;
+  background: #0d1d37;
+}
+
+:root[data-theme='dark'] .btn.primary.pay-checkout-handoff__go {
+  border-color: #13a6a0;
+  background: #13a6a0;
+  color: #0d1d37;
+}

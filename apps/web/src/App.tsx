@@ -21,6 +21,7 @@ import { TelegramPage } from './storefront/TelegramPage';
 import { DocumentRequestsPage } from './storefront/DocumentRequestsPage';
 
 import { PaymentResultPage } from './storefront/PaymentResultPage';
+import { PayConnectPage, PayReturnPage, PaySiteGate } from './storefront/PaySitePages';
 import { captureAttribution } from './lib/attribution';
 import { TelegramConnectPrompt } from './storefront/TelegramConnectPrompt';
 import { FunnelTracker } from './storefront/FunnelTracker';
@@ -96,8 +97,8 @@ export function App() {
         <Route path="/account" element={<AccountLayout />}>
           <Route index element={<OrdersPage />} />
           <Route path="orders" element={<Navigate to="/account" replace />} />
-          <Route path="wallet" element={<WalletPage />} />
-          <Route path="credit" element={<CreditPage />} />
+          <Route path="wallet" element={<PaySiteGate next="/wallet"><WalletPage /></PaySiteGate>} />
+          <Route path="credit" element={<PaySiteGate next="/credit"><CreditPage /></PaySiteGate>} />
           <Route path="telegram" element={<TelegramPage />} />
           <Route path="documents" element={<DocumentRequestsPage />} />
         </Route>
@@ -109,6 +110,8 @@ export function App() {
         <Route path="/p/:productId" element={<ProductPage />} />
         <Route path="/admin/preview/p/:productId" element={<ProductPage adminPreview />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
+        <Route path="/pay-connect" element={<PayConnectPage />} />
+        <Route path="/pay-return" element={<PayReturnPage />} />
         <Route
           path="/admin/*"
           element={
