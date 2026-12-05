@@ -28,9 +28,10 @@ if [ "${RUN_MIGRATIONS:-true}" != "false" ]; then
   $RUN_AS node dist/src/db/migrate.js
 fi
 
+watermark_site=${PUBLIC_SITE_URL:-https://tamasmarket.com}
 if [ "${PRODUCT_WATERMARK_BACKFILL:-false}" = "true" ] \
   && [ "${STORAGE_DRIVER:-}" = "s3" ] \
-  && [ "${PUBLIC_SITE_URL:-https://tamasmarket.com}" = "https://tamasmarket.com" ] \
+  && [ "${watermark_site%/}" = "https://tamasmarket.com" ] \
   && [ "${1:-}" = "node" ] && [ "${2:-}" = "dist/src/index.js" ]; then
   # Once per production data volume. Keep the API available while images are scanned.
   $RUN_AS flock -n /data/app-private/product-watermark-v1.lock sh -c '

@@ -8,6 +8,7 @@ import { safeStorageKey, storage } from '../src/services/storage/index.js';
 import { processUpload } from '../src/services/uploads.js';
 
 type Source = { key: string } | { url: string };
+class MissingPhoto extends Error {}
 const publicBase = env.STORAGE_PUBLIC_URL.replace(/\/$/, '');
 const site = new URL(env.PUBLIC_SITE_URL);
 const photoExtension = /\.(?:avif|gif|jpe?g|png|webp)$/i;
@@ -35,7 +36,7 @@ async function readPhoto(source: Source): Promise<Buffer> {
   let stream: AsyncIterable<Uint8Array>;
   if ('key' in source) {
     const object = await storage.get(source.key);
-    if (!object) throw new Error('missing');
+    if (!object) throw new MissingPhoto();
     if (object.size > env.UPLOAD_MAX_BYTES) {
       object.stream.destroy();
       throw new Error('too-large');
@@ -45,6 +46,7 @@ async function readPhoto(source: Source): Promise<Buffer> {
     const response = await fetch(source.url, { redirect: 'error', signal: AbortSignal.timeout(12_000) });
     if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('image/')) {
       await response.body?.cancel();
+      if (response.status === 404) throw new MissingPhoto();
       throw new Error('bad-response');
     }
     stream = response.body;
@@ -109,7 +111,7 @@ async function main() {
   }
   const queue = Array.from(sources.values()).slice(0, limit ?? sources.size);
   const counts = { apply, products: rows.length, total: sources.size, unsupported, queued: queue.length,
-    scanned: 0, matched: 0, replaced: 0, unlinked: 0, failed: 0 };
+    scanned: 0, matched: 0, replaced: 0, unlinked: 0, missing: 0, failed: 0 };
   const changedProducts = new Set<string>();
   console.log('WATERMARK_START', JSON.stringify(counts));
   let cursor = 0;
@@ -139,11 +141,14 @@ async function main() {
             console.log('WATERMARK_REPLACEMENT', JSON.stringify({ after: upload.url, products: touched }));
           }
         }
-      } catch {
-        counts.failed++;
-        if (counts.failed <= 12) console.log('WATERMARK_SKIP', JSON.stringify({
-          stage, source: 'key' in entry.source ? entry.source.key : new URL(entry.source.url).hostname,
-        }));
+      } catch (error) {
+        if (error instanceof MissingPhoto) counts.missing++;
+        else {
+          counts.failed++;
+          if (counts.failed <= 12) console.log('WATERMARK_SKIP', JSON.stringify({
+            stage, source: 'key' in entry.source ? entry.source.key : new URL(entry.source.url).hostname,
+          }));
+        }
       }
       counts.scanned++;
       if (counts.scanned % 100 === 0) console.log('WATERMARK_PROGRESS', JSON.stringify(counts));
