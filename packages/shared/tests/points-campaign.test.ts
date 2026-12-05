@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_POINTS_CAMPAIGN_CONFIG,
-  drawWeighted,
+  drawUniform,
   maskPhone,
   parsePointsCampaignConfig,
   pointsCampaignPhase,
@@ -31,15 +31,13 @@ describe('points campaign', () => {
     assert.equal(publicFirstName(''), 'همکار');
   });
 
-  it('draws by points without picking anyone twice', () => {
-    const people = [{ id: 1, points: 1 }, { id: 2, points: 98 }, { id: 3, points: 1 }, { id: 4, points: 0 }];
-    // A ticket in the middle of the pool lands on the 98-point entrant.
-    assert.equal(drawWeighted(people, 1, () => 0.5)[0]!.id, 2);
-    const all = drawWeighted(people, 5, Math.random);
-    assert.equal(all.length, 3, 'zero points never wins');
+  it('gives zero-point customers and the leader the same chance in the separate draw', () => {
+    const people = [{ id: 1, points: 98 }, { id: 2, points: 1 }, { id: 3, points: 0 }];
+    assert.deepEqual(people.map((_, index) => drawUniform(people, 1, () => index)[0]!.id), [1, 2, 3]);
+    const all = drawUniform(people, 5, (size) => size - 1);
+    assert.equal(all.length, 3);
     assert.equal(new Set(all.map((p) => p.id)).size, 3);
-    let heavy = 0;
-    for (let i = 0; i < 2000; i += 1) if (drawWeighted(people, 1, Math.random)[0]!.id === 2) heavy += 1;
-    assert.ok(heavy > 1800, `heavier entrant should win ~98% (won ${heavy}/2000)`);
+    assert.deepEqual(people.map((p) => p.id), [1, 2, 3], 'the original standings retain their order');
+    assert.deepEqual(drawUniform([], 3, () => { throw new Error('no tickets'); }), []);
   });
 });

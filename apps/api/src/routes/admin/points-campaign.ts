@@ -8,6 +8,7 @@ import { logAction } from '../../services/audit.js';
 import { invalidateCatalog } from '../../services/catalog.js';
 import {
   campaignStandings,
+  countLotteryEntrants,
   drawPointsCampaign,
   getPointsCampaignConfig,
   savePointsCampaignConfig,
@@ -19,9 +20,10 @@ const routes: FastifyPluginAsync = async (app) => {
 
   app.get('/admin/points-campaign', async () => {
     const config = await getPointsCampaignConfig();
-    const [standings, [withPoints]] = await Promise.all([
+    const [standings, [withPoints], lotteryEntrants] = await Promise.all([
       campaignStandings(config),
       db.select({ n: count() }).from(products).where(and(isNull(products.deletedAt), gt(products.campaignPoints, 0))),
+      countLotteryEntrants(config),
     ]);
     return {
       ok: true,
@@ -30,16 +32,14 @@ const routes: FastifyPluginAsync = async (app) => {
       productsWithPoints: Number(withPoints?.n ?? 0),
       standings: standings.slice(0, 500),
       participants: standings.length,
+      lotteryEntrants,
     };
   });
 
   app.put('/admin/points-campaign', async (req) => {
     const next = pointsCampaignConfigSchema.parse(req.body);
-    const current = await getPointsCampaignConfig();
     if (next.enabled && (!next.startsAt || !next.endsAt)) throw badRequest('برای روشن کردن کمپین، تاریخ شروع و پایان را وارد کنید.');
-    // The draw result is written only by the draw itself.
-    const config = { ...next, draw: current.draw };
-    await savePointsCampaignConfig(config);
+    const config = await savePointsCampaignConfig(next);
     invalidateCatalog();
     await logAction(req.currentUser!.id, 'UPDATE_POINTS_CAMPAIGN', 'settings', 'points_campaign', {
       enabled: config.enabled,

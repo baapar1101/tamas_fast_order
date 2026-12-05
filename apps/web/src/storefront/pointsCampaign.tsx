@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatNumber, type PointsCampaignShowcase } from '@tamas/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
@@ -7,21 +8,32 @@ import { cn } from '../components/ui/cn';
 import './pointsCampaign.css';
 
 export const POINTS_CAMPAIGN_PATH = '/campaign';
+const POINTS_CAMPAIGN_QUERY_KEY = ['points-campaign'];
 
 /**
- * The points campaign with its leaderboard, or null when it is off. Polled
- * every 15 seconds while it runs, so the board moves live; the signed-in
- * customer's own standing comes with it.
+ * The points campaign and the customer's own standing. Polling remains
+ * available when the connection for live updates cannot reach the site.
  */
 export function usePointsCampaign() {
   const userId = useAuth((state) => state.user?.id ?? null);
   return useQuery({
-    queryKey: ['points-campaign', userId],
+    queryKey: [...POINTS_CAMPAIGN_QUERY_KEY, userId],
     queryFn: ({ signal }) => api.get<{ campaign: PointsCampaignShowcase | null }>('/catalog/points-campaign', undefined, signal),
     select: (data) => data.campaign,
     staleTime: 10_000,
     refetchInterval: (query) => (query.state.data?.campaign?.phase === 'running' ? 15_000 : 5 * 60_000),
   });
+}
+
+export function useLivePointsCampaign(running: boolean) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!running || typeof EventSource === 'undefined') return;
+    const stream = new EventSource('/api/catalog/points-campaign/live');
+    const refresh = () => void client.invalidateQueries({ queryKey: POINTS_CAMPAIGN_QUERY_KEY });
+    stream.addEventListener('standings', refresh);
+    return () => stream.close();
+  }, [client, running]);
 }
 
 /** Shown while the campaign is announced or running. */

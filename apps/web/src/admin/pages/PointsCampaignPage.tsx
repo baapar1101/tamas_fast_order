@@ -33,6 +33,7 @@ interface Loaded {
   productsWithPoints: number;
   standings: Standing[];
   participants: number;
+  lotteryEntrants: number;
 }
 
 const PHASE_TEXT: Record<PointsCampaignPhase, { text: string; badge: string }> = {
@@ -126,7 +127,7 @@ export function PointsCampaignPage() {
           <h2 className="a-title">کمپین امتیاز و قرعه‌کشی</h2>
           <p className="a-subtitle">
             هر کالا امتیاز دارد؛ مشتری با سفارش پرداخت‌شده یا تحویل‌شده در بازهٔ کمپین امتیاز می‌گیرد.
-            نفر اول بدون قرعه‌کشی جایزه می‌گیرد و بقیه به نسبت امتیازشان در قرعه‌کشی شرکت می‌کنند.
+            نفر اول بدون قرعه‌کشی جایزه می‌گیرد. همهٔ مشتریان ثبت‌نام‌شده در قرعه‌کشی شانس برابر دارند.
           </p>
         </div>
         <div className="a-page-actions">
@@ -210,9 +211,9 @@ export function PointsCampaignPage() {
             <h3 className="a-card-title">قرعه‌کشی</h3>
             <p className="a-card-desc">
               {savedDraw
-                ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} بین ${formatNumber(savedDraw.entrants)} نفر با ${formatNumber(savedDraw.totalPoints)} امتیاز (شانس).`
+                ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} با ${formatNumber(savedDraw.entrants)} شرکت‌کننده در قرعه‌کشی.`
                 : data.phase === 'ended'
-                  ? 'نفر اول جدول برندهٔ جایزهٔ اول است؛ بقیه به نسبت امتیاز در قرعه‌کشی شرکت می‌کنند. قرعه‌کشی فقط یک بار انجام می‌شود و نتیجه در صفحهٔ کمپین نمایش داده می‌شود.'
+                  ? 'رتبهٔ اول بر اساس امتیاز مشخص می‌شود. همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند در قرعه‌کشی جداگانه شرکت می‌کنند و نتیجه فقط یک بار ثبت می‌شود.'
                   : 'بعد از پایان کمپین فعال می‌شود.'}
             </p>
           </div>
@@ -220,7 +221,7 @@ export function PointsCampaignPage() {
             <button
               type="button"
               className="a-btn a-btn--primary"
-              disabled={data.phase !== 'ended' || draw.isPending || data.participants === 0}
+              disabled={data.phase !== 'ended' || draw.isPending || (!data.participants && (!data.lotteryEntrants || !data.config.lotteryWinners))}
               aria-busy={draw.isPending || undefined}
               onClick={() => setDrawConfirmOpen(true)}
             >
@@ -278,7 +279,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`قرعه‌کشی بین ${formatNumber(data.participants)} شرکت‌کننده انجام می‌شود و نتیجه در صفحهٔ کمپین نمایش داده می‌شود. قرعه‌کشی فقط یک بار انجام می‌شود و برگشت ندارد.`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. قرعه‌کشی برای ${formatNumber(data.config.lotteryWinners)} جایزه بین ${formatNumber(data.lotteryEntrants)} مشتری با شانس برابر انجام می‌شود و نتیجه یک بار منتشر می‌شود.`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"

@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type { ServerResponse } from 'node:http';
 import { desc, eq } from 'drizzle-orm';
 import { catalogQuerySchema, festivalSlides } from '@tamas/shared';
 import { db } from '../db/client.js';
@@ -8,7 +9,7 @@ import { findProductByPublicId, listBrands, listCategories, listColors, queryPro
 import { getPublicSettings } from '../services/settings.js';
 import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
-import { pointsCampaignShowcase } from '../services/points-campaign.js';
+import { pointsCampaignShowcase, subscribeToPointsCampaign } from '../services/points-campaign.js';
 import { priceList, priceListSummaries } from '../services/price-lists.js';
 
 const GOLDEN_CAMPAIGN_IMAGE_URL = '/assets/slides/golden-days-2026-10.webp';
@@ -21,6 +22,11 @@ const GOLDEN_CAMPAIGN_END_AT = Date.parse('2026-10-12T20:30:00.000Z');
  * traffic spike of a promotion.
  */
 const routes: FastifyPluginAsync = async (app) => {
+  const liveResponses = new Set<ServerResponse>();
+  app.addHook('preClose', async () => {
+    for (const stream of liveResponses) stream.end();
+  });
+
   app.get('/catalog/products', async (req, reply) => {
     const q = catalogQuerySchema.parse(req.query);
     const result = await queryProducts(q);
@@ -58,12 +64,38 @@ const routes: FastifyPluginAsync = async (app) => {
 
   /** The points campaign with its live leaderboard, plus the signed-in customer's own standing. */
   app.get('/catalog/points-campaign', async (req, reply) => {
-    reply.header('cache-control', 'private, max-age=5');
+    reply.header('cache-control', 'private, no-store');
     return { ok: true, campaign: await pointsCampaignShowcase(req.currentUser?.id ?? null) };
   });
 
+  app.get('/catalog/points-campaign/live', async (_req, reply) => {
+    const stream = reply.raw;
+    let lastSent = Date.now();
+    const stop = subscribeToPointsCampaign((changed) => {
+      if (stream.destroyed || stream.writableEnded) return;
+      if (!changed && Date.now() - lastSent < 20_000) return;
+      const message = changed ? 'event: standings\ndata: changed\n\n' : ': heartbeat\n\n';
+      if (!stream.write(message)) stream.destroy();
+      lastSent = Date.now();
+    });
+    if (!stop) return reply.code(503).send({ ok: false });
+
+    reply.hijack();
+    liveResponses.add(stream);
+    stream.once('close', () => {
+      liveResponses.delete(stream);
+      stop();
+    });
+    stream.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store, no-transform',
+      'x-accel-buffering': 'no',
+    });
+    stream.write('retry: 5000\nevent: standings\ndata: connected\n\n');
+  });
+
   app.get('/catalog/flash-sale', async (_req, reply) => {
-    reply.header('cache-control', 'public, max-age=15, s-maxage=30');
+    reply.header('cache-control', 'no-store');
     return { ok: true, sale: await flashSaleShowcase() };
   });
 

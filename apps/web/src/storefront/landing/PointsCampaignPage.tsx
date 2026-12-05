@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Gift, ScrollText, Star, Trophy } from 'lucide-react';
-import { formatNumber, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
+import { formatNumber, POINTS_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { resolveImageUrl, useImageFallback } from '../../lib/images';
 import { useAuth } from '../../store/auth';
@@ -12,7 +12,7 @@ import { useInjectedStyles } from '../../components/ui/useInjectedStyles';
 import { AuthDialog } from '../AuthDialog';
 import { StoreFooter } from '../StoreFooter';
 import { MobileAppNavigation } from '../MobileAppNavigation';
-import { POINTS_CAMPAIGN_PATH, usePointsCampaign } from '../pointsCampaign';
+import { POINTS_CAMPAIGN_PATH, useLivePointsCampaign, usePointsCampaign } from '../pointsCampaign';
 import { pad } from '../flashSale';
 import { LandingHeader } from './LandingPage';
 import { SHOP_PATH } from './shopLinks';
@@ -63,7 +63,7 @@ function formatMoment(iso: string | null): string {
   return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 }
 
-/** Rows whose points went up since the last poll flash briefly. */
+/** Rows whose points changed since the last update flash briefly. */
 function useChangedRows(campaign: PointsCampaignShowcase | null | undefined): Set<string> {
   const previous = useRef(new Map<string, number>());
   const [changed, setChanged] = useState<Set<string>>(new Set());
@@ -79,6 +79,7 @@ function useChangedRows(campaign: PointsCampaignShowcase | null | undefined): Se
 
 function Leaderboard({ campaign }: { campaign: PointsCampaignShowcase }) {
   const changed = useChangedRows(campaign);
+  const leader = campaign.winners ? campaign.winners.find((winner) => winner.kind === 'first') : campaign.leaderboard[0];
   return (
     <div className="rounded-3xl border border-base-100 bg-card-background-50 p-4 shadow-sm md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,6 +88,18 @@ function Leaderboard({ campaign }: { campaign: PointsCampaignShowcase }) {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-bold text-rose-600 dark:text-rose-300">
             <span className="campaign-live-dot size-2 rounded-full bg-rose-500" /> زنده · {formatNumber(campaign.participants)} شرکت‌کننده
           </span>
+        )}
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        {leader && (
+          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-amber-400/60 bg-amber-400/10 px-4 py-3">
+            <Trophy aria-hidden="true" className="size-6 shrink-0 text-amber-600" />
+            <span className="min-w-0 flex-1 text-title-50">
+              <span className="block text-xs text-text-100">{campaign.winners ? 'برندهٔ جایزهٔ رتبهٔ اول' : 'صدرنشین جدول'}</span>
+              <strong className="block truncate">{leader.name}</strong>
+            </span>
+            <span className="shrink-0 font-black tabular-nums text-title-50">{formatNumber(leader.points)} امتیاز</span>
+          </div>
         )}
       </div>
       {campaign.leaderboard.length === 0 ? (
@@ -137,9 +150,6 @@ function MyStanding({ campaign, onLogin }: { campaign: PointsCampaignShowcase; o
           ? campaign.me.rank === 1 ? 'شما الان نفر اول هستید! 🎉' : `رتبهٔ شما: ${formatNumber(campaign.me.rank)} از ${formatNumber(campaign.participants)} · ${formatNumber(Math.max(0, leader - campaign.me.points))} امتیاز تا نفر اول`
           : 'با اولین سفارش پرداخت‌شده یا تحویل‌شده وارد جدول می‌شوید.'}
       </p>
-      {campaign.me.points > 0 && campaign.lotteryWinners > 0 && (
-        <p className="mt-1 text-xs text-text-200">در قرعه‌کشی، هر امتیاز یک شانس است: شما {formatNumber(campaign.me.points)} شانس دارید.</p>
-      )}
     </div>
   );
 }
@@ -185,6 +195,7 @@ export function PointsCampaignPage() {
   const { user } = useAuth();
   const lines = useCart((state) => state.lines);
   const { data: campaign, isLoading } = usePointsCampaign();
+  useLivePointsCampaign(campaign?.phase === 'running');
   const [authOpen, setAuthOpen] = useState(false);
 
   useEffect(() => {
@@ -241,9 +252,10 @@ export function PointsCampaignPage() {
                 <div className="rounded-3xl border border-fuchsia-400/40 bg-fuchsia-500/10 p-5">
                   <Gift className="size-8 text-fuchsia-500" />
                   <h2 className="mt-2 font-black text-title-50">
-                    قرعه‌کشی بین همه{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}
+                    قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}
                   </h2>
-                  <p className="mt-1 text-sm leading-7 text-text-100">{campaign.lotteryPrize || 'به‌زودی اعلام می‌شود'} · هر امتیاز یک شانس</p>
+                  <p className="mt-1 text-sm leading-7 text-text-100">{campaign.lotteryPrize || 'به‌زودی اعلام می‌شود'}</p>
+                  {campaign.lotteryWinners > 0 && <p className="mt-1 text-xs leading-6 text-text-100">{campaign.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE}</p>}
                 </div>
                 <MyStanding campaign={campaign} onLogin={() => setAuthOpen(true)} />
               </section>

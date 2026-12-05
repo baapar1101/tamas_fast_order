@@ -5,11 +5,13 @@ import { z } from 'zod';
  * points; a customer earns a product's points for each unit in an order that
  * is paid or delivered during the campaign. The live leaderboard ranks
  * customers by points; at the end the top customer wins a prize outright and
- * the rest enter a lottery where more points mean more chances.
+ * all eligible customer accounts enter a separate lottery.
  *
  * Stored as JSON in the `points_campaign` setting.
  */
 export const POINTS_CAMPAIGN_SETTING_KEY = 'points_campaign';
+export const POINTS_LOTTERY_RULE = 'همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند، حتی بدون امتیاز، در قرعه‌کشی شانس برابر دارند.';
+const OLD_LOTTERY_RULE = 'بقیهٔ شرکت‌کنندگان در قرعه‌کشی هستند و هر امتیاز یک شانس است.';
 
 export const pointsCampaignWinnerSchema = z.object({
   userId: z.number().int(),
@@ -22,9 +24,10 @@ export type PointsCampaignWinner = z.infer<typeof pointsCampaignWinnerSchema>;
 
 export const pointsCampaignDrawSchema = z.object({
   drawnAt: z.string(),
-  /** Customers in the lottery and their points (chances) at the moment of the draw. */
+  /** Customers and their total points at the moment of the draw. */
   entrants: z.number().int(),
   totalPoints: z.number().int(),
+  lotteryMode: z.literal('all-customers').optional(),
   winners: z.array(pointsCampaignWinnerSchema),
 });
 export type PointsCampaignDraw = z.infer<typeof pointsCampaignDrawSchema>;
@@ -64,7 +67,7 @@ export const DEFAULT_POINTS_CAMPAIGN_CONFIG: PointsCampaignConfig = {
     'هر کالای کمپین امتیاز مشخصی دارد که روی کارت کالا نوشته شده است.',
     'امتیاز سفارش وقتی حساب می‌شود که سفارش پرداخت یا تحویل شود؛ سفارش لغوشده امتیاز ندارد.',
     'نفر اول جدول در پایان کمپین بدون قرعه‌کشی جایزه می‌گیرد.',
-    'بقیهٔ شرکت‌کنندگان در قرعه‌کشی هستند و هر امتیاز یک شانس است.',
+    POINTS_LOTTERY_RULE,
   ].join('\n'),
   draw: null,
 };
@@ -73,7 +76,8 @@ export function parsePointsCampaignConfig(raw: string | null | undefined): Point
   if (!raw) return DEFAULT_POINTS_CAMPAIGN_CONFIG;
   try {
     const parsed = pointsCampaignConfigSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : DEFAULT_POINTS_CAMPAIGN_CONFIG;
+    if (!parsed.success) return DEFAULT_POINTS_CAMPAIGN_CONFIG;
+    return parsed.data.draw ? parsed.data : { ...parsed.data, rules: parsed.data.rules.replace(OLD_LOTTERY_RULE, POINTS_LOTTERY_RULE) };
   } catch {
     return DEFAULT_POINTS_CAMPAIGN_CONFIG;
   }
@@ -126,6 +130,7 @@ export interface PointsCampaignShowcase {
   firstPrize: string;
   lotteryPrize: string;
   lotteryWinners: number;
+  lotteryMode?: 'all-customers' | 'weighted';
   rules: string[];
   participants: number;
   leaderboard: PointsLeaderboardEntry[];
@@ -135,23 +140,13 @@ export interface PointsCampaignShowcase {
   winners: Array<{ name: string; phone: string; points: number; kind: 'first' | 'lottery' }> | null;
 }
 
-/**
- * Weighted draw without replacement: each entrant's chance is proportional to
- * their points. `random` returns numbers in [0, 1); the server passes a
- * cryptographic source, tests a fixed one.
- */
-export function drawWeighted<T extends { points: number }>(entrants: T[], count: number, random: () => number): T[] {
-  const pool = entrants.filter((entrant) => entrant.points > 0);
-  const winners: T[] = [];
-  while (winners.length < count && pool.length > 0) {
-    const total = pool.reduce((sum, entrant) => sum + entrant.points, 0);
-    let ticket = random() * total;
-    let index = 0;
-    for (; index < pool.length - 1; index += 1) {
-      ticket -= pool[index]!.points;
-      if (ticket < 0) break;
-    }
-    winners.push(pool.splice(index, 1)[0]!);
+/** Equal chances without replacement. The server supplies a cryptographic index. */
+export function drawUniform<T>(entrants: readonly T[], count: number, randomIndex: (size: number) => number): T[] {
+  const pool = [...entrants];
+  const limit = Math.min(count, pool.length);
+  for (let index = 0; index < limit; index++) {
+    const chosen = index + randomIndex(pool.length - index);
+    [pool[index], pool[chosen]] = [pool[chosen]!, pool[index]!];
   }
-  return winners;
+  return pool.slice(0, limit);
 }
