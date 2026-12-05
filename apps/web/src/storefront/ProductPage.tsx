@@ -16,7 +16,7 @@ import { Icon } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ProductCard } from './ProductCard';
 import { ProductImagePreview } from './ProductImagePreview';
-import { createColorMap, resolveProductColor } from './productColor';
+import { createColorMap, resolveProductSwatch, swatchStyle } from './productColor';
 import { isPhoneMediaOnlyProduct, isPhoneProduct, phoneDefaultVariantIndex, phoneDisplayVariants, phoneVariantImages } from './productVariants';
 import { StoreFooter } from './StoreFooter';
 import { IncompleteProfilePopup } from './IncompleteProfilePopup';
@@ -437,7 +437,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                       key={v.productId}
                       type="button"
                       className={`pp-swatch${v.productId === selected.productId ? ' active' : ''}`}
-                      style={{ background: resolveProductColor(v, colorMap) }}
+                      style={swatchStyle(resolveProductSwatch(v, colorMap))}
                       onClick={() => setSelectedId(v.productId)}
                       title={`${v.color || v.colorEn || 'رنگ'}`}
                       aria-label={`انتخاب رنگ ${v.color || v.colorEn}`}
@@ -564,11 +564,11 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
 
         <div className="pp-trust-features">
           <div className="pp-trust-item">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+            <StorefrontArtwork name="shield" size={36} />
             <span>ضمانت اصالت و سلامت فیزیکی</span>
           </div>
           <div className="pp-trust-item">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M5 12l5 5L20 7" /></svg>
+            <StorefrontArtwork name="support" size={36} />
             <span>پشتیبانی و مشاوره خرید</span>
           </div>
           <div className="pp-trust-item">

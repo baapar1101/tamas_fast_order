@@ -1,14 +1,22 @@
-export type StorefrontArtworkName = 'cash' | 'credit' | 'cheque' | 'express' | 'one-business-day' | 'special-sale';
+/** Illustrated storefront icons, served from /assets/storefront-icons. */
+const RASTER = ['cash', 'credit', 'cheque', 'express', 'one-business-day', 'special-sale'] as const;
+/** The Tamas Market UI set: glossy vector icons (navigation, view modes, trust badges). */
+const VECTOR = ['home', 'categories', 'grid', 'search', 'cart', 'person', 'quick', 'shield', 'support'] as const;
 
-export function StorefrontArtwork({ name, size }: { name: StorefrontArtworkName; size: number }) {
+export type StorefrontArtworkName = (typeof RASTER)[number] | (typeof VECTOR)[number];
+
+const vector = new Set<string>(VECTOR);
+
+export function StorefrontArtwork({ name, size, className = '' }: { name: StorefrontArtworkName; size: number; className?: string }) {
   return (
     <img
-      className="block shrink-0 object-contain"
-      src={`/assets/storefront-icons/${name}.webp`}
+      className={`block shrink-0 object-contain ${className}`.trim()}
+      src={`/assets/storefront-icons/${name}.${vector.has(name) ? 'svg' : 'webp'}`}
       alt=""
       width={size}
       height={size}
       decoding="async"
+      draggable={false}
     />
   );
 }

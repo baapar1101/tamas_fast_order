@@ -5,7 +5,7 @@ import { WAREHOUSE_LABELS, formatMoney, formatNumber, hasRealDiscount } from '@t
 import { Price } from '../components/Price';
 import { Icon } from '../components/Icon';
 import { isProductUnavailable, stockFor } from '../store/cart';
-import { resolveProductColor } from './productColor';
+import { resolveProductSwatch, swatchStyle } from './productColor';
 import { isPhoneProduct, phoneDefaultVariantIndex, phoneDisplayVariants, phoneVariantImages } from './productVariants';
 import { AnimatedDropdown } from '../admin/components/AnimatedDropdown';
 import { resolveImageUrl } from '../lib/images';
@@ -125,7 +125,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                 <div key={v.productId} className="variant">
                   <div className="variant-info">
                     <div className="color-title">
-                      <span className="color-dot" style={{ background: resolveProductColor(v, colorMap) }} aria-hidden />
+                      <span className="color-dot" style={swatchStyle(resolveProductSwatch(v, colorMap))} aria-hidden />
                       <span>{v.color || v.colorEn || 'تک‌رنگ'}</span>
                     </div>
                     <div className="sell-types">
@@ -228,7 +228,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                       key={v.productId}
                       type="button"
                       className={`color-swatch-dot${i === activeIndex ? ' active' : ''}`}
-                      style={{ background: resolveProductColor(v, colorMap) }}
+                      style={swatchStyle(resolveProductSwatch(v, colorMap))}
                       onClick={() => setSelectedIndex(i)}
                       title={`${v.color || v.colorEn || 'رنگ'}${canViewPrices && !isProductUnavailable(v) && v.price ? ` — ${formatMoney(v.price)}` : ''}`}
                       aria-label={`انتخاب رنگ ${v.color || v.colorEn}`}
@@ -236,7 +236,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                   ))}
                 </div>
                 <span className="color-picker">
-                  <span className="color-dot" style={{ background: resolveProductColor(selectedVariant, colorMap) }} aria-hidden />
+                  <span className="color-dot" style={swatchStyle(resolveProductSwatch(selectedVariant, colorMap))} aria-hidden />
                   {displayVariants.length > 5 ? <AnimatedDropdown
                     variant="storefront"
                     className="color-select-searchable"

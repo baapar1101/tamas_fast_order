@@ -14,6 +14,7 @@ import { ProductImagePreview } from './ProductImagePreview';
 import { createColorMap } from './productColor';
 import { PRODUCTS_PER_PAGE, useBootstrap, useDebounced, useProducts, type CatalogFilters, type StorefrontSlide } from './hooks';
 import { Icon } from '../components/Icon';
+import { StorefrontArtwork } from './StorefrontArtwork';
 import { useDarkTheme } from '../components/useDarkTheme';
 import { CrmChat } from '../components/CrmChat';
 import { StoreFooter } from './StoreFooter';
@@ -557,7 +558,7 @@ export function StorefrontPage() {
                       aria-pressed={viewMode === 'list'}
                       onClick={() => setViewMode('list')}
                     >
-                      <Icon name="filter" /> خرید سریع
+                      <StorefrontArtwork name="quick" size={20} className="view-btn-art" /> خرید سریع
                     </button>
                     <button
                       type="button"
@@ -565,7 +566,7 @@ export function StorefrontPage() {
                       aria-pressed={viewMode === 'grid'}
                       onClick={() => setViewMode('grid')}
                     >
-                      <Icon name="grid" /> شبکه‌ای
+                      <StorefrontArtwork name="grid" size={20} className="view-btn-art" /> شبکه‌ای
                     </button>
                   </div>
                 </div>

@@ -1,17 +1,17 @@
 import { Link } from 'react-router-dom';
 import { formatNumber } from '@tamas/shared';
-import { Icon } from '../components/Icon';
+import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
 
 export type MobileAppTab = 'home' | 'categories' | 'search' | 'cart' | 'profile';
 
 type TabLinks = Partial<Record<MobileAppTab, string>>;
 
-const ITEMS: Array<{ tab: MobileAppTab; label: string; icon: 'home' | 'grid' | 'search' | 'bag' | 'user' }> = [
+const ITEMS: Array<{ tab: MobileAppTab; label: string; icon: StorefrontArtworkName }> = [
   { tab: 'home', label: 'صفحه اصلی', icon: 'home' },
-  { tab: 'categories', label: 'دسته‌بندی‌ها', icon: 'grid' },
+  { tab: 'categories', label: 'دسته‌بندی‌ها', icon: 'categories' },
   { tab: 'search', label: 'جستجو', icon: 'search' },
-  { tab: 'cart', label: 'سبد خرید', icon: 'bag' },
-  { tab: 'profile', label: 'حساب کاربری', icon: 'user' },
+  { tab: 'cart', label: 'سبد خرید', icon: 'cart' },
+  { tab: 'profile', label: 'حساب کاربری', icon: 'person' },
 ];
 
 interface MobileAppNavigationProps {
@@ -28,7 +28,7 @@ function TabContent({ tab, label, icon, cartItemCount }: (typeof ITEMS)[number] 
   return (
     <>
       <span className="tabbar-icon">
-        <Icon name={icon} />
+        <StorefrontArtwork name={icon} size={26} className="tabbar-art" />
         {tab === 'cart' && cartItemCount > 0 ? (
           <span className="badge-count">{formatNumber(cartItemCount)}</span>
         ) : null}

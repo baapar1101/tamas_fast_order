@@ -3607,3 +3607,31 @@
   border-color: transparent;
   font-weight: 700;
 }
+
+/* Tamas Market UI icons (StorefrontArtwork): full colour on the active tab or
+   view, muted elsewhere, so the selection still reads at a glance. */
+.tabbar-item .tabbar-art {
+  width: 26px;
+  height: 26px;
+  filter: grayscale(0.85) opacity(0.6);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+.tabbar-item.active .tabbar-art,
+.tabbar-item:hover .tabbar-art { filter: none; }
+.tabbar-item.active .tabbar-art { transform: translateY(-1px) scale(1.06); }
+.view-btn .view-btn-art {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: var(--ds-space-1);
+  vertical-align: -5px;
+  filter: grayscale(0.8) opacity(0.65);
+  transition: filter 0.2s ease;
+}
+.view-btn.active .view-btn-art,
+.view-btn:hover .view-btn-art { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item .tabbar-art,
+  .view-btn .view-btn-art { transition: none; }
+  .tabbar-item.active .tabbar-art { transform: none; }
+}
