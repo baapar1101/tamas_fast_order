@@ -13,6 +13,8 @@ on:
       - 'packages/**'
       - 'payment/**'
       - 'docker/**'
+      - 'scripts/remove_product_watermarks.py'
+      - 'scripts/assets/digikala-watermark-mask.png'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/docker-images.yml'

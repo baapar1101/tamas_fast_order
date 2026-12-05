@@ -10,6 +10,7 @@ import { storage } from './storage/index.js';
 import { isPdfDocument } from '../lib/upload-document.js';
 import { privateFileUrl, type PrivateFileScope } from '../lib/private-files.js';
 import { putPrivateFile } from './private-storage.js';
+import { removeProductWatermark } from './product-watermark.js';
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const DOC_TYPES = new Set(['application/pdf']);
@@ -48,6 +49,7 @@ interface ProcessInput {
   kind: UploadKind;
   uploadedBy: number | null;
   privateScope?: PrivateFileScope;
+  watermarkAlreadyRemoved?: boolean;
 }
 
 /**
@@ -97,7 +99,15 @@ export async function processUpload(input: ProcessInput): Promise<UploadDTO> {
   // Animated GIFs lose their animation through the WebP pipeline unless we ask
   // for every frame, so pass `animated` through for them.
   const animated = mimeType === 'image/gif';
-  const pipeline = sharp(buffer, { animated, failOn: 'none' }).rotate();
+  let image = buffer;
+  if (kind === 'product' && !privateScope && !animated && !input.watermarkAlreadyRemoved) {
+    image = (await removeProductWatermark(buffer).catch(() => {
+      // Preserve the existing upload flow if processing is unavailable.
+      console.warn('Automatic product watermark processing failed');
+      return null;
+    })) ?? buffer;
+  }
+  const pipeline = sharp(image, { animated, failOn: 'none' }).rotate();
   const meta = await pipeline.metadata();
 
   const main = await pipeline
@@ -111,7 +121,7 @@ export async function processUpload(input: ProcessInput): Promise<UploadDTO> {
     .webp({ quality: 82, effort: 4 })
     .toBuffer();
 
-  const thumb = await sharp(buffer, { failOn: 'none' })
+  const thumb = await sharp(image, { failOn: 'none' })
     .rotate()
     .resize({ width: THUMB_EDGE, height: THUMB_EDGE, fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 72, effort: 4 })

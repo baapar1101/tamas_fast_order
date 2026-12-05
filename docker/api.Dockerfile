@@ -35,13 +35,23 @@ RUN npm run build -w @tamas/shared \
 
 # --- runtime ----------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS api
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv \
+ && python3 -m venv /opt/tamas-watermarks \
+ && /opt/tamas-watermarks/bin/pip install --no-cache-dir --only-binary=:all: \
+      opencv-python-headless==4.12.0.88 numpy==2.2.6 Pillow==13.0.0 \
+ && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3001 \
     STORAGE_ROOT=/data/storage \
     PRIVATE_STORAGE_ROOT=/data/private-storage \
+    PRODUCT_WATERMARK_PYTHON=/opt/tamas-watermarks/bin/python \
     RUN_MIGRATIONS=true
 WORKDIR /app
+COPY scripts/remove_product_watermarks.py scripts/
+COPY scripts/assets/digikala-watermark-mask.png scripts/assets/
+RUN "$PRODUCT_WATERMARK_PYTHON" scripts/remove_product_watermarks.py --self-test
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages/shared/package.json packages/shared/
