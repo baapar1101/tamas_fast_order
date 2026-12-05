@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { ServerResponse } from 'node:http';
 import { desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { catalogQuerySchema, festivalSlides } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { slides } from '../db/schema.js';
@@ -9,8 +9,10 @@ import { findProductByPublicId, listBrands, listCategories, listColors, queryPro
 import { getPublicSettings } from '../services/settings.js';
 import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
-import { pointsCampaignShowcase, subscribeToPointsCampaign } from '../services/points-campaign.js';
+import { pointsCampaignShowcase, releasePointsCampaignWaiters, waitForPointsCampaignChange } from '../services/points-campaign.js';
 import { priceList, priceListSummaries } from '../services/price-lists.js';
+
+const liveQuerySchema = z.object({ rev: z.string().regex(/^[0-9a-f]{0,64}$/).default('') });
 
 const GOLDEN_CAMPAIGN_IMAGE_URL = '/assets/slides/golden-days-2026-10.webp';
 // Midnight at the start of 21 Mehr 1405 in Tehran.
@@ -22,10 +24,7 @@ const GOLDEN_CAMPAIGN_END_AT = Date.parse('2026-10-12T20:30:00.000Z');
  * traffic spike of a promotion.
  */
 const routes: FastifyPluginAsync = async (app) => {
-  const liveResponses = new Set<ServerResponse>();
-  app.addHook('preClose', async () => {
-    for (const stream of liveResponses) stream.end();
-  });
+  app.addHook('preClose', async () => releasePointsCampaignWaiters());
 
   app.get('/catalog/products', async (req, reply) => {
     const q = catalogQuerySchema.parse(req.query);
@@ -68,30 +67,19 @@ const routes: FastifyPluginAsync = async (app) => {
     return { ok: true, campaign: await pointsCampaignShowcase(req.currentUser?.id ?? null) };
   });
 
-  app.get('/catalog/points-campaign/live', async (_req, reply) => {
-    const stream = reply.raw;
-    let lastSent = Date.now();
-    const stop = subscribeToPointsCampaign((changed) => {
-      if (stream.destroyed || stream.writableEnded) return;
-      if (!changed && Date.now() - lastSent < 20_000) return;
-      const message = changed ? 'event: standings\ndata: changed\n\n' : ': heartbeat\n\n';
-      if (!stream.write(message)) stream.destroy();
-      lastSent = Date.now();
-    });
-    if (!stop) return reply.code(503).send({ ok: false });
-
-    reply.hijack();
-    liveResponses.add(stream);
-    stream.once('close', () => {
-      liveResponses.delete(stream);
-      stop();
-    });
-    stream.writeHead(200, {
-      'content-type': 'text/event-stream; charset=utf-8',
-      'cache-control': 'no-store, no-transform',
-      'x-accel-buffering': 'no',
-    });
-    stream.write('retry: 5000\nevent: standings\ndata: connected\n\n');
+  /**
+   * Live leaderboard as a long poll: send the last revision seen (empty at
+   * first); the answer comes as soon as the standings change, or after about
+   * 25 s with the same revision. Unlike a stream, it passes through the CDN.
+   */
+  app.get('/catalog/points-campaign/live', async (req, reply) => {
+    const { rev } = liveQuerySchema.parse(req.query);
+    const closed = new AbortController();
+    reply.raw.once('close', () => closed.abort());
+    const next = await waitForPointsCampaignChange(rev, closed.signal);
+    reply.header('cache-control', 'no-store');
+    if (next === null) return reply.code(503).send({ ok: false });
+    return { ok: true, rev: next };
   });
 
   app.get('/catalog/flash-sale', async (_req, reply) => {

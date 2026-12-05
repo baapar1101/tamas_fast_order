@@ -202,7 +202,7 @@ export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampai
   });
 }
 
-/** Shared by every live stream on this API process. Only an invalidation event leaves the server. */
+/** A fingerprint of what the campaign page shows; equal on every API replica for the same data. */
 async function campaignRevision(): Promise<string> {
   const config = await getPointsCampaignConfig();
   const phase = pointsCampaignPhase(config);
@@ -210,39 +210,78 @@ async function campaignRevision(): Promise<string> {
   return createHash('sha256').update(JSON.stringify([config, phase, rows.map((row) => [row.userId, row.points, row.name, row.phone])])).digest('hex');
 }
 
-const listeners = new Set<(changed: boolean) => void>();
+/** How long one live request waits for a change before answering with the current revision. */
+export const LIVE_WAIT_MS = 25_000;
+const MAX_WAITERS = 500;
+
+// One revision check every 2 s per API process, shared by every waiting request.
+const waiters = new Set<(revision: string) => void>();
+const releases = new Set<() => void>();
 let revision: string | undefined;
 let revisionTimer: ReturnType<typeof setTimeout> | undefined;
 let checking = false;
 
 async function checkCampaignRevision(): Promise<void> {
   revisionTimer = undefined;
-  if (!listeners.size || checking) return;
+  if (!waiters.size) {
+    revision = undefined;
+    return;
+  }
+  if (checking) return;
   checking = true;
   try {
-    const next = await campaignRevision();
-    const changed = next !== revision;
-    revision = next;
-    for (const listener of listeners) listener(changed);
+    revision = await campaignRevision();
+    for (const waiter of [...waiters]) waiter(revision);
   } catch {
-    for (const listener of listeners) listener(false);
+    // The next check retries; waiting requests still answer at their deadline.
   } finally {
     checking = false;
-    if (listeners.size) revisionTimer = setTimeout(() => void checkCampaignRevision(), 2_000);
+    if (waiters.size) revisionTimer = setTimeout(() => void checkCampaignRevision(), 2_000);
     else revision = undefined;
   }
 }
 
-export function subscribeToPointsCampaign(listener: (changed: boolean) => void): (() => void) | null {
-  if (listeners.size >= 200) return null;
-  listeners.add(listener);
-  if (!revisionTimer && !checking) void checkCampaignRevision();
-  return () => {
-    listeners.delete(listener);
-    if (!listeners.size && revisionTimer) {
-      clearTimeout(revisionTimer);
-      revisionTimer = undefined;
-      revision = undefined;
-    }
-  };
+/**
+ * Long poll for the live leaderboard: resolves with the campaign's revision as
+ * soon as it differs from `known`, or with the latest one after `timeoutMs`.
+ * Each answer is a complete, short response, so a CDN that holds streamed
+ * bodies (as ArvanCloud does with server-sent events) still passes it on at
+ * once. Resolves null when too many requests are already waiting.
+ */
+export function waitForPointsCampaignChange(known: string, signal: AbortSignal, timeoutMs = LIVE_WAIT_MS): Promise<string | null> {
+  if (waiters.size >= MAX_WAITERS) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let latest = known;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      waiters.delete(onRevision);
+      releases.delete(finish);
+      signal.removeEventListener('abort', finish);
+      if (!waiters.size && revisionTimer) {
+        clearTimeout(revisionTimer);
+        revisionTimer = undefined;
+        revision = undefined;
+      }
+      resolve(latest);
+    };
+    const onRevision = (next: string) => {
+      latest = next;
+      if (next !== known) finish();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    if (signal.aborted) return finish();
+    signal.addEventListener('abort', finish, { once: true });
+    waiters.add(onRevision);
+    releases.add(finish);
+    if (revision !== undefined) onRevision(revision);
+    if (!done && !revisionTimer && !checking) void checkCampaignRevision();
+  });
+}
+
+/** Answers every waiting live request now, so a shutting-down API process is not held for the full wait. */
+export function releasePointsCampaignWaiters(): void {
+  for (const finish of [...releases]) finish();
 }

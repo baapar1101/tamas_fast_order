@@ -25,14 +25,39 @@ export function usePointsCampaign() {
   });
 }
 
+const LIVE_RETRY_MS = 5_000;
+
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+  });
+}
+
+/**
+ * Refreshes the board within seconds of a change. A long poll, not a stream:
+ * the CDN in front of the site holds streamed responses back, but passes each
+ * complete answer on at once.
+ */
 export function useLivePointsCampaign(running: boolean) {
   const client = useQueryClient();
   useEffect(() => {
-    if (!running || typeof EventSource === 'undefined') return;
-    const stream = new EventSource('/api/catalog/points-campaign/live');
-    const refresh = () => void client.invalidateQueries({ queryKey: POINTS_CAMPAIGN_QUERY_KEY });
-    stream.addEventListener('standings', refresh);
-    return () => stream.close();
+    if (!running) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      let rev = '';
+      while (!signal.aborted) {
+        try {
+          const res = await api.get<{ rev: string }>('/catalog/points-campaign/live', { rev }, signal);
+          if (rev && res.rev !== rev) void client.invalidateQueries({ queryKey: POINTS_CAMPAIGN_QUERY_KEY });
+          rev = res.rev;
+        } catch {
+          await pause(LIVE_RETRY_MS, signal);
+        }
+      }
+    })();
+    return () => controller.abort();
   }, [client, running]);
 }
 
