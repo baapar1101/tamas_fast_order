@@ -9,6 +9,7 @@ import {
   PRODUCT_IMPORT_STATUS_LABELS,
   formatNumber,
   importFieldRequired,
+  matchImportHeaders,
   type ProductImportMode,
   type BrandDTO,
   type CategoryDTO,
@@ -79,7 +80,7 @@ export function ProductImportPage() {
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const [mode, setMode] = useState<ProductImportMode>('create');
+  const [mode, setMode] = useState<ProductImportMode | null>(null);
   const [selected, setSelected] = useState<Set<ProductImportFieldKey>>(loadSelection);
   const [building, setBuilding] = useState(false);
 
@@ -117,9 +118,16 @@ export function ProductImportPage() {
     setSelected(next);
   };
 
-  const selectedCount = PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || selected.has(field.key)).length;
+  const selectedCount = mode ? PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || selected.has(field.key)).length : 0;
+
+  const changeMode = (next: ProductImportMode) => {
+    setMode(next);
+    setParsed((current) => current ? { ...current, match: matchImportHeaders(current.headers, next) } : null);
+    setResults(null);
+  };
 
   const downloadTemplate = async () => {
+    if (!mode) return;
     setBuilding(true);
     try {
       const XLSX = await loadXlsx();
@@ -137,7 +145,7 @@ export function ProductImportPage() {
   };
 
   const readFile = async (file: File | undefined) => {
-    if (!file || running || reading) return;
+    if (!mode || !file || running || reading) return;
     setReading(true);
     setParsed(null);
     setResults(null);
@@ -157,7 +165,7 @@ export function ProductImportPage() {
   };
 
   const runImport = async () => {
-    if (!parsed || running) return;
+    if (!mode || !parsed || parsed.match.missingRequired.length || running) return;
     setRunning(true);
     setProgress(0);
     setFilter('all');
@@ -198,8 +206,7 @@ export function ProductImportPage() {
     }
     const duplicates = collected.filter((row) => row.status === 'duplicate').length;
     const errors = collected.filter((row) => row.status === 'error').length;
-    const parts = [`${formatNumber(created)} کالا ساخته شد`];
-    if (updated) parts.push(`${formatNumber(updated)} کالا ویرایش شد`);
+    const parts = [mode === 'update' ? `${formatNumber(updated)} کالا ویرایش شد` : `${formatNumber(created)} کالا ساخته شد`];
     if (duplicates) parts.push(`${formatNumber(duplicates)} کالا از قبل در سایت بود و تغییری نکرد`);
     if (errors) parts.push(`${formatNumber(errors)} ردیف خطا داشت`);
     const summary = `ایمپورت تمام شد: ${parts.join('، ')}.`;
@@ -235,22 +242,28 @@ export function ProductImportPage() {
         </div>
       </section>
 
-      <label className="pi-option">
-        <span>عملیات</span>
-        <select className="a-input" value={mode} disabled={running || building || reading} onChange={(event) => {
-          setMode(event.target.value === 'update' ? 'update' : 'create');
-          setParsed(null);
-          setFileName('');
-          setResults(null);
-          setParseError('');
-        }}>
-          <option value="create">ثبت کالای جدید</option>
-          <option value="update">ویرایش مشخصات کالای موجود</option>
-        </select>
-      </label>
+      <section className="a-card">
+        <div className="a-card-head">
+          <div>
+            <h3 className="a-card-title">نوع ایمپورت</h3>
+            <p className="a-card-desc" id="product-import-mode-help">برای تغییر عکس، گالری یا عنوان کالایی که در سایت هست، «ویرایش کالای موجود» را انتخاب کنید.</p>
+          </div>
+        </div>
+        <div className="pi-body">
+          <label className="a-label" htmlFor="product-import-mode">عملیات</label>
+          <select id="product-import-mode" className="a-input" aria-describedby="product-import-mode-help" value={mode ?? ''} disabled={running || building || reading} onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'create' || value === 'update') changeMode(value);
+          }}>
+            <option value="" disabled>انتخاب کنید</option>
+            <option value="create">ثبت کالای جدید</option>
+            <option value="update">ویرایش کالای موجود</option>
+          </select>
+        </div>
+      </section>
 
       {/* Step 1: template */}
-      <section className="a-card">
+      {mode && <section className="a-card">
         <div className="a-card-head a-card-head--split">
           <div>
             <h3 className="a-card-title"><span className="pi-step">۱</span>ساخت فایل نمونه</h3>
@@ -289,10 +302,10 @@ export function ProductImportPage() {
             {building ? 'در حال ساخت…' : 'دانلود فایل نمونه'}
           </button>
         </div>
-      </section>
+      </section>}
 
       {/* Step 2: upload */}
-      <section className="a-card">
+      {mode && <section className="a-card">
         <div className="a-card-head">
           <div>
             <h3 className="a-card-title"><span className="pi-step">۲</span>ایمپورت فایل</h3>
@@ -364,13 +377,13 @@ export function ProductImportPage() {
                   </div>
                 ) : <span />}
                 <button type="button" className="a-btn a-btn--primary" disabled={running || blocked} aria-busy={running || undefined} onClick={() => void runImport()}>
-                  {running ? 'در حال ایمپورت…' : `ایمپورت ${formatNumber(parsed.rows.length)} ردیف`}
+                  {running ? 'در حال ایمپورت…' : `${mode === 'update' ? 'ویرایش' : 'ثبت'} ${formatNumber(parsed.rows.length)} ردیف`}
                 </button>
               </div>
             </div>
           )}
         </div>
-      </section>
+      </section>}
 
       {/* Step 3: results */}
       {results && (
@@ -384,6 +397,14 @@ export function ProductImportPage() {
               خروجی اکسل نتیجه
             </button>
           </div>
+          {mode === 'create' && counts.duplicate > 0 && !running && (
+            <div className="pi-body">
+              <div className="ds-alert ds-alert--warning" role="status">
+                ردیف‌های تکراری از قبل در سایت ثبت شده‌اند. برای تغییر عکس یا عنوانشان، حالت ویرایش را انتخاب کنید و فایل را دوباره بررسی کنید.
+              </div>
+              <button type="button" className="a-btn a-btn--secondary" onClick={() => changeMode('update')}>بازبینی فایل در حالت ویرایش</button>
+            </div>
+          )}
           <div className="pi-stats">
             <div className="pi-stat"><span>کل ردیف‌ها</span><strong>{formatNumber(parsed?.rows.length ?? 0)}</strong></div>
             <div className="pi-stat is-created"><span>{PRODUCT_IMPORT_STATUS_LABELS.created}</span><strong>{formatNumber(counts.created)}</strong></div>

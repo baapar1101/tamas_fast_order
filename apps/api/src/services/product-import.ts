@@ -106,7 +106,11 @@ export async function importProductRows(
 
       const duplicate = matchProductDuplicate(candidates, body, undefined, { codesOnly: true });
       if (duplicate) {
-        results.push({ ...result, status: 'duplicate', message: duplicateProductMessage(duplicate) });
+        results.push({
+          ...result,
+          status: 'duplicate',
+          message: `${duplicateProductMessage(duplicate)} برای تغییر عکس، گالری یا عنوان از حالت «ویرایش کالای موجود» استفاده کنید.`,
+        });
         continue;
       }
 
