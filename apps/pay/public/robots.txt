@@ -1,0 +1,11 @@
+# Tamas Pay: only the landing page is public; account and payment pages are not for search engines.
+User-agent: *
+Allow: /$
+Disallow: /dashboard
+Disallow: /wallet
+Disallow: /credit
+Disallow: /checkout
+Disallow: /result
+Disallow: /login
+Disallow: /auth/
+Disallow: /api/

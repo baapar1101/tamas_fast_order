@@ -14,7 +14,7 @@ export function CreditRoute() {
           <p>وضعیت اعتبار، چک‌ها، سررسیدها، رسید اقساط و گزارش اعتبارسنجی خود را این‌جا مدیریت کنید.</p>
         </div>
       </div>
-      <CreditDashboard onBack={() => navigate('/')} />
+      <CreditDashboard onBack={() => navigate('/dashboard')} />
     </div>
   );
 }

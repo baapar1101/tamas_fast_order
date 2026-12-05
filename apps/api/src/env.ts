@@ -12,7 +12,7 @@ const envSchema = z.object({
   PUBLIC_SITE_URL: z.string().url().default('https://tamasmarket.com'),
   /**
    * Tamas Pay: the separate wallet, credit and payment site (e.g.
-   * https://pay.tamasmarket.com). Empty keeps those pages on the shop.
+   * https://tamaspay.com). Empty keeps those pages on the shop.
    */
   PAY_SITE_URL: z.union([z.literal(''), z.string().url()]).default(''),
 

@@ -144,7 +144,7 @@ S3_SECRET_ACCESS_KEY=<کلید مخفی>      # در متغیرهای امن
 
 تا وقتی `PAY_SITE_URL` روی API خالی است، فروشگاه دقیقاً مثل قبل کار می‌کند. پس ساختن ایمیج یا اپ تماس پی هیچ چیزی را در سایت اصلی عوض نمی‌کند.
 
-**راه‌اندازی وقتی دامنه آماده شد** (مثلاً `pay.tamasmarket.com`):
+**راه‌اندازی وقتی دامنه آماده شد** (`tamaspay.com`):
 
 ۱. در همروش یک اپ تازه بسازید:
    - مخزن و شاخهٔ همیشگی
@@ -152,15 +152,16 @@ S3_SECRET_ACCESS_KEY=<کلید مخفی>      # در متغیرهای امن
    - نام اپ: `tamas-pay`، پورت `80` با نام `http`
    - متغیر محیطی: `API_UPSTREAM=tamas-api:3001` (یا آدرس داخلی API)
 
-۲. دامنه را در تب «آدرس دامنه» به `tamas-pay` بدهید:
-   - رکورد CNAME را در DNS بسازید.
+۲. در تب «آدرس دامنه»، هر دو آدرس `tamaspay.com` و `www.tamaspay.com` را به `tamas-pay` بدهید:
+   - رکوردهای DNSی را بسازید که همروش برای هر کدام نشان می‌دهد. روی دامنهٔ اصلی (بدون www) معمولاً CNAME مجاز نیست و رکورد A لازم است.
    - SSL و HTTPS Redirect را روشن کنید.
+   - nginx تماس پی خودش `www.tamaspay.com` را به `tamaspay.com` منتقل می‌کند. ورود یکپارچه فقط روی آدرس `PAY_SITE_URL` کار می‌کند، پس همه باید روی همان یک آدرس باشند.
    - اگر CDN آروان جلوی سایت است، این دامنه را هم مثل دامنهٔ فروشگاه تنظیم کنید.
 
 ۳. روی اپ `tamas-api` این متغیرها را تنظیم کنید و API را ری‌استارت کنید:
    ```
-   PAY_SITE_URL=https://pay.tamasmarket.com
-   CORS_ORIGINS=https://tamasmarket.com,https://pay.tamasmarket.com
+   PAY_SITE_URL=https://tamaspay.com
+   CORS_ORIGINS=https://tamasmarket.com,https://tamaspay.com
    ```
    از این لحظه:
    - صفحه‌های کیف پول و اعتبار فروشگاه به تماس پی می‌روند.

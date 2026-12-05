@@ -9,7 +9,7 @@
 #   - APP_SECRET: a long random string (openssl rand -hex 32)
 #   - your domain in PUBLIC_SITE_URL and CORS_ORIGINS
 #   - Tamas Pay: leave PAY_SITE_URL empty until its domain is ready; then set
-#     it (e.g. https://pay.tamasmarket.com) and add it to CORS_ORIGINS
+#     it (e.g. https://tamaspay.com) and add it to CORS_ORIGINS
 #   - ADMIN_PHONES and the SMS settings (see docker/app.env.example for all keys)
 # Never commit the filled-in copy: this repository is public.
 #

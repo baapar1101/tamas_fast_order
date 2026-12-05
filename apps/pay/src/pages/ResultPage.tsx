@@ -60,7 +60,7 @@ export function ResultPage() {
             </button>
           )}
           <a href={backToShop} className={canRetry ? 'pay-btn pay-btn--outline' : 'pay-btn pay-btn--primary'}>سفارش‌های من در فروشگاه</a>
-          {user && <Link to="/" className="pay-btn pay-btn--ghost">پیشخوان تماس پی</Link>}
+          {user && <Link to="/dashboard" className="pay-btn pay-btn--ghost">پیشخوان تماس پی</Link>}
         </div>
       </section>
     </div>

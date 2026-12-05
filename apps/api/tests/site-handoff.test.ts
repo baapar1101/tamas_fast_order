@@ -4,18 +4,18 @@ import { sha256 } from '../src/lib/hash.js';
 import { isTrustedBrowserOrigin, paymentReturnUrl, safeSitePath } from '../src/lib/sites.js';
 import { handoffMarker, handoffVerifierMatches, isValidHandoffChallenge, siteHandoffHash } from '../src/services/site-handoff.js';
 
-const prod = { publicSiteUrl: 'https://tamasmarket.com', paySiteUrl: 'https://pay.tamasmarket.com', corsOrigins: ['http://localhost:5173'], isProd: true };
+const prod = { publicSiteUrl: 'https://tamasmarket.com', paySiteUrl: 'https://tamaspay.com', corsOrigins: ['http://localhost:5173'], isProd: true };
 
 test('cookie writes are trusted from the shop and Tamas Pay only', () => {
   assert.equal(isTrustedBrowserOrigin('https://tamasmarket.com', prod), true);
-  assert.equal(isTrustedBrowserOrigin('https://pay.tamasmarket.com', prod), true);
+  assert.equal(isTrustedBrowserOrigin('https://tamaspay.com', prod), true);
   assert.equal(isTrustedBrowserOrigin('https://attacker.invalid', prod), false);
   assert.equal(isTrustedBrowserOrigin(undefined, prod), false);
   // Dev servers count only outside production.
   assert.equal(isTrustedBrowserOrigin('http://localhost:5173', prod), false);
   assert.equal(isTrustedBrowserOrigin('http://localhost:5173', { ...prod, isProd: false }), true);
   // Without a Tamas Pay domain nothing extra is trusted.
-  assert.equal(isTrustedBrowserOrigin('https://pay.tamasmarket.com', { ...prod, paySiteUrl: null }), false);
+  assert.equal(isTrustedBrowserOrigin('https://tamaspay.com', { ...prod, paySiteUrl: null }), false);
 });
 
 test('gateway returns go to Tamas Pay when configured, else the shop paths as before', () => {
@@ -25,10 +25,10 @@ test('gateway returns go to Tamas Pay when configured, else the shop paths as be
   );
   assert.equal(paymentReturnUrl('wallet', { status: 'failed', orderId: null }, null), '/wallet?status=failed&orderId=');
   assert.equal(
-    paymentReturnUrl('order', { status: 'failed', error: 'server_error' }, 'https://pay.tamasmarket.com'),
-    'https://pay.tamasmarket.com/result?status=failed&error=server_error',
+    paymentReturnUrl('order', { status: 'failed', error: 'server_error' }, 'https://tamaspay.com'),
+    'https://tamaspay.com/result?status=failed&error=server_error',
   );
-  assert.equal(paymentReturnUrl('wallet', { status: 'success' }, 'https://pay.tamasmarket.com'), 'https://pay.tamasmarket.com/wallet?status=success');
+  assert.equal(paymentReturnUrl('wallet', { status: 'success' }, 'https://tamaspay.com'), 'https://tamaspay.com/wallet?status=success');
 });
 
 test('handoff return paths stay on the site', () => {

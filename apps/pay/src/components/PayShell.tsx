@@ -4,7 +4,7 @@ import { useAuth } from '@web/store/auth';
 import { shopLink, useSites } from '../lib/sites';
 
 const NAV: Array<{ to: string; label: string; icon: IconName; end?: boolean }> = [
-  { to: '/', label: 'پیشخوان', icon: 'home', end: true },
+  { to: '/dashboard', label: 'پیشخوان', icon: 'home', end: true },
   { to: '/wallet', label: 'کیف پول', icon: 'wallet' },
   { to: '/credit', label: 'اعتبار، چک و اقساط', icon: 'card' },
 ];
@@ -19,7 +19,7 @@ export function PayShell() {
     <div className="pay-app">
       <header className="pay-header">
         <div className="pay-header__inner">
-          <NavLink to="/" className="pay-brand" aria-label="تماس پی، پیشخوان">
+          <NavLink to={user ? "/dashboard" : "/"} className="pay-brand" aria-label={user ? "تماس پی، پیشخوان" : "تماس پی، صفحهٔ اصلی"}>
             <img src="/brand/T-mark-white.svg" alt="" width={28} height={34} />
             <img className="pay-brand__type" src="/brand/logotype-fa-white.svg" alt="تماس پی" height={30} />
           </NavLink>

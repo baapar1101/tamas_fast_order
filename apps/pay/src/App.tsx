@@ -1,10 +1,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { SvgSprite } from '@web/components/Icon';
+import { readToken } from '@web/lib/api';
 import { useAuth } from '@web/store/auth';
 import { PayShell } from './components/PayShell';
 import { PayState } from './components/PayState';
 import { HomePage } from './pages/HomePage';
+import { LandingPage } from './pages/LandingPage';
 import { WalletRoute } from './pages/WalletRoute';
 import { CreditRoute } from './pages/CreditRoute';
 import { CheckoutPage } from './pages/CheckoutPage';
@@ -34,6 +36,18 @@ function RequireUser({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * tamaspay.com: visitors see the landing page; signed-in customers go
+ * straight to their dashboard.
+ */
+function RootRoute() {
+  const { user, ready } = useAuth();
+  if (user) return <Navigate to="/dashboard" replace />;
+  // A stored session is still being checked: do not flash the landing page.
+  if (!ready && readToken()) return <PayState kind="loading" title="در حال بررسی حساب…" />;
+  return <LandingPage />;
+}
+
 export function App() {
   const restore = useAuth((state) => state.restore);
   useEffect(() => {
@@ -45,8 +59,9 @@ export function App() {
       <SvgSprite />
       <ScrollToTop />
       <Routes>
+        <Route index element={<RootRoute />} />
         <Route element={<PayShell />}>
-          <Route index element={<RequireUser><HomePage /></RequireUser>} />
+          <Route path="dashboard" element={<RequireUser><HomePage /></RequireUser>} />
           <Route path="wallet" element={<RequireUser><WalletRoute /></RequireUser>} />
           <Route path="credit" element={<RequireUser><CreditRoute /></RequireUser>} />
           <Route path="checkout" element={<CheckoutPage />} />

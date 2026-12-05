@@ -22,6 +22,12 @@ server {
 
     client_max_body_size 20m;
 
+    # One canonical address: www.tamaspay.com → tamaspay.com. The sign-in
+    # handoff keeps its verifier per origin, so both must not be in use.
+    if ($host ~* ^www\.(.+)$) {
+        return 301 $forwarded_proto://$1$request_uri;
+    }
+
     gzip on;
     gzip_comp_level 5;
     gzip_min_length 1024;
