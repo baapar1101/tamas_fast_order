@@ -48,6 +48,8 @@ jobs:
         with:
           context: .
           file: docker/${{ matrix.image }}.Dockerfile
+          build-args: |
+            PRODUCT_WATERMARK_BACKFILL=${{ matrix.image == 'api' && github.ref_name == 'dev' && github.repository == 'baapar1101/tamas_fast_order' }}
           push: true
           tags: |
             ${{ steps.name.outputs.repo }}:${{ github.ref_name }}

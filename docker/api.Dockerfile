@@ -35,6 +35,7 @@ RUN npm run build -w @tamas/shared \
 
 # --- runtime ----------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS api
+ARG PRODUCT_WATERMARK_BACKFILL=false
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv \
  && python3 -m venv /opt/tamas-watermarks \
@@ -47,6 +48,7 @@ ENV NODE_ENV=production \
     STORAGE_ROOT=/data/storage \
     PRIVATE_STORAGE_ROOT=/data/private-storage \
     PRODUCT_WATERMARK_PYTHON=/opt/tamas-watermarks/bin/python \
+    PRODUCT_WATERMARK_BACKFILL=${PRODUCT_WATERMARK_BACKFILL} \
     RUN_MIGRATIONS=true
 WORKDIR /app
 COPY scripts/remove_product_watermarks.py scripts/
