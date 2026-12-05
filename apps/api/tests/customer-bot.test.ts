@@ -24,6 +24,7 @@ import {
   addCartLine,
   checkoutPaymentOptions,
   findOrderCode,
+  formatProduct,
   orderPaymentAction,
   orderableWarehouses,
   parseBotPaymentMethods,
@@ -278,13 +279,35 @@ test('Black Friday cart offers only the cash plan: no wallet, weekly credit or o
 });
 
 test('regular cart offers plans plus wallet, gateway and weekly credit, like the storefront', () => {
-  const quote = { baseAmount: 1_000_000, plans: [plan('accessory-cash', 'cash', 1_000_000), plan('accessory-cheque-2', 'cheque', 1_050_000)] };
+  const quote = { audience: 'accessory' as const, baseAmount: 1_000_000, plans: [plan('accessory-cash', 'cash', 1_000_000), plan('accessory-cheque-2', 'cheque', 1_050_000)] };
   const rich = checkoutPaymentOptions(quote, DEFAULT_BOT_PAYMENT_METHODS, { enabled: true, orderPaymentEnabled: true, isFrozen: false, balance: 2_000_000 });
   assert.deepEqual(rich.map((option) => option.id), ['accessory-cash', 'accessory-cheque-2', 'wallet', 'aqayepardakht', 'credit_weekly']);
   const poor = checkoutPaymentOptions(quote, DEFAULT_BOT_PAYMENT_METHODS, { enabled: true, orderPaymentEnabled: true, isFrozen: false, balance: 10 });
   assert.ok(!poor.some((option) => option.id === 'wallet'), 'wallet needs enough balance');
-  const noPlans = checkoutPaymentOptions({ baseAmount: 500_000, plans: [] }, DEFAULT_BOT_PAYMENT_METHODS, null);
+  const noPlans = checkoutPaymentOptions({ audience: 'accessory', baseAmount: 500_000, plans: [] }, DEFAULT_BOT_PAYMENT_METHODS, null);
   assert.deepEqual(noPlans.map((option) => option.id), ['aqayepardakht', 'online', 'credit_weekly', 'check_2_month', 'check_4_month']);
+});
+
+test('a product card lists only colours in stock and never shows stock counts', () => {
+  const black = product(1, { color: 'مشکی', kermanStock: 7, tehranStock: 3 });
+  const white = product(2, { color: 'سفید', kermanStock: 0, tehranStock: 0, stock: 0 });
+  const text = formatProduct(black, [black, white], true);
+  assert.ok(text.includes('مشکی'));
+  assert.ok(!text.includes('سفید'), 'an out-of-stock colour is hidden');
+  assert.ok(!/[۰-۹]+\s*\|/.test(text) && !text.includes('۷') && !text.includes('۳'), 'no stock counts');
+  assert.ok(!text.includes('انبار'), 'no warehouse stock line');
+  const soldOut = formatProduct(white, [white], true);
+  assert.ok(soldOut.includes('موجود نیست'));
+});
+
+test('a cart with a phone never offers weekly credit', () => {
+  const wallet = { enabled: true, orderPaymentEnabled: true, isFrozen: false, balance: 50_000_000 };
+  for (const audience of ['mobile', 'mixed', null] as const) {
+    const withPlans = checkoutPaymentOptions({ audience, baseAmount: 1_000_000, plans: [plan('mobile-cash', 'cash', 1_000_000)] }, DEFAULT_BOT_PAYMENT_METHODS, wallet);
+    assert.ok(!withPlans.some((option) => option.id === 'credit_weekly'), `${audience} cart with plans`);
+    const noPlans = checkoutPaymentOptions({ audience, baseAmount: 1_000_000, plans: [] }, DEFAULT_BOT_PAYMENT_METHODS, wallet);
+    assert.ok(!noPlans.some((option) => option.id === 'credit_weekly'), `${audience} cart without plans`);
+  }
 });
 
 test('payment methods setting is read like the storefront and always includes the wallet', () => {

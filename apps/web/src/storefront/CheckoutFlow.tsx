@@ -230,7 +230,9 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
       m.enabled !== false &&
       (!m.minAmount || quotedBaseAmount >= m.minAmount) &&
       (!m.maxAmount || quotedBaseAmount <= m.maxAmount) &&
-      (!termsQuery.data?.enforcedSettlement && (paymentPlans.length === 0 || ['wallet', 'aqayepardakht', 'credit_weekly'].includes(m.id)))
+      (!termsQuery.data?.enforcedSettlement && (paymentPlans.length === 0 || ['wallet', 'aqayepardakht', 'credit_weekly'].includes(m.id))) &&
+      // Weekly credit is for accessories only; the server refuses it for a cart with a phone.
+      (m.id !== 'credit_weekly' || termsQuery.data?.audience === 'accessory')
   );
 
   const canUseWallet = Boolean(walletQuery.data?.config.enabled && walletQuery.data.config.orderPaymentEnabled && !walletQuery.data.wallet.isFrozen && walletQuery.data.wallet.balance >= quotedBaseAmount);

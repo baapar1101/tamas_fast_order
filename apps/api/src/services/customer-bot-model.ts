@@ -248,9 +248,10 @@ export interface BotPaymentOption {
  * does not enforce a settlement, and next to plans only wallet, gateway and
  * weekly credit. A Black Friday cart's quote enforces cash plans, so wallet
  * and weekly credit never appear for it (order creation rejects them too).
+ * Weekly credit is for accessories only: a cart with a phone never gets it.
  */
 export function checkoutPaymentOptions(
-  quote: Pick<PaymentTermsQuoteResult, 'baseAmount' | 'plans' | 'enforcedSettlement'>,
+  quote: Pick<PaymentTermsQuoteResult, 'baseAmount' | 'plans' | 'enforcedSettlement'> & { audience?: PaymentTermsQuoteResult['audience'] },
   methods: PaymentMethodConfig[],
   wallet: BotWalletState | null,
 ): BotPaymentOption[] {
@@ -264,6 +265,7 @@ export function checkoutPaymentOptions(
     if (method.maxAmount && base > method.maxAmount) continue;
     if (quote.plans.length > 0 && !['wallet', 'aqayepardakht', 'credit_weekly'].includes(method.id)) continue;
     if (method.id === 'wallet' && !canUseWallet) continue;
+    if (method.id === 'credit_weekly' && quote.audience !== 'accessory') continue;
     if (options.some((option) => option.id === method.id)) continue;
     options.push({ id: method.id, label: method.label, amount: base, plan: null, method });
   }
@@ -387,9 +389,13 @@ export function warehouseLabel(warehouse: Warehouse): string {
   return WAREHOUSE_LABELS[warehouse];
 }
 
-/** One product with its colours: prices only for approved partners, as on the site. */
+/**
+ * One product with its colours: prices only for approved partners, as on the
+ * site. Only colours that can be ordered are listed, and stock counts are
+ * never shown.
+ */
 export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSeePrices: boolean): string {
-  const all = variants.length ? variants : [product];
+  const all = (variants.length ? variants : [product]).filter((variant) => orderableWarehouses(variant).length > 0);
   const lines = [`<b>${escapeHtml(product.title)}</b>`];
   const meta = [product.brandFaName || product.brandName, product.categoryFaName || product.categoryName].filter(Boolean);
   if (meta.length) lines.push(escapeHtml(meta.join(' · ')));
@@ -397,13 +403,10 @@ export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSe
   if (product.sellType === 'فقط نقدی') lines.push('💵 این کالا فقط با پرداخت نقدی فروخته می‌شود.');
   if (product.warranty) lines.push(`🛡 گارانتی: ${escapeHtml(product.warranty)}`);
   lines.push('');
+  if (!all.length) lines.push('این کالا در حال حاضر موجود نیست.');
   for (const variant of all.slice(0, 15)) {
-    const warehouses = orderableWarehouses(variant);
-    const stock = warehouses.length
-      ? warehouses.map((warehouse) => `${warehouseLabel(warehouse)}: ${faNumber(stockIn(variant, warehouse))}`).join(' | ')
-      : 'ناموجود';
     const price = canSeePrices && variant.price > 0 ? ` — ${money(variant.price)}` : '';
-    lines.push(`• ${escapeHtml(variant.color || 'بدون رنگ')}${price}\n  ${stock}`);
+    lines.push(`• ${escapeHtml(variant.color || 'بدون رنگ')}${price}`);
   }
   if (!canSeePrices) lines.push('', '🔒 قیمت‌های همکاری پس از ورود و تأیید حساب نمایش داده می‌شوند.');
   return lines.join('\n');
