@@ -49,7 +49,6 @@ import {
   profileMissingFields,
   scheduleAmount,
   setCartLineQty,
-  stockIn,
   warehouseCode,
   warehouseFromCode,
   warehouseLabel,
@@ -773,7 +772,7 @@ async function showBrowsePage(ctx: Ctx, page: number): Promise<void> {
   if (nav.length) buttons.push(nav);
   buttons.push([btn('🛒 سبد خرید', 'cart'), btn('🛍 دسته‌بندی‌ها', 'cat')], MENU_ROW);
   const priceNote = showPrice ? '' : '\n🔒 قیمت‌ها پس از ورود و تأیید حساب همکاری نمایش داده می‌شوند.';
-  return send(ctx, `<b>${title}</b>\n${faNumber(result.total)} مدل — صفحه ${faNumber(page)} از ${faNumber(pages)}${priceNote}\n\nروی کالا بزنید تا رنگ‌ها و موجودی را ببینید.`, { buttons });
+  return send(ctx, `<b>${title}</b>\n${faNumber(result.total)} مدل — صفحه ${faNumber(page)} از ${faNumber(pages)}${priceNote}\n\nروی کالا بزنید تا رنگ‌های موجود را ببینید.`, { buttons });
 }
 
 function absoluteUrl(siteUrl: string, path: string | null | undefined): string | null {
@@ -840,7 +839,7 @@ async function addToCart(ctx: Ctx, ref: string, code: string | undefined, qty: n
     ? `✅ ${faNumber(result.added)} عدد «${escapeHtml(product.title)}${product.color ? ` (${escapeHtml(product.color)})` : ''}» به سبد اضافه شد.`
     : `موجودی بیشتری از «${escapeHtml(product.title)}» در ${warehouseLabel(warehouse)} نیست.`;
   const base = `${ref}:${code}`;
-  return send(ctx, `${head}\nتعداد در سبد: <b>${faNumber(result.line.qty)}</b> از ${faNumber(result.line.maxStock)} موجود`, {
+  return send(ctx, `${head}\nتعداد در سبد: <b>${faNumber(result.line.qty)}</b>`, {
     buttons: [
       [btn('➕ ۱', `a:${base}:1`), btn('➕ ۵', `a:${base}:5`), btn('➕ ۱۰', `a:${base}:10`), btn('✏️ تعداد', `q:${base}`)],
       [btn('🛒 مشاهده سبد و ثبت سفارش', 'cart')],
@@ -862,7 +861,7 @@ async function askQuantity(ctx: Ctx, ref: string, code: string | undefined): Pro
     await ctx.deps.cart.save(user.id, added.lines);
   }
   setStep(ctx, { kind: 'qty', key });
-  return send(ctx, `تعداد «${escapeHtml(found.product.title)}» را بنویسید (حداکثر ${faNumber(Math.max(0, stockIn(found.product, warehouse)))}):`, { buttons: [CANCEL_ROW] });
+  return send(ctx, `تعداد «${escapeHtml(found.product.title)}» را بنویسید:`, { buttons: [CANCEL_ROW] });
 }
 
 async function setQuantity(ctx: Ctx, key: string, text: string): Promise<void> {
@@ -875,7 +874,7 @@ async function setQuantity(ctx: Ctx, key: string, text: string): Promise<void> {
   const next = setCartLineQty(lines, key, qty);
   await ctx.deps.cart.save(user.id, next);
   const line = next.find((item) => item.key === key);
-  if (line && line.qty < qty) await send(ctx, `موجودی این کالا ${faNumber(line.maxStock)} عدد است؛ همین تعداد در سبد قرار گرفت.`);
+  if (line && line.qty < qty) await send(ctx, 'بیشتر از این تعداد موجود نیست؛ بیشترین تعداد ممکن در سبد قرار گرفت.');
   return showCart(ctx);
 }
 
@@ -904,7 +903,7 @@ async function changeCartLine(ctx: Ctx, index: number, change: 1 | -1 | 'remove'
   const line = Number.isSafeInteger(index) ? lines[index] : undefined;
   if (!line) return showCart(ctx);
   const qty = change === 'remove' ? 0 : line.qty + change;
-  if (change === 1 && line.maxStock > 0 && qty > line.maxStock) await send(ctx, `موجودی این کالا ${faNumber(line.maxStock)} عدد است.`);
+  if (change === 1 && line.maxStock > 0 && qty > line.maxStock) await send(ctx, 'بیشتر از این تعداد موجود نیست.');
   await ctx.deps.cart.save(user.id, setCartLineQty(lines, line.key, qty));
   return showCart(ctx);
 }
