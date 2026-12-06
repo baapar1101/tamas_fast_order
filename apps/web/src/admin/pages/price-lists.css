@@ -6,7 +6,7 @@
   width: 100%;
   max-width: 800px;
   height: auto;
-  margin-top: 12px;
+  margin-top: var(--ds-space-3);
   border: 1px solid var(--a-border);
   border-radius: var(--a-radius-inner);
 }
