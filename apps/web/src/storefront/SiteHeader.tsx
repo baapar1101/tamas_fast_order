@@ -156,9 +156,15 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin, raisedContr
               <span>{raisedControls ? 'حساب کاربری' : `${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
             </Link>
           ) : (
-            <button type="button" className={accountClass} onClick={onRequestLogin}>
+            <button
+              type="button"
+              className={accountClass}
+              onClick={onRequestLogin}
+              aria-label={raisedControls ? 'ورود / ثبت‌نام همکار' : undefined}
+            >
               {accountIcon}
-              <span>ورود / ثبت‌نام همکار</span>
+              <span className={raisedControls ? 'shop-account-label' : undefined}>ورود / ثبت‌نام همکار</span>
+              {raisedControls && <span className="shop-account-short-label" aria-hidden="true">ورود</span>}
             </button>
           )}
         </div>

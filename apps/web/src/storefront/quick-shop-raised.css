@@ -55,6 +55,10 @@
   padding-inline: var(--ds-space-3) var(--ds-space-4);
 }
 
+.quick-shop .shop-account-short-label {
+  display: none;
+}
+
 .quick-shop .btn.product-details-control {
   min-height: var(--ds-control-h-md);
   border-radius: var(--ds-radius-full);
@@ -112,6 +116,14 @@
 }
 
 @media (max-width: 600px) {
+  .quick-shop .topbar-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .quick-shop .topbar-inner .logo img {
+    max-width: 100%;
+  }
+
   .quick-shop .user-actions {
     gap: var(--ds-space-2);
   }
@@ -120,6 +132,16 @@
     gap: var(--ds-space-1);
     padding-inline: var(--ds-space-2) var(--ds-space-3);
     font-size: var(--ds-text-sm);
+  }
+}
+
+@media (max-width: 380px) {
+  .quick-shop .shop-account-label {
+    display: none;
+  }
+
+  .quick-shop .shop-account-short-label {
+    display: inline;
   }
 }
 

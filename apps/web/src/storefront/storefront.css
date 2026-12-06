@@ -2996,13 +2996,17 @@
     max-height: none !important;
     overflow-y: visible !important;
     padding: var(--ds-space-4) !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: transparent !important;
     transform: none !important;
     z-index: 1;
   }
   
+  .cart:not(.cart--raised-empty),
+  .mobile-only-cart .cart-panel {
+    box-shadow: none !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
   .cart .cart-items,
   .mobile-only-cart .cart-items {
     max-height: none !important;
