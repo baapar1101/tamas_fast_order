@@ -217,7 +217,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
               <span className="card-rating"><span aria-hidden="true">★</span> {(selectedVariant.rating / 100).toLocaleString('fa-IR', { maximumFractionDigits: 2 })}</span>
             )}
             <span>
-              برند: <b className="ltr-inline">{brand}</b>
+              برند: <span className="ltr-inline">{brand}</span>
             </span>
 
             {displayVariants.length > 1 ? (

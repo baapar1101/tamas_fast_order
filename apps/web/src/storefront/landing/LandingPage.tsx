@@ -483,7 +483,7 @@ function FeaturedCard({ group, canViewPrices }: { group: ProductGroupDTO; canVie
         </div>
         <div className="flex flex-1 flex-col gap-1.5 px-4 pb-4 pt-1">
           {brand && <span className="text-xs font-medium text-primary-500">{brand}</span>}
-          <h3 className="line-clamp-2 text-sm font-bold leading-6 text-title-50">{group.title}</h3>
+          <h3 className="line-clamp-2 text-sm font-normal leading-6 text-title-50">{group.title}</h3>
           {group.variants.length > 1 && <span className="text-xs text-text-200">{formatNumber(group.variants.length)} تنوع</span>}
           <div className="mt-auto flex items-center justify-between gap-2 pt-3">
             {canViewPrices && prices.length > 0 ? (

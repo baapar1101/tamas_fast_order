@@ -53,7 +53,7 @@
 }
 
 .pp-crumb-current {
-  font-weight: 700;
+  font-weight: 400;
   color: var(--tamas-fg, #0f172a);
 }
 
@@ -177,7 +177,7 @@
   align-items: center;
   gap: var(--ds-space-2);
   font-size: clamp(19px, 2.4vw, 26px);
-  font-weight: 800;
+  font-weight: 400;
   color: var(--tamas-fg, #0f172a);
   line-height: 1.5;
   margin: 0 0 6px;
@@ -210,7 +210,7 @@
 
 .pp-meta-item b {
   color: var(--tamas-fg, #0f172a);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .pp-rating {
@@ -508,7 +508,7 @@
 
 .pp-attrs th {
   text-align: start;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--text-muted, #475569);
   padding: 9px var(--ds-space-3) 9px var(--ds-space-6);
   white-space: nowrap;
@@ -532,7 +532,7 @@
 .pp-bundle-item-media { display: grid; place-items: center; width: 68px; height: 68px; overflow: hidden; border: 1px solid var(--tamas-border, #e2e8f0); border-radius: 10px; background: var(--ds-media-surface); }
 .pp-bundle-item-media img { display: block; width: 100%; height: 100%; object-fit: contain; padding: var(--ds-space-1); }
 .pp-bundle-item-details { display: grid; gap: var(--ds-space-1); min-width: 0; }
-.pp-bundle-item-details strong { overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.6; }
+.pp-bundle-item-details strong { overflow-wrap: anywhere; font-size: 13.5px; font-weight: 400; line-height: 1.6; }
 .pp-bundle-item-details > span { width: fit-content; color: var(--tamas-muted, #64748b); font-size: var(--ds-text-xs); font-variant-numeric: tabular-nums; }
 .pp-bundle-item-qty { padding: 7px 11px; border-radius: 8px; background: rgba(8, 121, 143, .1); color: var(--tamas-accent, #08798f); font-size: var(--ds-text-caption); font-weight: 800; white-space: nowrap; }
 .pp-bundle-no-results { margin: 18px 0 var(--ds-space-1); color: var(--tamas-muted, #64748b); text-align: center; font-size: var(--ds-text-sm); }

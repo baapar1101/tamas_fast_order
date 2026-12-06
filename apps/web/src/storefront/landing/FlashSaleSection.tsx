@@ -62,7 +62,7 @@ export function SaleCard({ item, active, startHour, canViewPrices }: { item: Sal
         />
       </div>
       <div className="flex flex-1 flex-col gap-1.5 px-4 pb-4 pt-1">
-        <h3 className="line-clamp-2 text-sm font-bold leading-6 text-title-50">{product.title}</h3>
+        <h3 className="line-clamp-2 text-sm font-normal leading-6 text-title-50">{product.title}</h3>
         {product.color && <span className="text-xs text-text-200">{product.color}</span>}
         <div className="mt-auto pt-2">
           {canViewPrices ? (
