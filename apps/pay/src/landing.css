@@ -3,7 +3,69 @@
  * effects (grid, light beams, shine, moving border, glow/spot/tilt cards,
  * marquee, lamp), reused as-is, plus this page as an extra Tailwind source.
  * Injected only while the landing is mounted (see useInjectedStyles).
+ *
+ * Colours are Tamas Pay's own (logo navy #142b4f and teal #13a6a0), so the
+ * page reads as a sibling of tamasmarket.com rather than a copy: the shop's
+ * cyan glow and near-black become teal light on deep navy.
  */
 @import "../../web/src/storefront/landing/landing.css";
 
 @source "./pages/LandingPage.tsx";
+
+@theme inline {
+  --color-pay-ink: #0a1830;
+  --color-pay-ink-2: #0c1f3a;
+  --color-pay-navy: #142b4f;
+  --color-pay-navy-light: #1d3d6b;
+  --color-pay-teal: #13a6a0;
+  --color-pay-mint: #6fd9d2;
+  --color-pay-mist: #b8efea;
+  --color-glow: #13a6a0;
+}
+
+@layer components {
+  /* The shop's effects, re-lit in Tamas Pay teal. */
+  .pay-lp .lp-gradient-text {
+    background-image: linear-gradient(90deg, #6fd9d2, #13a6a0 30%, #c9f5f1 50%, #13a6a0 70%, #0e8a85);
+  }
+  .pay-lp .lp-moving-border::before {
+    background: conic-gradient(from 0deg, transparent 0 70%, #13a6a0 80%, #b8efea 85%, transparent 92%);
+  }
+  .pay-lp .lp-glow::after {
+    background: conic-gradient(from calc(var(--glow-angle) - 60deg), transparent 0deg, #6fd9d2 40deg, var(--tg-brand) 80deg, transparent 140deg);
+  }
+  .pay-lp .lp-lamp {
+    background:
+      conic-gradient(from 140deg at 50% 0%, transparent 0deg, color-mix(in srgb, #13a6a0 55%, transparent) 40deg, transparent 80deg) top center / 100% 100% no-repeat;
+  }
+
+  /* Night mode in Tamas Pay navy rather than the shop's blue-black. */
+  [data-theme="dark"] .pay-lp {
+    --tg-canvas: #0b1628;
+    --tg-surface: #12223b;
+    --tg-surface-soft: #172a47;
+    --tg-border: #24395a;
+    --tg-border-strong: #2f4a72;
+  }
+
+  /* Navy hero, as on the logo's own reversed version. */
+  .pay-lp-hero {
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, #1d3d6b 70%, transparent), transparent 70%),
+      linear-gradient(165deg, #0a1830 0%, #10264a 55%, #0a1830 100%);
+  }
+
+  /*
+   * The hero's wallet card is turned in 3D, its near edge towards the copy,
+   * with the credit and cheque cards floating flat in front of it. It turns a
+   * little further under the pointer; the pointer tilt (.lp-tilt) adds on top.
+   */
+  .pay-lp-wallet {
+    transform: perspective(1100px) rotateY(-24deg) rotateX(8deg) rotateZ(-5deg);
+    transform-origin: 30% 50%;
+    transition: transform .6s cubic-bezier(.2, .8, .2, 1);
+  }
+  .lp-tilt:hover .pay-lp-wallet {
+    transform: perspective(1100px) rotateY(-16deg) rotateX(6deg) rotateZ(-4deg);
+  }
+}

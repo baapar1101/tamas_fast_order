@@ -79,10 +79,10 @@ const ANCHORS = [
 /** The shop's "خرید عمده" button: a light running around its border. */
 function PrimaryButton({ to, label, size = 'md', className }: { to: string; label: string; size?: 'md' | 'lg'; className?: string }) {
   return (
-    <Link to={to} className={cn('lp-moving-border group shadow-[0_0_40px_-8px_rgba(34,211,238,.55)]', className)}>
+    <Link to={to} className={cn('lp-moving-border group shadow-[0_0_40px_-8px_rgba(19,166,160,.55)]', className)}>
       <span
         className={cn(
-          'flex w-full items-center justify-center gap-3 bg-[#06121c] font-extrabold text-white transition group-hover:bg-[#0a1c2a]',
+          'flex w-full items-center justify-center gap-3 bg-pay-ink-2 font-extrabold text-white transition group-hover:bg-pay-navy',
           size === 'lg' ? 'whitespace-nowrap px-5 py-4 text-base sm:px-8 sm:py-5 sm:text-lg md:text-xl' : 'whitespace-nowrap px-6 py-3.5 text-base',
         )}
       >
@@ -120,7 +120,7 @@ function Header({ shop }: { shop: string }) {
       data-theme="dark"
       className={cn(
         'tg-store fixed inset-x-0 top-0 z-[60] transition-all duration-300',
-        scrolled ? 'border-b border-white/10 bg-[#070c14]/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
+        scrolled ? 'border-b border-white/10 bg-pay-ink/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
       )}
     >
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4">
@@ -139,7 +139,7 @@ function Header({ shop }: { shop: string }) {
             <Store className="size-4" /> فروشگاه تماس مارکت
           </a>
           <Link to="/login" className="lp-moving-border shrink-0">
-            <span className="flex items-center gap-2 whitespace-nowrap bg-[#06121c] px-4 py-2.5 text-sm font-extrabold text-white"><UserRound className="size-4" /> ورود به تماس پی</span>
+            <span className="flex items-center gap-2 whitespace-nowrap bg-pay-ink-2 px-4 py-2.5 text-sm font-extrabold text-white"><UserRound className="size-4" /> ورود به تماس پی</span>
           </Link>
         </div>
       </div>
@@ -147,42 +147,40 @@ function Header({ shop }: { shop: string }) {
   );
 }
 
-/** Decorative wallet and credit preview under the hero, tilted like the shop's banner frame. */
+/** Decorative wallet and credit preview under the hero, laid at an angle and tilting towards the pointer. */
 function Showcase() {
   return (
-    <Reveal delay={0.15} className="mx-auto mt-14 max-w-5xl md:mt-16">
+    <Reveal delay={0.15} className="mx-auto mt-14 max-w-5xl md:mt-20">
       <TiltFrame>
-        <div aria-hidden="true" className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-white/[0.03] p-3 shadow-[0_40px_120px_-40px_rgba(34,211,238,.45)] backdrop-blur md:p-4">
-          <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-cyan-300 to-transparent" />
-          <div className="grid gap-3 md:grid-cols-[1.2fr_1fr] md:gap-4">
-            <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#142b4f,#0d1d37)] p-6 text-start md:p-8">
-              <div className="pointer-events-none absolute -end-16 -top-16 size-56 rounded-full bg-cyan-400/25 blur-3xl" />
-              <div className="relative flex items-center justify-between text-sm text-slate-300">
-                <span className="flex items-center gap-2"><Wallet className="size-4" /> موجودی کیف پول</span>
-                <img src="/brand/T-mark-white.svg" alt="" className="h-7 w-auto" />
-              </div>
-              <div className="relative mt-8 text-3xl font-black text-white md:text-5xl">۲۴٬۵۰۰٬۰۰۰ <span className="text-base font-bold text-slate-300 md:text-lg">تومان</span></div>
-              <div className="relative mt-8 flex items-center justify-between">
-                <span className="text-sm text-slate-400">تماس پی</span>
-                <span className="rounded-full bg-cyan-400/15 px-3 py-1 text-xs font-bold text-cyan-200">آماده پرداخت</span>
-              </div>
+        {/* A tilted wallet card with the credit and cheque cards floating in front of it. */}
+        <div aria-hidden="true" className="relative mx-auto aspect-[36/31] w-full max-w-[22rem] text-start sm:max-w-[30rem] md:max-w-[34rem]">
+          <span className="absolute -top-6 end-0 text-[10px] text-slate-500">نمای نمونه</span>
+
+          <div className="pay-lp-wallet absolute start-[5%] top-0 h-[62%] w-[86%] overflow-hidden rounded-[1.4rem] border border-white/15 bg-[linear-gradient(140deg,#1d3d6b_0%,#142b4f_45%,#0c2a3f_100%)] p-5 shadow-[0_40px_90px_-30px_rgba(19,166,160,.55)] sm:p-7">
+            <div className="pointer-events-none absolute -bottom-20 -end-16 size-60 rounded-full bg-pay-teal/30 blur-3xl" />
+            <div className="pointer-events-none absolute inset-x-[15%] top-0 h-px bg-gradient-to-l from-transparent via-pay-mint/70 to-transparent" />
+            <div className="relative flex items-start justify-between text-sm text-slate-200">
+              <span className="flex items-center gap-2 font-bold"><Wallet className="size-4" /> موجودی کیف پول</span>
+              <img src="/brand/T-mark-white.svg" alt="" className="h-7 w-auto" />
             </div>
-            <div className="grid gap-3 md:gap-4">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-start">
-                <span className="flex items-center gap-2 text-xs font-bold text-slate-400"><CreditCard className="size-4" /> اعتبار خرید</span>
-                <div className="mt-3 text-lg font-black text-white">۱۸۰٬۰۰۰٬۰۰۰ تومان باقی‌مانده</div>
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full w-[64%] rounded-full bg-gradient-to-l from-cyan-300 to-primary-500" /></div>
-              </div>
-              <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-start">
-                <span className="lp-pulse size-3 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_6px_rgba(52,211,153,.18)]" />
-                <div>
-                  <div className="font-black text-white">چک دوم · ثبت شد</div>
-                  <div className="text-xs text-slate-400">طرح چکی دو ماهه</div>
-                </div>
-              </div>
+            <div className="relative mt-[8%] text-3xl font-black text-white sm:text-4xl md:text-5xl">۲۴٬۵۰۰٬۰۰۰ <span className="text-sm font-bold text-slate-300 sm:text-base">تومان</span></div>
+            <div className="relative mt-[6%] text-sm text-slate-300">تماس پی</div>
+            <span className="absolute bottom-4 end-5 rounded-full bg-pay-teal/20 px-3 py-1 text-xs font-bold text-pay-mist ring-1 ring-pay-teal/30 sm:bottom-6 sm:end-7">آماده پرداخت</span>
+          </div>
+
+          <div className="absolute end-0 top-[58%] w-[64%] rounded-2xl bg-white p-4 text-slate-900 shadow-[0_24px_60px_-20px_rgba(4,12,28,.65)] sm:p-5">
+            <span className="flex items-center gap-2 text-xs font-bold text-slate-500"><CreditCard className="size-4" /> اعتبار خرید</span>
+            <div className="mt-2 text-sm font-black sm:text-lg">۱۸۰٬۰۰۰٬۰۰۰ تومان باقی‌مانده</div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-[64%] rounded-full bg-gradient-to-l from-pay-mint to-pay-teal" /></div>
+          </div>
+
+          <div className="absolute start-0 top-[80%] flex items-center gap-3 rounded-2xl border border-white/15 bg-pay-navy/70 px-4 py-3 shadow-[0_20px_50px_-20px_rgba(4,12,28,.8)] backdrop-blur-md">
+            <span className="lp-pulse size-3 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_6px_rgba(52,211,153,.18)]" />
+            <div>
+              <div className="whitespace-nowrap text-sm font-black text-white">چک دوم · ثبت شد</div>
+              <div className="text-xs text-slate-400">طرح چکی دو ماهه</div>
             </div>
           </div>
-          <span className="absolute bottom-2 start-4 text-[10px] text-slate-500">نمای نمونه</span>
         </div>
       </TiltFrame>
     </Reveal>
@@ -191,16 +189,16 @@ function Showcase() {
 
 function Hero() {
   return (
-    <section data-theme="dark" className="tg-store relative overflow-hidden bg-[#070c14] pb-16 pt-28 md:pb-24 md:pt-36">
+    <section data-theme="dark" className="tg-store pay-lp-hero relative overflow-hidden pb-16 pt-28 md:pb-28 md:pt-36">
       <div className="lp-grid pointer-events-none absolute inset-0" />
-      <div className="lp-beam animate-lp-drift -top-24 -start-40 bg-[radial-gradient(closest-side,#0b8ca2,transparent)]" />
-      <div className="lp-beam animate-lp-drift-rev -top-10 -end-48 bg-[radial-gradient(closest-side,#22d3ee,transparent)] opacity-35" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#070c14] to-transparent" />
+      <div className="lp-beam animate-lp-drift -top-24 -start-40 bg-[radial-gradient(closest-side,#13a6a0,transparent)]" />
+      <div className="lp-beam animate-lp-drift-rev -top-10 -end-48 bg-[radial-gradient(closest-side,#2f62a8,transparent)] opacity-35" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-pay-ink to-transparent" />
 
       <div className="relative mx-auto max-w-7xl px-4">
         <Reveal className="mx-auto max-w-4xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-4 py-1.5 text-sm font-medium text-cyan-200">
-            <span className="lp-pulse size-2 rounded-full bg-cyan-400" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-pay-teal/25 bg-pay-teal/10 px-4 py-1.5 text-sm font-medium text-pay-mist">
+            <span className="lp-pulse size-2 rounded-full bg-pay-teal" />
             سامانهٔ پرداخت و اعتبار تماس مارکت
           </span>
           <h1 className="mt-6 text-4xl font-black leading-[1.35] text-white md:text-6xl md:leading-[1.3]">
@@ -221,7 +219,7 @@ function Hero() {
 
           <div className="lp-hide-scrollbar mt-7 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:justify-center">
             {SERVICES.map((service) => (
-              <a key={service.title} href="#services" className="shrink-0 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-400/40 hover:text-white">
+              <a key={service.title} href="#services" className="shrink-0 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:border-pay-teal/40 hover:text-white">
                 {service.title}
               </a>
             ))}
@@ -248,7 +246,7 @@ function ServicesSection() {
         {SERVICES.map((item, index) => (
           <Reveal key={item.title} delay={index * 0.06} className="h-full">
             <SpotCard className="h-full overflow-hidden rounded-2xl border border-base-100 bg-card-background-50 p-6 transition hover:border-primary-400">
-              <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-white shadow-lg shadow-primary-500/25"><item.icon className="size-6" /></span>
+              <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-pay-teal text-white shadow-lg shadow-primary-500/25"><item.icon className="size-6" /></span>
               <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
               <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
             </SpotCard>
@@ -279,7 +277,7 @@ function CheckoutSection() {
       <Reveal>
         <GlowCard className="overflow-hidden rounded-[2rem] border border-base-100 bg-card-background-50 shadow-xl">
           <div className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-primary-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-32 -start-16 size-72 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 -start-16 size-72 rounded-full bg-pay-teal/10 blur-3xl" />
           <div className="relative grid gap-10 p-7 md:grid-cols-[1.15fr_1fr] md:p-12">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-bold text-primary-500"><ShoppingBag className="size-4" /> پرداخت سفارش‌های تماس مارکت</span>
@@ -289,7 +287,7 @@ function CheckoutSection() {
             <ol className="flex flex-col justify-center gap-3">
               {CHECKOUT_FLOW.map((step, index) => (
                 <li key={step.title} className="flex items-center gap-4 rounded-2xl border border-base-100 bg-background-soft-50 p-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-cyan-400 text-lg font-black text-white shadow-lg shadow-primary-500/25">{(index + 1).toLocaleString('fa-IR')}</span>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-pay-teal text-lg font-black text-white shadow-lg shadow-primary-500/25">{(index + 1).toLocaleString('fa-IR')}</span>
                   <div>
                     <div className="font-black text-title-50">{step.title}</div>
                     <div className="text-sm text-text-100">{step.text}</div>
@@ -368,10 +366,10 @@ function FaqSection() {
 function CtaSection({ shop }: { shop: string }) {
   return (
     <section className="px-4 py-14">
-      <div data-theme="dark" className="tg-store relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#070c14] px-6 py-20 text-center md:py-28">
+      <div data-theme="dark" className="tg-store relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-pay-ink px-6 py-20 text-center md:py-28">
         <div className="lp-lamp pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-cyan-300 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-[30%] top-0 h-10 bg-cyan-400/30 blur-2xl" />
+        <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-pay-mint to-transparent" />
+        <div className="pointer-events-none absolute inset-x-[30%] top-0 h-10 bg-pay-teal/30 blur-2xl" />
         <div className="lp-grid pointer-events-none absolute inset-0 opacity-50" />
         <Reveal className="relative">
           <img src="/brand/T-mark-white.svg" alt="" className="mx-auto h-14 w-auto" />
@@ -389,16 +387,16 @@ function CtaSection({ shop }: { shop: string }) {
 
 function Footer({ shop }: { shop: string }) {
   return (
-    <footer data-theme="dark" className="tg-store border-t border-white/10 bg-[#070c14]">
+    <footer data-theme="dark" className="tg-store border-t border-white/10 bg-pay-ink">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-10">
         <div className="flex items-center gap-4">
           <img src="/brand/logo-reversed-for-navy.svg" alt="تماس پی" className="h-20 w-auto" />
           <p className="max-w-xs text-sm leading-7 text-slate-400">تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت.</p>
         </div>
         <nav className="flex flex-wrap gap-5 text-sm font-bold" aria-label="پیوندهای پایین صفحه">
-          <a href={shopLink(shop, '/')} className="text-slate-200 transition hover:text-cyan-300">فروشگاه تماس مارکت</a>
-          <a href={shopLink(shop, '/terms')} className="text-slate-200 transition hover:text-cyan-300">قوانین و مقررات</a>
-          <Link to="/login" className="text-slate-200 transition hover:text-cyan-300">ورود به تماس پی</Link>
+          <a href={shopLink(shop, '/')} className="text-slate-200 transition hover:text-pay-mint">فروشگاه تماس مارکت</a>
+          <a href={shopLink(shop, '/terms')} className="text-slate-200 transition hover:text-pay-mint">قوانین و مقررات</a>
+          <Link to="/login" className="text-slate-200 transition hover:text-pay-mint">ورود به تماس پی</Link>
         </nav>
       </div>
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-5 text-xs text-slate-500">
@@ -410,7 +408,7 @@ function Footer({ shop }: { shop: string }) {
 }
 
 function Page({ children }: { children: ReactNode }) {
-  return <div className="tg-root tg-store lp-page min-h-screen">{children}</div>;
+  return <div className="tg-root tg-store lp-page pay-lp min-h-screen">{children}</div>;
 }
 
 /** tamaspay.com for visitors: the shop home page's look and motion, Tamas Pay's content. */
