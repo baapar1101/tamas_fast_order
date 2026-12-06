@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull, lt } from 'drizzle-orm';
-import { catalogQuerySchema, type SavedCartLineDTO } from '@tamas/shared';
+import { catalogQuerySchema, parsePaymentMethods, type SavedCartLineDTO } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { creditCheques, customerBotSessions, users, walletAccounts } from '../db/schema.js';
 import { findOrCreateUser, type UserRow } from './auth.js';
@@ -7,7 +7,7 @@ import { quoteCartPaymentTerms } from './cart-quote.js';
 import { findProductByPublicId, listBrands, listCategories, queryProducts } from './catalog.js';
 import { hasFreshCreditReport, latestCreditApplication, storeCreditReport, submitCreditApplication } from './credit-applications.js';
 import { saveCustomerProfile, verifyCustomerIdentity } from './customer-profile.js';
-import { BOT_SESSION_TTL_MS, parseBotPaymentMethods, type BotSession } from './customer-bot-model.js';
+import { BOT_SESSION_TTL_MS, type BotSession } from './customer-bot-model.js';
 import type { CustomerBotDeps } from './customer-bot.js';
 import { clearUserCart, getSavedCart, saveUserCart } from './funnel.js';
 import { createGatewayPayment } from './gateway-payment.js';
@@ -67,7 +67,7 @@ export function createCustomerBotDeps(): CustomerBotDeps {
     checkout: {
       quote: (items) => quoteCartPaymentTerms(items),
       async paymentMethods() {
-        return parseBotPaymentMethods((await getPublicSettings()).payment_methods);
+        return parsePaymentMethods((await getPublicSettings()).payment_methods);
       },
       async wallet(userId) {
         const [settings, [wallet]] = await Promise.all([

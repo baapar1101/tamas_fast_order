@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { PaymentMethodConfig } from '@tamas/shared';
 import { Modal } from '../../components/Modal';
-import { formatNumber } from '@tamas/shared';
-import { parsePaymentMethods } from '../../lib/payment-methods';
+import { formatNumber, parsePaymentMethods } from '@tamas/shared';
 import './payment-settings.css';
 
 interface Props {

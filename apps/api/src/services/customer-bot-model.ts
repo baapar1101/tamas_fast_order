@@ -1,5 +1,6 @@
 import {
   BLACK_FRIDAY_RIBBON,
+  DEFAULT_PAYMENT_METHODS,
   CART_HOLD_MINUTES,
   ORDER_STATUS_LABELS,
   cartMinutesLeft,
@@ -295,39 +296,6 @@ export function orderPaymentFields(option: BotPaymentOption): { paymentMethod: s
   return option.plan ? { paymentMethod: option.plan.id, paymentPlanId: option.plan.id } : { paymentMethod: option.id };
 }
 
-/** Default payment methods when the shop has not configured any (kept in step with the storefront). */
-export const DEFAULT_BOT_PAYMENT_METHODS: PaymentMethodConfig[] = [
-  { id: 'wallet', label: 'کیف پول تماس مارکت', desc: '', enabled: true, type: 'wallet', sortOrder: 0 },
-  { id: 'aqayepardakht', label: 'پرداخت آنلاین (درگاه بانکی)', desc: '', enabled: true, type: 'online', sortOrder: 1 },
-  { id: 'online', label: 'کارت به کارت / واریز به حساب', desc: '', enabled: true, type: 'manual', sortOrder: 2 },
-  { id: 'credit_weekly', label: 'اعتباری هفتگی', desc: '', enabled: true, type: 'credit', sortOrder: 3 },
-  { id: 'check_2_month', label: 'چکی دو ماهه', desc: '', enabled: true, type: 'cheque', sortOrder: 4 },
-  { id: 'check_4_month', label: 'چکی چهار ماهه', desc: '', enabled: true, type: 'cheque', sortOrder: 5 },
-];
-
-/** Reads the `payment_methods` setting the same way the storefront does. */
-export function parseBotPaymentMethods(json: string | undefined | null): PaymentMethodConfig[] {
-  if (!json) return DEFAULT_BOT_PAYMENT_METHODS;
-  try {
-    const parsed = JSON.parse(json) as unknown;
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_BOT_PAYMENT_METHODS;
-    const methods = parsed.map((m: Record<string, unknown>, idx): PaymentMethodConfig => ({
-      id: String(m.id || `pm_${idx}`),
-      label: String(m.label || 'روش پرداخت'),
-      desc: String(m.desc || ''),
-      enabled: m.enabled !== false,
-      type: (m.type as PaymentMethodConfig['type']) || 'custom',
-      instructions: m.instructions ? String(m.instructions) : undefined,
-      minAmount: m.minAmount ? Number(m.minAmount) : undefined,
-      maxAmount: m.maxAmount ? Number(m.maxAmount) : undefined,
-      sortOrder: typeof m.sortOrder === 'number' ? m.sortOrder : idx + 1,
-    }));
-    return methods.some((method) => method.id === 'wallet') ? methods : [DEFAULT_BOT_PAYMENT_METHODS[0]!, ...methods];
-  } catch {
-    return DEFAULT_BOT_PAYMENT_METHODS;
-  }
-}
-
 /** Which follow-up an unpaid order needs from the customer. */
 export function orderPaymentAction(order: Pick<OrderDTO, 'status' | 'paymentStatus' | 'paymentMethod' | 'paymentPlan'>): 'gateway' | 'cheque' | 'receipt' | null {
   if (order.status === 'cancelled' || order.paymentStatus === 'paid') return null;
@@ -400,7 +368,7 @@ export function formatOrderDetail(order: OrderDTO): string {
 
 export function paymentMethodLabel(method: string | null): string {
   if (!method) return 'ثبت نشده';
-  return DEFAULT_BOT_PAYMENT_METHODS.find((item) => item.id === method)?.label ?? method;
+  return DEFAULT_PAYMENT_METHODS.find((item) => item.id === method)?.label ?? method;
 }
 
 export function warehouseLabel(warehouse: Warehouse): string {

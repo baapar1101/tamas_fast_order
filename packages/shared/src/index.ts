@@ -4,6 +4,7 @@ export * from './money.js';
 export * from './product-title.js';
 export * from './product-variants.js';
 export * from './payment-terms.js';
+export * from './payment-methods.js';
 export * from './financial-automation.js';
 export * from './payment-dates.js';
 export * from './schemas.js';

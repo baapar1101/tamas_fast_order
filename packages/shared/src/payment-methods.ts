@@ -1,5 +1,10 @@
-import type { PaymentMethodConfig } from '@tamas/shared';
+import type { PaymentMethodConfig } from './types.js';
 
+/**
+ * The checkout's payment methods, configured in the panel and stored as JSON
+ * in the public `payment_methods` setting. One reader for the storefront
+ * checkout, the panel's settings and the customer bot, so they never disagree.
+ */
 export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [
   {
     id: 'wallet',
@@ -52,21 +57,22 @@ export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [
   },
 ];
 
-export function parsePaymentMethods(jsonStr: string | undefined): PaymentMethodConfig[] {
+/** Reads the `payment_methods` setting; the wallet is always offered, and broken JSON falls back to the defaults. */
+export function parsePaymentMethods(jsonStr: string | null | undefined): PaymentMethodConfig[] {
   if (!jsonStr) return DEFAULT_PAYMENT_METHODS;
   try {
-    const parsed = JSON.parse(jsonStr);
+    const parsed: unknown = JSON.parse(jsonStr);
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_PAYMENT_METHODS;
-    const methods = parsed.map((m, idx) => ({
+    const methods = parsed.map((m: Record<string, unknown>, idx): PaymentMethodConfig => ({
       id: String(m.id || `pm_${idx}`),
       label: String(m.label || 'روش پرداخت'),
       desc: String(m.desc || ''),
       enabled: m.enabled !== false,
-      type: m.type || 'custom',
+      type: (m.type as PaymentMethodConfig['type']) || 'custom',
       instructions: m.instructions ? String(m.instructions) : undefined,
       minAmount: m.minAmount ? Number(m.minAmount) : undefined,
       maxAmount: m.maxAmount ? Number(m.maxAmount) : undefined,
-      sortOrder: m.sortOrder ?? idx + 1,
+      sortOrder: (m.sortOrder as number | undefined) ?? idx + 1,
     }));
     return methods.some((method) => method.id === 'wallet') ? methods : [DEFAULT_PAYMENT_METHODS[0]!, ...methods];
   } catch {
