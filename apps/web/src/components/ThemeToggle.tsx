@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
-export function ThemeToggle() {
+export function ThemeToggle({ moonArtwork }: { moonArtwork?: ReactNode }) {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function ThemeToggle() {
       aria-label={isDark ? 'تغییر به حالت روز' : 'تغییر به حالت شب'}
       aria-pressed={isDark}
     >
-      <Icon name={isDark ? 'sun' : 'moon'} />
+      {isDark ? <Icon name="sun" /> : moonArtwork ?? <Icon name="moon" />}
     </button>
   );
 }

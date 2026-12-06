@@ -7,6 +7,7 @@ import { paySiteLink } from '../lib/paySite';
 import { useAuth } from '../store/auth';
 import { useFavorites } from '../store/favorites';
 import { FavoritesDialog } from './FavoritesDialog';
+import { StorefrontArtwork } from './StorefrontArtwork';
 import { CampaignTab } from './pointsCampaign';
 import { useBootstrap } from './hooks';
 
@@ -16,10 +17,11 @@ interface SiteHeaderProps {
   onSearchChange?: (value: string) => void;
   /** Opens the sign-in dialog of the page that renders the header. */
   onRequestLogin: () => void;
+  raisedControls?: boolean;
 }
 
 /** The storefront's main header, shared by the home page and the account area. */
-export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeaderProps) {
+export function SiteHeader({ search, onSearchChange, onRequestLogin, raisedControls }: SiteHeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -35,6 +37,8 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
   const onAccount = location.pathname.startsWith('/account');
   const pay = bootstrap?.sites?.pay;
   const payPromoLink = promoOrange && pay ? paySiteLink(pay, '/dashboard') : null;
+  const accountClass = raisedControls ? 'btn primary shop-account-control' : 'btn primary';
+  const accountIcon = raisedControls ? <StorefrontArtwork name="raised-person" size={24} /> : <Icon name="user" />;
 
   // Switch to the Tamas Pay message a few seconds after login.
   useEffect(() => {
@@ -127,7 +131,7 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
 
         <div className="user-actions">
           <CampaignTab className="site-header-campaign-tab" />
-          <ThemeToggle />
+          <ThemeToggle moonArtwork={raisedControls ? <StorefrontArtwork name="raised-moon" size={28} /> : undefined} />
           <button
             type="button"
             className="btn btn-icon-only fav-header-btn"
@@ -135,23 +139,25 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
             title="علاقه‌مندی‌ها"
             aria-label={favoritesCount > 0 ? `علاقه‌مندی‌ها (${formatNumber(favoritesCount)})` : 'علاقه‌مندی‌ها'}
           >
-            <Icon name={favoritesCount > 0 ? 'heart-fill' : 'heart'} />
+            {raisedControls
+              ? <StorefrontArtwork name="raised-heart" size={28} />
+              : <Icon name={favoritesCount > 0 ? 'heart-fill' : 'heart'} />}
             {favoritesCount > 0 && <span className="badge-count" aria-hidden="true">{formatNumber(favoritesCount)}</span>}
           </button>
           {user ? (
             <Link
               to="/account"
               state={{ returnTo: onAccount ? '/' : `${location.pathname}${location.search}` }}
-              className="btn primary"
+              className={accountClass}
               aria-label="رفتن به حساب کاربری"
               aria-current={onAccount ? 'page' : undefined}
             >
-              <Icon name="user" />
-              <span>{`${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
+              {accountIcon}
+              <span>{raisedControls ? 'حساب کاربری' : `${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
             </Link>
           ) : (
-            <button type="button" className="btn primary" onClick={onRequestLogin}>
-              <Icon name="user" />
+            <button type="button" className={accountClass} onClick={onRequestLogin}>
+              {accountIcon}
               <span>ورود / ثبت‌نام همکار</span>
             </button>
           )}

@@ -22,6 +22,7 @@ interface Props {
   colorMap: Map<string, string>;
   canViewPrices: boolean;
   viewMode?: 'grid' | 'list';
+  raisedControls?: boolean;
   cartLines: CartLine[];
   onAdd: (product: ProductDTO, warehouse: Warehouse) => void;
   onUpdateQty: (key: string, qty: number) => void;
@@ -68,7 +69,9 @@ function formatPercent(percent: number): string {
   return `${percent.toLocaleString('fa-IR')}٪ تخفیف`;
 }
 
-export const ProductCard = memo(function ProductCard({ group, colorMap, canViewPrices, viewMode = 'grid', cartLines, onAdd, onUpdateQty, onPreview }: Props) {
+export const ProductCard = memo(function ProductCard({ group, colorMap, canViewPrices, viewMode = 'grid', raisedControls, cartLines, onAdd, onUpdateQty, onPreview }: Props) {
+  const detailsIcon = raisedControls ? <StorefrontArtwork name="raised-eye" size={24} /> : <Icon name="eye" />;
+  const detailsClass = raisedControls ? 'btn product-details-control' : 'btn';
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const isFav = useFavorites((state) => state.items.some((item) => group.variants.some((variant) => variant.productId === item.productId)));
   const toggleFavorite = useFavorites((state) => state.toggle);
@@ -113,7 +116,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             {selectedVariant.rating != null && (
               <span className="card-rating"><span aria-hidden="true">★</span> {(selectedVariant.rating / 100).toLocaleString('fa-IR', { maximumFractionDigits: 2 })}</span>
             )}
-            <Link to={`/p/${selectedVariant.productId}`} className="btn product-list-detail"><Icon name="eye" /> مشاهده جزئیات</Link>
+            <Link to={`/p/${selectedVariant.productId}`} className={`${detailsClass} product-list-detail`}>{detailsIcon} مشاهده جزئیات</Link>
           </div>
 
           <div className="list-variants">
@@ -333,10 +336,10 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
 
         <Link
           to={`/p/${selectedVariant.productId}`}
-          className="btn"
+          className={detailsClass}
           style={{ width: '100%', fontSize: '11.5px', padding: '5px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
         >
-          <Icon name="eye" /> مشاهده جزئیات
+          {detailsIcon} مشاهده جزئیات
         </Link>
       </div>
     </article>

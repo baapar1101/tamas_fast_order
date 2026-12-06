@@ -4,6 +4,7 @@ import { PrintInvoiceLayout, type PrintInvoiceItem } from '../components/PrintIn
 import { cartCount, cartTotal, useCart } from '../store/cart';
 import { CartHoldNote, CartHoldTimer } from './cartHold';
 import { Icon } from '../components/Icon';
+import { StorefrontArtwork } from './StorefrontArtwork';
 import { faText } from '../lib/text';
 import { resolveImageUrl } from '../lib/images';
 import './shopping-flow.css';
@@ -56,10 +57,10 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
   };
 
   return (
-    <aside className="cart" id="cart">
+    <aside className={lines.length === 0 ? 'cart cart--raised-empty' : 'cart'} id="cart">
       <div className="cart-title">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Icon name="bag" /> سبد خرید
+          {lines.length === 0 ? <StorefrontArtwork name="cart" size={30} /> : <Icon name="bag" />} سبد خرید
         </span>
         {count > 0 && <span className="badge brand">{formatNumber(count)} عدد</span>}
         {lines.length > 0 && (
@@ -71,7 +72,7 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
 
       {lines.length === 0 ? (
         <div className="cart-empty">
-          <Icon name="bag" />
+          <StorefrontArtwork name="cart" size={124} />
           <p>سبد خرید شما خالی است</p>
           <span>کالاهای موردنظر را با دکمهٔ «+» روی هر کالا به سبد اضافه کنید.</span>
           {onBrowse && (

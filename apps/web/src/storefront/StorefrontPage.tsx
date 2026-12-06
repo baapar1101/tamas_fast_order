@@ -27,6 +27,7 @@ import { SiteHeader } from './SiteHeader';
 import { scrollPageToTop } from '../lib/scroll';
 import { shopHref } from './landing/shopLinks';
 import './storefront.css';
+import './quick-shop-raised.css';
 
 const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
   featured: 'پیشنهادی',
@@ -313,8 +314,9 @@ export function StorefrontPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, groups.length]);
 
   return (
-    <div className="shell">
+    <div className="shell quick-shop">
       <SiteHeader
+        raisedControls
         search={search}
         onSearchChange={(value) => {
           setSearch(value);
@@ -573,7 +575,7 @@ export function StorefrontPage() {
                 </div>
 
                 <div className="sort-control">
-                  <label htmlFor="sort"><Icon name="sort" /> مرتب‌سازی</label>
+                  <label htmlFor="sort"><StorefrontArtwork name="raised-sort" size={22} /> مرتب‌سازی</label>
                   <select
                     id="sort"
                     className="select sort-select"
@@ -624,7 +626,7 @@ export function StorefrontPage() {
               <>
                 <div className={viewMode === 'grid' ? 'products-grid' : 'products-list'} style={{ opacity: products.isFetching && !isFetchingNextPage ? 0.65 : 1, transition: 'opacity .15s' }}>
                   {groups.map((g) => (
-                    <ProductCard key={g.key} group={g} colorMap={colorMap} canViewPrices={canViewPrices} viewMode={viewMode} cartLines={lines} onAdd={handleAdd} onUpdateQty={handleUpdateQty} onPreview={setPreview} />
+                    <ProductCard key={g.key} group={g} colorMap={colorMap} canViewPrices={canViewPrices} viewMode={viewMode} raisedControls cartLines={lines} onAdd={handleAdd} onUpdateQty={handleUpdateQty} onPreview={setPreview} />
                   ))}
                 </div>
 

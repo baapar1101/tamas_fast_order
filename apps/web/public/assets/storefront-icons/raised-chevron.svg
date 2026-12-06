@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6DBBD4"/><stop offset=".45" stop-color="#3B83A0"/><stop offset="1" stop-color="#22566A"/></linearGradient>
+<linearGradient id="gBd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#265F75"/><stop offset="1" stop-color="#143441"/></linearGradient>
+<linearGradient id="gBt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ED0E6"/><stop offset="1" stop-color="#4A97B3"/></linearGradient>
+<linearGradient id="gBm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3F8AA7"/><stop offset="1" stop-color="#2A6A82"/></linearGradient>
+<linearGradient id="gO" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC878"/><stop offset=".5" stop-color="#F28C28"/><stop offset="1" stop-color="#CC6A10"/></linearGradient>
+<linearGradient id="gOd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D4780F"/><stop offset="1" stop-color="#9A4C06"/></linearGradient>
+<linearGradient id="gW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D5E3E9"/></linearGradient>
+<linearGradient id="gWd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9BEC8"/><stop offset="1" stop-color="#7E97A3"/></linearGradient>
+<radialGradient id="rO" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#FFD9A0"/><stop offset=".45" stop-color="#F28C28"/><stop offset="1" stop-color="#B85C0A"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="bl" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="12"/></filter>
+<filter id="bs" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter>
+</defs><ellipse cx="256" cy="470" rx="110" ry="14" fill="#0b2530" opacity="0.28" filter="url(#bl)"/><path d="M100,170 L256,326 L412,170" fill="none" stroke="#143441" stroke-opacity=".4" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,16)"/><path d="M100,170 L256,326 L412,170" fill="none" stroke="url(#gB)" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/></svg>
