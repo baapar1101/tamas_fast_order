@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BadgePercent,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -54,6 +55,12 @@ import { FlashSaleSection } from './FlashSaleSection';
 import { CampaignTab } from '../pointsCampaign';
 
 type Section<T extends LandingSection['type']> = Extract<LandingSection, { type: T }>;
+
+const HEADER_SECTION_LABELS: Partial<Record<LandingSection['type'], string>> = {
+  featured: 'محصولات ویژه',
+  benefits: 'چرا تماس مارکت',
+  steps: 'نحوهٔ سفارش',
+};
 
 /** Same rules the catalog uses for category and brand artwork. */
 function artSrc(value: string | null, folder: 'category' | 'brand'): string | null {
@@ -121,11 +128,81 @@ function SectionHeading({ title, subtitle, action }: { title: string; subtitle?:
 // ---------------------------------------------------------------------------
 // Header and hero
 
+function LandingCategoryMenu({ categories }: { categories: CategoryDTO[] }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      if (menu.current?.open && event.target instanceof Node && !menu.current.contains(event.target)) {
+        menu.current.open = false;
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
+
+  if (categories.length === 0) return null;
+
+  return (
+    <details
+      ref={menu}
+      className="group shrink-0 md:relative"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.open = false;
+        trigger.current?.focus();
+      }}
+    >
+      <summary
+        ref={trigger}
+        className="flex min-h-11 cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-xl px-2 text-sm font-bold text-white outline-offset-2 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-cyan-300 sm:gap-2 sm:px-3 [&::-webkit-details-marker]:hidden"
+      >
+        <LayoutGrid className="hidden size-4 sm:block" aria-hidden="true" />
+        دسته‌بندی‌ها
+        <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <nav
+        aria-label="دسته‌بندی‌های فروشگاه"
+        className="absolute inset-x-3 top-full mt-1 max-h-[min(28rem,calc(100dvh-8rem))] overflow-y-auto overscroll-contain rounded-2xl border border-base-100 bg-card-background-50 p-2 shadow-xl md:start-0 md:end-auto md:w-80"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('a') && menu.current) menu.current.open = false;
+        }}
+      >
+        <Link to={SHOP_PATH} className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm font-bold text-primary-500 hover:bg-primary-50 focus-visible:bg-primary-50">
+          همهٔ کالاها <ArrowLeft className="size-4" aria-hidden="true" />
+        </Link>
+        <ul className="m-0 list-none border-t border-base-100 p-0">
+          {categories.map((category) => (
+            <li key={category.id}>
+              <Link
+                to={shopSearchHref({ cat: category.name })}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-text-50 transition hover:bg-primary-50 hover:text-primary-500 focus-visible:bg-primary-50"
+              >
+                <span className="font-medium">{category.faName || category.name}</span>
+                {category.productCount != null && category.productCount > 0 && (
+                  <span className="shrink-0 text-xs text-text-100">{formatNumber(category.productCount)}</span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </details>
+  );
+}
+
 /** The home page's dark header; the sale page uses it too, without section anchors. */
 export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onLogin: () => void }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const items = useCart((state) => cartCount(state.lines));
+  const categories = useBootstrap().data?.categories ?? [];
   const [scrolled, setScrolled] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -137,10 +214,10 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
     return () => window.removeEventListener('scroll', onScroll, { capture: true });
   }, []);
 
-  const anchors = (config?.sections ?? [])
-    .filter((section) => section.enabled && ['featured', 'categories', 'benefits', 'steps'].includes(section.type))
-    .slice(0, 4)
-    .map((section) => ({ id: section.id, label: { featured: 'محصولات ویژه', categories: 'دسته‌بندی‌ها', benefits: 'چرا تماس مارکت', steps: 'نحوهٔ سفارش' }[section.type as 'featured' | 'categories' | 'benefits' | 'steps'] }));
+  const anchors = (config?.sections ?? []).flatMap(({ id, type, enabled }) => {
+    const label = HEADER_SECTION_LABELS[type];
+    return enabled && label ? [{ id, label }] : [];
+  }).slice(0, 4);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -155,18 +232,19 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
         scrolled ? 'border-b border-white/10 bg-[#070c14]/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
       )}
     >
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4">
+      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 sm:gap-4 sm:px-4">
         <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="تماس مارکت">
-          <img src="/logo.png" alt="تماس مارکت" className="h-9 w-auto brightness-0 invert md:h-10" />
+          <img src="/logo.png" alt="تماس مارکت" className="h-7 w-auto max-w-[28vw] object-contain brightness-0 invert sm:h-9 md:h-10" />
         </Link>
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="بخش‌های صفحه">
+        <LandingCategoryMenu categories={categories} />
+        <nav className="hidden items-center gap-1 xl:flex" aria-label="بخش‌های صفحه">
           {anchors.map((anchor) => (
             <a key={anchor.id} href={`/#${anchor.id}`} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">{anchor.label}</a>
           ))}
         </nav>
-        <Link to="/prices" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white md:inline-block">لیست قیمت</Link>
-        <CampaignTab className="hidden md:inline-flex" />
-        <form onSubmit={submit} role="search" className="relative ms-auto hidden max-w-xs flex-1 md:block">
+        <Link to="/prices" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white lg:inline-block">لیست قیمت</Link>
+        <CampaignTab className="hidden lg:inline-flex" />
+        <form onSubmit={submit} role="search" className="relative ms-auto hidden min-w-0 max-w-xs flex-1 md:block">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -193,7 +271,7 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
             </button>
           )}
           <Link to={SHOP_PATH} className="lp-moving-border shrink-0">
-            <span className="flex items-center gap-2 bg-[#06121c] px-4 py-2.5 text-sm font-extrabold text-white"><Store className="size-4" /> خرید عمده</span>
+            <span className="flex min-h-10 items-center gap-1.5 whitespace-nowrap bg-[#06121c] px-2.5 py-2.5 text-sm font-extrabold text-white sm:gap-2 sm:px-4"><Store className="size-4" /> خرید عمده</span>
           </Link>
         </div>
       </div>
@@ -488,37 +566,6 @@ function categorySpan(index: number, total: number): string {
   return classes.join(' ');
 }
 
-/** Every Tamas Market category as a plain text link, right under the hero. */
-function CategoryDirectory({ categories }: { categories: CategoryDTO[] }) {
-  if (categories.length === 0) return null;
-  return (
-    <section id="all-categories" aria-labelledby="all-categories-title" className="mx-auto max-w-7xl scroll-mt-24 px-4 pt-12">
-      <div className="rounded-3xl border border-base-100 bg-card-background-50 p-5 md:p-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="all-categories-title" className="text-xl font-black text-title-50 md:text-2xl">دسته‌بندی‌های تماس مارکت</h2>
-          <Link to={SHOP_PATH} className="inline-flex items-center gap-1.5 text-sm font-bold text-primary-500">همهٔ کالاها <ArrowLeft className="size-4" /></Link>
-        </div>
-        <ul className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 lg:grid-cols-5">
-          {categories.map((category) => (
-            <li key={category.id}>
-              <Link
-                to={shopSearchHref({ cat: category.name })}
-                className="group flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm text-text-50 transition hover:bg-primary-50 hover:text-primary-500 md:text-[15px]"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-full bg-primary-500/60 transition group-hover:bg-primary-500" aria-hidden="true" />
-                  <span className="truncate font-medium">{category.faName}</span>
-                </span>
-                {category.productCount != null && category.productCount > 0 && <span className="shrink-0 text-xs text-text-100">{formatNumber(category.productCount)}</span>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 function CategoriesSectionView({ section, categories }: { section: Section<'categories'>; categories: CategoryDTO[] }) {
   const list = categories.slice(0, section.limit);
   if (list.length === 0) return null;
@@ -719,7 +766,6 @@ export function LandingPage({ config }: { config: LandingConfig }) {
         <main>
           <Hero config={config} slides={slides} categories={categories} brandsCount={brands.length} onLogin={openLogin} />
           <FlashSaleSection canViewPrices={canViewPrices} />
-          <CategoryDirectory categories={categories} />
           {config.sections.filter((section) => section.enabled).map((section) => {
             switch (section.type) {
               case 'wholesale': return <WholesaleSectionView key={section.id} section={section} categoriesCount={categories.length} brandsCount={brands.length} onLogin={openLogin} />;
