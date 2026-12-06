@@ -1,5 +1,5 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import type { ProductWrite } from '@tamas/shared';
+import { isPhoneProduct, type ProductWrite } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { brands, categories, products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
@@ -85,6 +85,36 @@ export async function basketCategoryFor(type: string): Promise<number | null> {
   return basket.id;
 }
 
+const phoneTitleKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Form and spreadsheet creates share one parent when the full phone identity agrees. */
+async function insertWithPhoneParent(values: typeof products.$inferInsert) {
+  const { categoryId, brandId, title, model, type, parentProductId } = values;
+  if (!categoryId || !brandId || type !== 'physical' || parentProductId || !/\d+\s*\/\s*\d+/.test(title)) {
+    return db.insert(products).values(values).returning();
+  }
+
+  const [category] = await db.select({ categoryName: categories.name, categoryFaName: categories.faName })
+    .from(categories).where(eq(categories.id, categoryId));
+  if (!category || !isPhoneProduct(category)) return db.insert(products).values(values).returning();
+
+  const titleKey = phoneTitleKey(title);
+  return db.transaction(async (tx) => {
+    // Simultaneous colour imports must see the same root after the first insert commits.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([categoryId, brandId, titleKey])}, 0))`);
+    const family = await tx.select({ productId: products.productId, parentProductId: products.parentProductId, model: products.model })
+      .from(products).where(and(
+        eq(products.categoryId, categoryId), eq(products.brandId, brandId), eq(products.type, type), isNull(products.deletedAt),
+        sql`lower(regexp_replace(trim(${products.title}), '[[:space:]]+', ' ', 'g')) = ${titleKey}`,
+      ));
+    const [root, anotherRoot] = family.filter((row) => !row.parentProductId);
+    const models = new Set([model, ...family.map((row) => row.model)].map((value) => phoneTitleKey(value ?? '')).filter(Boolean));
+    const parent = root && !anotherRoot && models.size <= 1
+      && family.every((row) => !row.parentProductId || row.parentProductId === root.productId) ? root.productId : null;
+    return tx.insert(products).values({ ...values, parentProductId: parent }).returning();
+  });
+}
+
 /**
  * Inserts a validated product (title already formatted, duplicates already
  * ruled out) and queues it for the CRM. Callers handle tracking links,
@@ -95,29 +125,25 @@ export async function insertProductRecord(
   ids: { categoryId: number | null; brandId: number | null; targetSiteUrl?: string | null },
 ): Promise<typeof products.$inferSelect> {
   const { categoryName: _c, brandName: _b, trackingLinks: _links, ...rest } = body;
-  const [created] = await db
-    .insert(products)
-    .values({
-      ...rest,
-      targetSiteUrl: ids.targetSiteUrl ?? rest.targetSiteUrl ?? null,
-      // The per-warehouse counts are optional in the form but NOT NULL in the
-      // table; a blank field means zero, not "unknown".
-      kermanStock: rest.kermanStock ?? 0,
-      tehranStock: rest.tehranStock ?? 0,
-      categoryId: ids.categoryId,
-      brandId: ids.brandId,
-      searchText: buildSearchText([
-        body.title,
-        body.subTitle,
-        body.model,
-        body.brandName,
-        body.color,
-        body.colorEn,
-        body.sku,
-        body.productId,
-      ]),
-    })
-    .returning();
+  const [created] = await insertWithPhoneParent({
+    ...rest,
+    targetSiteUrl: ids.targetSiteUrl ?? rest.targetSiteUrl ?? null,
+    // A blank count means zero for the NOT NULL warehouse columns.
+    kermanStock: rest.kermanStock ?? 0,
+    tehranStock: rest.tehranStock ?? 0,
+    categoryId: ids.categoryId,
+    brandId: ids.brandId,
+    searchText: buildSearchText([
+      body.title,
+      body.subTitle,
+      body.model,
+      body.brandName,
+      body.color,
+      body.colorEn,
+      body.sku,
+      body.productId,
+    ]),
+  });
   if (!created) throw badRequest('ثبت محصول ناموفق بود.');
   await enqueueCrmProductSync(created.productId, 'create');
   return created;

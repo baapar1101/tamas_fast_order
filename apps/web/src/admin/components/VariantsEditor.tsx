@@ -58,11 +58,20 @@ export function VariantsEditor({ product, categories, brands, onClose }: Props) 
       ? {
           ...product,
           id: 0,
-          productId: `${product.productId}-${Date.now().toString().slice(-4)}`,
-          title: `واریانت ${product.title}`,
+          productId: '',
+          sku: null,
           color: '',
           colorCode: '',
           colorEn: '',
+          stock: 0,
+          kermanStock: 0,
+          tehranStock: 0,
+          otherStocks: {},
+          imageUrl: null,
+          gallery: [],
+          digikalaLink: null,
+          targetSiteUrl: null,
+          trackingLinks: [],
           parentProductId: product.productId,
         }
       : editingVariant;

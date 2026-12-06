@@ -260,6 +260,13 @@
       "when": 1795795200000,
       "tag": "0036_suppliers",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796537600000,
+      "tag": "0037_phone_variants",
+      "breakpoints": true
     }
   ]
 }

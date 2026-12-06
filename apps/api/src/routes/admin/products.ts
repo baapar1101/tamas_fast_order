@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
@@ -129,13 +130,16 @@ const routes: FastifyPluginAsync = async (app) => {
       filters.push(or(isNull(products.parentProductId), eq(products.parentProductId, ''))!);
     }
     if (q.q) {
-      filters.push(
-        or(
-          ilike(products.searchText, `%${q.q.toLowerCase()}%`),
-          ilike(products.productId, `%${q.q}%`),
-          ilike(products.sku, `%${q.q}%`),
-        )!,
-      );
+      const term = `%${q.q}%`;
+      const matches = (row: Record<'searchText' | 'productId' | 'sku', AnyPgColumn>) =>
+        or(ilike(row.searchText, term), ilike(row.productId, term), ilike(row.sku, term));
+      const variant = alias(products, 'variant_search');
+      const matchingVariant = q.parentOnly && q.parentProductId === undefined
+        ? exists(db.select({ id: variant.id }).from(variant).where(and(
+          eq(variant.parentProductId, products.productId), isNull(variant.deletedAt), matches(variant),
+        )))
+        : undefined;
+      filters.push(or(matches(products), matchingVariant)!);
     }
     if (q.stock === 'in') {
       filters.push(sql`(${products.stock} + ${products.kermanStock} + ${products.tehranStock}) > 0`);

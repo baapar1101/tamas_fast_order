@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { BLACK_FRIDAY_RIBBON, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { brands, categories, categoryBrands, colors, orderItems, orders, products } from '../db/schema.js';
@@ -95,6 +96,16 @@ export function buildSearchText(parts: Array<string | null | undefined>): string
 }
 
 const liveProduct = () => and(isNull(products.deletedAt), eq(products.status, 'active'));
+
+const childVariant = alias(products, 'child_variant');
+
+/** The root SKU and all of its children share one key. Legacy groups still use their title. */
+const productGroupKey = sql<string>`coalesce(nullif(${products.parentProductId}, ''),
+  case when exists (
+    select 1 from ${products} as ${sql.identifier('child_variant')}
+    where ${childVariant.parentProductId} = ${products.productId}
+      and ${childVariant.deletedAt} is null
+  ) then ${products.productId} else ${products.title} end)`;
 
 /** Public storefront rows must have both a sellable price and available stock. */
 const sellableProduct = () =>
@@ -198,7 +209,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       )!,
     );
   }
-  if (q.q) filters.push(sql`${products.searchText} like ${'%' + q.q.toLowerCase() + '%'}`);
+  const searchMatch = q.q ? sql`${products.searchText} like ${'%' + q.q.toLowerCase() + '%'}` : undefined;
   if (q.category) {
     filters.push(or(eq(categories.name, q.category), eq(categories.faName, q.category))!);
   }
@@ -207,14 +218,14 @@ export async function queryProducts(q: CatalogQuery): Promise<{
     filters.push(or(inArray(brands.name, q.brands), inArray(brands.faName, q.brands))!);
   }
 
-  const where = and(...filters);
+  const where = and(...filters, searchMatch);
 
   /*
    * The storefront shows one card per model with a row per colour, so pagination
    * has to count models rather than rows: page the distinct titles first, then
    * fetch every variant belonging to that page.
    */
-  const groupKeyExpr = sql<string>`COALESCE(NULLIF(${products.parentProductId}, ''), ${products.title})`;
+  const groupKeyExpr = productGroupKey;
 
   // Order the complete model set before slicing pages. Sorting only the rows
   // on the current alphabetical page makes price/newest filters misleading.
@@ -238,7 +249,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       .offset(offsetOf(q));
 
   const total = bestSelling?.total ?? (await db
-    .select({ n: sql<number>`count(distinct COALESCE(NULLIF(${products.parentProductId}, ''), ${products.title}))::int` })
+    .select({ n: sql<number>`count(distinct ${groupKeyExpr})::int` })
     .from(products)
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .leftJoin(brands, eq(brands.id, products.brandId))
@@ -253,6 +264,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
 
   const variantRows = await db
     .select({
+      groupKey: groupKeyExpr,
       product: products,
       category: { name: categories.name, faName: categories.faName },
       brand: { name: brands.name, faName: brands.faName },
@@ -260,7 +272,11 @@ export async function queryProducts(q: CatalogQuery): Promise<{
     .from(products)
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .leftJoin(brands, eq(brands.id, products.brandId))
-    .where(and(where, inArray(groupKeyExpr, titles)))
+    .where(and(
+      ...filters,
+      inArray(groupKeyExpr, titles),
+      searchMatch ? or(searchMatch, eq(categories.name, 'Mobile phones'), eq(categories.faName, 'گوشی موبایل')) : undefined,
+    ))
     .orderBy(asc(products.sortOrder), asc(products.price));
 
   const byTitle = new Map<string, ProductGroupDTO>();
@@ -271,7 +287,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       dto.kermanStock = 0;
       dto.tehranStock = 0;
     }
-    const groupKey = row.product.parentProductId || dto.title;
+    const groupKey = row.groupKey;
     let group = byTitle.get(groupKey);
     if (!group) {
       group = {
@@ -382,6 +398,7 @@ export async function findProductByPublicId(
   if (shortCode && (!Number.isSafeInteger(shortId) || shortId! <= 0)) return null;
   const [row] = await db
     .select({
+      groupKey: productGroupKey,
       product: products,
       category: { name: categories.name, faName: categories.faName },
       brand: { name: brands.name, faName: brands.faName },
@@ -419,7 +436,7 @@ export async function findProductByPublicId(
     );
   }
   
-  // Find variants: either sharing the same parentProductId, or the same title as fallback
+  // Return the same model regardless of which colour URL was opened.
   const variantRows = await db
     .select({
       product: products,
@@ -429,19 +446,7 @@ export async function findProductByPublicId(
     .from(products)
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .leftJoin(brands, eq(brands.id, products.brandId))
-    .where(
-      and(
-        visibleProduct,
-        or(
-          row.product.parentProductId
-            ? eq(products.parentProductId, row.product.parentProductId)
-            : or(
-                eq(products.parentProductId, row.product.productId),
-                eq(products.title, row.product.title)
-              )
-        )
-      )
-    );
+    .where(and(visibleProduct, eq(productGroupKey, row.groupKey)));
 
   const variants = variantRows.map((r) => maskUnavailable(toProductDTO(r.product, r.category, r.brand)));
 
