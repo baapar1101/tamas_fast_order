@@ -135,6 +135,24 @@ function multipartField(boundary: string, name: string, value: string): Buffer {
   );
 }
 
+/**
+ * Header of a file part. Telegram treats a part as a file only when it has a
+ * plain `filename="…"`: with `filename*` alone it reads the part as text and
+ * answers «invalid file HTTP URL specified». The ASCII name comes first; the
+ * UTF-8 one keeps a Persian file name for clients that read it.
+ */
+export function multipartFileHeader(boundary: string, field: string, fileName: string, mimeType: string): Buffer {
+  const clean = fileName.replace(/["\r\n\\]/g, '_');
+  const dot = clean.lastIndexOf('.');
+  const extension = dot > 0 ? clean.slice(dot).replace(/[^A-Za-z0-9.]/g, '') : '';
+  const stem = (dot > 0 ? clean.slice(0, dot) : clean).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  const ascii = `${stem || 'file'}${extension}`;
+  return Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(clean)}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    'utf8',
+  );
+}
+
 /** Upload a sensitive document to one configured operator group without buffering it in memory. */
 export async function sendTelegramDocumentToGroup(
   groupId: string,
@@ -245,7 +263,6 @@ export async function sendTelegramBotUpload(
   options: { messageThreadId?: number; replyMarkup?: Record<string, unknown> } = {},
 ): Promise<void> {
   const boundary = `----tamas-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
-  const safeName = file.fileName.replace(/["\r\n]/g, '_');
   const field = method === 'sendPhoto' ? 'photo' : 'document';
   const body = Buffer.concat([
     multipartField(boundary, 'chat_id', String(chatId)),
@@ -253,7 +270,7 @@ export async function sendTelegramBotUpload(
     multipartField(boundary, 'caption', caption.slice(0, 1024)),
     multipartField(boundary, 'parse_mode', 'HTML'),
     ...(options.replyMarkup ? [multipartField(boundary, 'reply_markup', JSON.stringify(options.replyMarkup))] : []),
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename*=UTF-8''${encodeURIComponent(safeName)}\r\nContent-Type: ${file.mimeType}\r\n\r\n`, 'utf8'),
+    multipartFileHeader(boundary, field, file.fileName, file.mimeType),
     file.buffer,
     Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
   ]);
