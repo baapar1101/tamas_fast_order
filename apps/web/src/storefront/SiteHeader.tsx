@@ -76,7 +76,7 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
 
   return (
     <header className="topbar">
-      <div className={`topbar-promo${payPromoLink ? ' promo-orange' : ''}`}>
+      <div className={`topbar-promo${payPromoLink ? ' promo-pay' : ''}`}>
         <div className="promo-sheen" aria-hidden="true" />
         <div className="promo-inner">
           <div className="promo-copy">

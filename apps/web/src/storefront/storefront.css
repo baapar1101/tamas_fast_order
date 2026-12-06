@@ -28,21 +28,25 @@
   transition: background 0.6s ease;
 }
 
-.topbar-promo.promo-orange {
-  background: var(--ds-campaign);
+.topbar-promo.promo-pay {
+  background: #142b4f;
 }
 
-.topbar-promo.promo-orange .promo-text {
-  color: var(--ds-campaign-soft);
+.topbar-promo.promo-pay .promo-title {
+  color: var(--ds-white);
 }
 
-.topbar-promo.promo-orange .promo-cta {
-  color: var(--ds-campaign-hover);
+.topbar-promo.promo-pay .promo-text {
+  color: #e8edf5;
 }
 
-.topbar-promo.promo-orange .promo-cta:hover {
-  background: var(--ds-white);
-  color: var(--ds-campaign-hover);
+.topbar-promo.promo-pay .promo-cta {
+  background: #13a6a0;
+  color: #0d1d37;
+}
+
+.topbar-promo.promo-pay .promo-cta:hover {
+  background: #6fd9d2;
   box-shadow: var(--ds-shadow-sm);
 }
 
@@ -2377,6 +2381,10 @@
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .topbar-promo.promo-pay .promo-text {
+    -webkit-line-clamp: 2;
   }
 
   .promo-cta {
