@@ -99,7 +99,8 @@ const IDENTITY_FIELDS = ['productId', 'parentProductId', 'categoryId', 'brandId'
  * must still save on a product that already collides with another one.
  */
 export function changesProductIdentity(existing: ProductIdentityInput, patch: ProductIdentityInput): boolean {
-  return IDENTITY_FIELDS.some((field) => patch[field] !== undefined && (patch[field] ?? null) !== (existing[field] ?? null));
+  const value = (input: string | number | null | undefined) => input === '' ? null : input ?? null;
+  return IDENTITY_FIELDS.some((field) => patch[field] !== undefined && value(patch[field]) !== value(existing[field]));
 }
 
 /** Finds a live logical duplicate without confusing different colour/model variants. */

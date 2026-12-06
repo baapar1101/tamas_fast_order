@@ -17,6 +17,7 @@ test('a price-only edit does not re-run the duplicate check', () => {
   assert.equal(changesProductIdentity(existing, {}), false);
   assert.equal(changesProductIdentity(existing, { title: existing.title, sku: existing.sku }), false);
   assert.equal(changesProductIdentity(existing, { model: null }), false);
+  assert.equal(changesProductIdentity({ ...existing, parentProductId: null }, { parentProductId: '', model: '', colorEn: '' }), false);
 });
 
 test('changing a code, title, colour or source link re-runs it', () => {
