@@ -20,6 +20,7 @@ const SEGMENTS: { id: FunnelSegment; label: string; hint: string }[] = [
 ];
 
 const MESSAGE_LABELS: Record<FunnelMessageKind, string> = {
+  cart_expiring: 'هشدار ۵ دقیقه پیش از حذف از سبد',
   cart_reminder_1: 'یادآوری اول سبد (۱ ساعت بعد)',
   cart_reminder_2: 'یادآوری دوم سبد (۲۴ ساعت بعد)',
   unpaid_order: 'یادآوری پرداخت سفارش',
@@ -27,7 +28,7 @@ const MESSAGE_LABELS: Record<FunnelMessageKind, string> = {
 };
 
 const AUTOMATION_OPTIONS: { key: keyof FunnelAutomationConfig; title: string; desc: string }[] = [
-  { key: 'abandonedCart', title: 'یادآوری سبد خرید رهاشده', desc: 'یک ساعت و ۲۴ ساعت بعد از آخرین تغییر سبد، اگر سفارشی ثبت نشده باشد (حداکثر ۲ پیام در هفته).' },
+  { key: 'abandonedCart', title: 'یادآوری سبد خرید رهاشده', desc: '۵ دقیقه پیش از اینکه کالاها از سبد حذف شوند (گوشی ۱۰ دقیقه و بقیه ۶۰ دقیقه پس از افزودن)، به مشتری هشدار داده می‌شود؛ حداکثر ۶ هشدار در روز.' },
   { key: 'unpaidOrder', title: 'یادآوری پرداخت سفارش', desc: '۲ ساعت بعد از ثبت سفارش نقدی پرداخت‌نشده، یک بار؛ برای سفارش‌های چکی، اعتباری یا دارای رسید ارسال نمی‌شود.' },
   { key: 'browseNudge', title: 'پیشنهاد به مرورکنندگان بدون خرید', desc: '۳ ساعت بعد از مرور کالاها بدون افزودن به سبد؛ حداکثر هفته‌ای یک بار برای هر مشتری.' },
   { key: 'smsFallback', title: 'پیامک برای مشتریان بدون ربات', desc: 'اول از ربات تلگرام/بله و اپ ارسال می‌شود؛ اگر مشتری ربات متصل نداشته باشد، پیامک می‌رود (هزینهٔ پیامک دارد).' },

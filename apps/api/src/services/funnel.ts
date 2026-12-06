@@ -1,8 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import {
+  CART_HOLD_MINUTES,
   applyCartHold,
   cartLineExpiresAt,
+  cartMinutesLeft,
   parseFunnelAutomation,
   type CartHoldRules,
   type FunnelAutomationConfig,
@@ -203,7 +205,7 @@ export async function getFunnelReport(days: number): Promise<FunnelReportDTO> {
       end) as converted
     from funnel_messages m where m.created_at >= ${since} group by m.kind`);
   const byKind = new Map(messageRows.map((row) => [String(row.kind), row]));
-  const messages: FunnelMessageStatsDTO[] = (['cart_reminder_1', 'cart_reminder_2', 'unpaid_order', 'browse_nudge'] as FunnelMessageKind[])
+  const messages: FunnelMessageStatsDTO[] = (['cart_expiring', 'cart_reminder_1', 'cart_reminder_2', 'unpaid_order', 'browse_nudge'] as FunnelMessageKind[])
     .map((kind) => ({
       kind,
       sent: num(byKind.get(kind)?.sent),
@@ -322,7 +324,7 @@ interface FollowUp {
 
 export function followUpMessage(
   kind: FunnelMessageKind,
-  input: { name: string; items?: number; total?: number; orderCode?: string },
+  input: { name: string; items?: number; total?: number; orderCode?: string; titles?: string[]; minutes?: number },
   siteUrl = env.PUBLIC_SITE_URL,
 ): FollowUp {
   const site = siteUrl.replace(/\/$/, '');
@@ -331,6 +333,20 @@ export function followUpMessage(
   const items = fa(input.items ?? 0);
   const total = fa(input.total ?? 0);
   switch (kind) {
+    case 'cart_expiring': {
+      const titles = input.titles ?? [];
+      const listed = titles.slice(0, 3).map((title) => `«${title}»`).join('، ');
+      const more = titles.length > 3 ? ` و ${fa(titles.length - 3)} کالای دیگر` : '';
+      const minutes = fa(input.minutes ?? 5);
+      return {
+        event: 'cart.reminder',
+        title: `⏳ ${minutes} دقیقه تا حذف کالا از سبد خرید`,
+        text: `${greeting}${listed}${more} تا ${minutes} دقیقهٔ دیگر از سبد خرید شما در تماس مارکت حذف می‌شود. برای ثبت سفارش:\n${site}/checkout`,
+        smsTemplate: 'sms_template_cart_expiring',
+        smsVariables: { name: smsGreeting, items: fa(titles.length), minutes, link: `${site}/checkout` },
+        smsDefault: '{name}، {items} کالا تا {minutes} دقیقه دیگر از سبد خرید شما در تماس مارکت حذف می‌شود. ثبت سفارش: {link}',
+      };
+    }
     case 'cart_reminder_1':
       return {
         event: 'cart.reminder',
@@ -454,9 +470,73 @@ async function browseCandidates(limit: number): Promise<CandidateUser[]> {
     order by b.last_seen limit ${limit}`);
 }
 
+const EXPIRY_WARNING_MS = 5 * 60_000;
+const EXPIRY_WARNINGS_PER_DAY = 6;
+
+/** The cart items leaving within five minutes of `now`, or null when none are. */
+export function dueExpiryWarning(
+  items: SavedCartLineDTO[],
+  rules: CartHoldRules,
+  now: number,
+): { titles: string[]; soonest: number } | null {
+  const due = items
+    .map((line) => ({ line, expiresAt: cartLineExpiresAt(line, rules) }))
+    .filter((item): item is { line: SavedCartLineDTO; expiresAt: number } =>
+      item.expiresAt != null && item.expiresAt > now && item.expiresAt - now <= EXPIRY_WARNING_MS);
+  if (!due.length) return null;
+  return { titles: due.map((item) => item.line.title), soonest: Math.min(...due.map((item) => item.expiresAt)) };
+}
+
+/**
+ * Five minutes before items leave a customer's cart (phones 10 minutes after
+ * they were added, the rest after an hour), tells the customer which ones.
+ * Items expiring within the same few minutes share one message; at most six
+ * a day per customer, during sending hours, when cart reminders are on. Runs
+ * every minute on every API replica: a per-customer lock keeps it to one send.
+ */
+export async function runCartExpiryWarnings(log?: FastifyBaseLogger, now = new Date()): Promise<number> {
+  if (!isSendingHour(now)) return 0;
+  const config = await getFunnelAutomation();
+  if (!config.abandonedCart) return 0;
+  const t = now.getTime();
+  // No item outlives its cart's last change by more than the longest hold.
+  const carts = await rows<CandidateUser & { items: SavedCartLineDTO[] }>(sql`
+    select c.user_id, u.phone, u.name, c.items
+    from user_carts c join users u on u.id = c.user_id
+    where c.item_count > 0 and u.is_active and u.role = 'customer' and u.deleted_at is null
+      and c.updated_at >= ${new Date(t - (CART_HOLD_MINUTES.other + 5) * 60_000).toISOString()}
+    limit 500`);
+  if (!carts.length) return 0;
+  const rules = await getCartHoldRules();
+  let sent = 0;
+  for (const cart of carts) {
+    const due = dueExpiryWarning(cart.items ?? [], rules, t);
+    if (!due) continue;
+    const { soonest } = due;
+    const messageId = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cart_expiring:${cart.user_id}`}))`);
+      const [recent] = (await tx.execute(sql`
+        select
+          count(*) filter (where created_at >= ${new Date(soonest - EXPIRY_WARNING_MS - 60_000).toISOString()}) as batch,
+          count(*) filter (where created_at >= ${new Date(t - 24 * HOUR).toISOString()}) as day
+        from funnel_messages where user_id = ${cart.user_id} and kind = 'cart_expiring'`)) as unknown as Row[];
+      if (num(recent?.batch) > 0 || num(recent?.day) >= EXPIRY_WARNINGS_PER_DAY) return null;
+      const [message] = await tx.insert(schema.funnelMessages)
+        .values({ userId: cart.user_id, kind: 'cart_expiring' }).returning({ id: schema.funnelMessages.id });
+      return message?.id ?? null;
+    });
+    if (!messageId) continue;
+    await deliver(config, messageId, { id: cart.user_id, phone: cart.phone },
+      followUpMessage('cart_expiring', { name: cart.name, titles: due.titles, minutes: cartMinutesLeft(soonest, t) }));
+    sent += 1;
+  }
+  if (sent) log?.info({ sent }, 'cart expiry warnings sent');
+  return sent;
+}
+
 /** One pass of the automatic follow-ups; safe to call often, it sends nothing twice. */
 export async function runFunnelAutomation(log?: FastifyBaseLogger, now = new Date()): Promise<Record<FunnelMessageKind, number>> {
-  const sent: Record<FunnelMessageKind, number> = { cart_reminder_1: 0, cart_reminder_2: 0, unpaid_order: 0, browse_nudge: 0 };
+  const sent: Record<FunnelMessageKind, number> = { cart_expiring: 0, cart_reminder_1: 0, cart_reminder_2: 0, unpaid_order: 0, browse_nudge: 0 };
   if (!isSendingHour(now)) return sent;
   const config = await getFunnelAutomation();
   let budget = MAX_MESSAGES_PER_RUN;

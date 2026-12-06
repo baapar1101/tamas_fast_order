@@ -13,7 +13,7 @@ import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
-import { pruneFunnelEvents, runFunnelAutomation } from './services/funnel.js';
+import { pruneFunnelEvents, runCartExpiryWarnings, runFunnelAutomation } from './services/funnel.js';
 
 /**
  * Background work: the periodic Sheets pass plus the small housekeeping jobs.
@@ -173,6 +173,20 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
       funnelRunning = false;
     }
   };
+  // Five minutes before cart items are removed; their holds are minutes long, so check every minute.
+  let expiryRunning = false;
+  const cartExpiryWarnings = async () => {
+    if (expiryRunning) return;
+    expiryRunning = true;
+    try {
+      await runCartExpiryWarnings(log);
+    } catch (err) {
+      log.warn({ err }, 'cart expiry warnings failed');
+    } finally {
+      expiryRunning = false;
+    }
+  };
+  timers.push(setInterval(() => void cartExpiryWarnings(), 60 * 1000));
   timers.push(setTimeout(() => void funnelFollowUps(), 45_000));
   timers.push(setInterval(() => void funnelFollowUps(), 5 * 60 * 1000));
   timers.push(setInterval(() => void pruneFunnelEvents().catch((err) => log.warn({ err }, 'funnel event prune failed')), 24 * 60 * 60 * 1000));

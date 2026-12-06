@@ -35,7 +35,7 @@ export type SavedCartLineDTO = z.infer<typeof savedCartLineSchema>;
 export const savedCartSchema = z.object({ items: z.array(savedCartLineSchema).max(200) });
 
 /** Automatic follow-ups the site can send; each one has its own switch. */
-export const FUNNEL_MESSAGE_KINDS = ['cart_reminder_1', 'cart_reminder_2', 'unpaid_order', 'browse_nudge'] as const;
+export const FUNNEL_MESSAGE_KINDS = ['cart_expiring', 'cart_reminder_1', 'cart_reminder_2', 'unpaid_order', 'browse_nudge'] as const;
 export type FunnelMessageKind = (typeof FUNNEL_MESSAGE_KINDS)[number];
 
 export interface FunnelAutomationConfig {
