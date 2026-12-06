@@ -34,6 +34,7 @@ const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
   price_desc: 'گران‌ترین',
   newest: 'جدیدترین',
   title: 'حروف الفبا',
+  best_selling: 'پرفروش‌ترین',
 };
 
 const FALLBACK_HERO_SLIDES: StorefrontSlide[] = [

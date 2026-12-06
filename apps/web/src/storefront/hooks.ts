@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
-import type { BrandDTO, CategoryDTO, ColorDTO, ProductGroupDTO } from '@tamas/shared';
+import type { BrandDTO, CatalogQuery, CategoryDTO, ColorDTO, ProductGroupDTO } from '@tamas/shared';
 import { api } from '../lib/api';
 
 export interface BootstrapData {
@@ -52,7 +52,7 @@ export interface CatalogFilters {
   brands: string[];
   promotion: boolean;
   basketOnly: boolean;
-  sort: 'featured' | 'price_asc' | 'price_desc' | 'newest' | 'title';
+  sort: CatalogQuery['sort'];
 }
 
 interface ProductsResponse {

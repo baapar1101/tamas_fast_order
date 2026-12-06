@@ -38,6 +38,7 @@ const FEATURED_SOURCE_LABELS: Record<LandingFeaturedSource, string> = {
   newest: 'جدیدترین کالاها',
   category: 'یک دسته‌بندی',
   brand: 'یک برند',
+  best_selling: 'پرفروش‌ترین در ۳۰ روز اخیر',
 };
 
 const SECTION_HINTS: Record<LandingSectionType, string> = {
@@ -100,14 +101,14 @@ function SectionFields({ section, onChange }: { section: LandingSection; onChang
           {titleField}
           {subtitleField}
           <Field label="منبع کالاها">
-            <select className="a-select" value={section.source} onChange={(event) => onChange({ ...section, source: event.target.value as LandingFeaturedSource, value: '' })}>
+            <select className="a-select" value={section.source} onChange={(event) => onChange({ ...section, source: event.target.value as LandingFeaturedSource, value: '', category: undefined })}>
               {LANDING_FEATURED_SOURCES.map((source) => <option key={source} value={source}>{FEATURED_SOURCE_LABELS[source]}</option>)}
             </select>
           </Field>
-          {section.source === 'category' && (
+          {(section.source === 'category' || section.source === 'brand') && (
             <Field label="دسته‌بندی">
-              <select className="a-select" value={section.value} onChange={(event) => onChange({ ...section, value: event.target.value })}>
-                <option value="">انتخاب کنید…</option>
+              <select className="a-select" value={section.source === 'brand' ? section.category ?? '' : section.value} onChange={(event) => onChange(section.source === 'brand' ? { ...section, category: event.target.value || undefined } : { ...section, value: event.target.value })}>
+                <option value="">{section.source === 'brand' ? 'همهٔ دسته‌ها' : 'انتخاب کنید…'}</option>
                 {categories.map((category) => <option key={category.id} value={category.name}>{category.faName}</option>)}
               </select>
             </Field>

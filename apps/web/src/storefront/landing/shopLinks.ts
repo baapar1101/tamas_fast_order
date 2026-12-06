@@ -31,9 +31,9 @@ type FeaturedSection = Extract<LandingSection, { type: 'featured' }>;
 export function featuredQuery(section: FeaturedSection) {
   return {
     promotion: section.source === 'promotion' ? true : undefined,
-    category: section.source === 'category' && section.value ? section.value : undefined,
+    category: (section.source === 'category' ? section.value : section.source === 'brand' ? section.category : undefined) || undefined,
     brands: section.source === 'brand' && section.value ? [section.value] : undefined,
-    sort: section.source === 'newest' ? 'newest' : 'featured',
+    sort: section.source === 'newest' || section.source === 'best_selling' ? section.source : 'featured',
     inStock: true,
     page: 1,
     perPage: section.limit,
@@ -42,10 +42,11 @@ export function featuredQuery(section: FeaturedSection) {
 
 /** «See all» link for a featured-products section: the same products in the catalog. */
 export function featuredShopHref(section: FeaturedSection): string {
+  const query = featuredQuery(section);
   return shopSearchHref({
-    promo: section.source === 'promotion' ? '1' : undefined,
-    cat: section.source === 'category' ? section.value || undefined : undefined,
-    brand: section.source === 'brand' ? section.value || undefined : undefined,
-    sort: section.source === 'newest' ? 'newest' : undefined,
+    promo: query.promotion ? '1' : undefined,
+    cat: query.category,
+    brand: query.brands?.join(','),
+    sort: query.sort === 'featured' ? undefined : query.sort,
   });
 }

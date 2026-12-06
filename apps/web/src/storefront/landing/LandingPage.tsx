@@ -57,7 +57,7 @@ import { CampaignTab } from '../pointsCampaign';
 type Section<T extends LandingSection['type']> = Extract<LandingSection, { type: T }>;
 
 const HEADER_SECTION_LABELS: Partial<Record<LandingSection['type'], string>> = {
-  featured: 'محصولات ویژه',
+  featured: 'محصولات',
   benefits: 'چرا تماس مارکت',
   steps: 'نحوهٔ سفارش',
 };
@@ -214,9 +214,10 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
     return () => window.removeEventListener('scroll', onScroll, { capture: true });
   }, []);
 
+  const firstProductSection = config?.sections.find((section) => section.type === 'featured' && section.enabled);
   const anchors = (config?.sections ?? []).flatMap(({ id, type, enabled }) => {
     const label = HEADER_SECTION_LABELS[type];
-    return enabled && label ? [{ id, label }] : [];
+    return enabled && label && (type !== 'featured' || id === firstProductSection?.id) ? [{ id, label }] : [];
   }).slice(0, 4);
 
   const submit = (event: FormEvent) => {
@@ -510,7 +511,7 @@ function FeaturedSectionView({ section, canViewPrices }: { section: Section<'fea
     staleTime: 60_000,
   });
   const groups = (query.data?.groups ?? []).filter((group) => group.variants.length > 0).slice(0, section.limit);
-  if (query.isError || (query.isSuccess && groups.length === 0)) return null;
+  if (query.isError || (query.isSuccess && groups.length === 0 && section.source !== 'best_selling')) return null;
 
   return (
     <section id={section.id} className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
@@ -521,6 +522,7 @@ function FeaturedSectionView({ section, canViewPrices }: { section: Section<'fea
           action={<Link to={featuredShopHref(section)} className="inline-flex items-center gap-1.5 rounded-xl border border-base-300 px-4 py-2 text-sm font-bold text-title-50 transition hover:border-primary-500 hover:text-primary-500">مشاهدهٔ همه <ArrowLeft className="size-4" /></Link>}
         />
       </Reveal>
+      {query.isSuccess && groups.length === 0 && <p className="text-sm text-text-200">از فروش ۳۰ روز اخیر، کالای موجودی برای نمایش نیست.</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
         {query.isLoading
           ? Array.from({ length: Math.min(section.limit, 8) }, (_, index) => (

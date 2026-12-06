@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { newLandingSection } from '@tamas/shared';
+import { DEFAULT_LANDING_CONFIG, newLandingSection } from '@tamas/shared';
 import { featuredQuery, featuredShopHref, hasCatalogParams, shopHref } from '../src/storefront/landing/shopLinks.ts';
 
 test('home links with catalog filters belong to the catalog', () => {
@@ -27,4 +27,21 @@ test('featured sections query and link the same products', () => {
   assert.equal(featuredShopHref(byBrand), '/shop?brand=Samsung');
   const newest = { ...section, source: 'newest' as const };
   assert.equal(featuredShopHref(newest), '/shop?sort=newest');
+});
+
+test('home product sections link to the same category, brands and sales order they display', () => {
+  const sections = DEFAULT_LANDING_CONFIG.sections.filter((section) => section.type === 'featured');
+  assert.deepEqual(sections.map(featuredShopHref), [
+    '/shop?cat=Mobile+phones&brand=Samsung',
+    '/shop?cat=Mobile+phones&brand=Xiaomi',
+    '/shop?sort=best_selling',
+  ]);
+  assert.deepEqual(sections.map((section) => {
+    const { category, brands, sort } = featuredQuery(section);
+    return { category, brands, sort };
+  }), [
+    { category: 'Mobile phones', brands: ['Samsung'], sort: 'featured' },
+    { category: 'Mobile phones', brands: ['Xiaomi'], sort: 'featured' },
+    { category: undefined, brands: undefined, sort: 'best_selling' },
+  ]);
 });

@@ -15,7 +15,7 @@ const id = z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/i);
 export const LANDING_BENEFIT_ICONS = ['warehouse', 'price', 'credit', 'speed', 'support', 'shield', 'truck', 'sparkles', 'one-business-day'] as const;
 export type LandingBenefitIcon = (typeof LANDING_BENEFIT_ICONS)[number];
 
-export const LANDING_FEATURED_SOURCES = ['promotion', 'newest', 'category', 'brand'] as const;
+export const LANDING_FEATURED_SOURCES = ['promotion', 'newest', 'category', 'brand', 'best_selling'] as const;
 export type LandingFeaturedSource = (typeof LANDING_FEATURED_SOURCES)[number];
 
 const heroSchema = z.object({
@@ -48,6 +48,8 @@ const featuredSection = z.object({
   source: z.enum(LANDING_FEATURED_SOURCES),
   /** Category or brand name (English key) when the source needs one. */
   value: text(160),
+  /** Optional category restriction for a brand section. */
+  category: text(160).optional(),
   limit: z.number().int().min(4).max(12),
 });
 
@@ -203,7 +205,9 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
   },
   sections: [
     newLandingSection('wholesale', 'wholesale'),
-    newLandingSection('featured', 'featured'),
+    { id: 'featured', type: 'featured', enabled: true, title: 'گوشی‌های سامسونگ', subtitle: '', source: 'brand', value: 'Samsung', category: 'Mobile phones', limit: 8 },
+    { id: 'xiaomi-phones', type: 'featured', enabled: true, title: 'گوشی‌های شیائومی', subtitle: '', source: 'brand', value: 'Xiaomi', category: 'Mobile phones', limit: 8 },
+    { id: 'best-sellers', type: 'featured', enabled: true, title: 'پرفروش‌های تماس مارکت', subtitle: '', source: 'best_selling', value: '', limit: 8 },
     newLandingSection('categories', 'categories'),
     newLandingSection('banners', 'banners'),
     newLandingSection('benefits', 'benefits'),

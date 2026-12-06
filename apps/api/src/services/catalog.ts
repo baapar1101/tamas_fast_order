@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { BLACK_FRIDAY_RIBBON, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
 import { db } from '../db/client.js';
-import { brands, categories, categoryBrands, colors, products } from '../db/schema.js';
+import { brands, categories, categoryBrands, colors, orderItems, orders, products } from '../db/schema.js';
 import { catalogCache } from '../lib/cache.js';
 import { sanitizeExternalText } from '../lib/external-content.js';
 import { resolveBundleContents } from './bundle-contents.js';
@@ -139,6 +139,35 @@ async function featuredTitles(where: SQL | undefined, groupKeyExpr: SQL<string>,
   return rows as unknown as Array<{ title: string }>;
 }
 
+/** Rank available models by units sold across all their variants in the last 30 days. */
+async function bestSellingPage(where: SQL | undefined, groupKeyExpr: SQL<string>, limit: number, offset: number) {
+  const [page] = await db.execute<{ titles: string[]; total: number }>(sql`
+    with sold as (
+      select ${groupKeyExpr} as title, sum(${orderItems.qty}) as units
+      from ${orderItems}
+      inner join ${orders} on ${orders.id} = ${orderItems.orderId}
+      inner join ${products} on ${products.productId} = ${orderItems.productId}
+      where ${orders.deletedAt} is null
+        and ${orders.status} <> 'cancelled'
+        and (${orders.paymentStatus} = 'paid' or ${orders.status} = 'delivered')
+        and ${orders.createdAt} >= now() - interval '30 days'
+      group by 1
+      having sum(${orderItems.qty}) > 0
+    ), eligible as (
+      select distinct ${groupKeyExpr} as title
+      from ${products}
+      left join ${categories} on ${categories.id} = ${products.categoryId}
+      left join ${brands} on ${brands.id} = ${products.brandId}
+      where ${where ?? sql`true`}
+    ), ranked as (
+      select sold.title, sold.units from sold inner join eligible using (title)
+    )
+    select array(select title from ranked order by units desc, title limit ${limit} offset ${offset}) as titles,
+      (select count(*)::int from ranked) as total
+  `);
+  return page;
+}
+
 export async function queryProducts(q: CatalogQuery): Promise<{
   groups: ProductGroupDTO[];
   total: number;
@@ -194,7 +223,8 @@ export async function queryProducts(q: CatalogQuery): Promise<{
     : q.sort === 'price_desc' ? [desc(modelPrice)]
     : q.sort === 'newest' ? [desc(sql`max(${products.createdAt})`)]
     : [];
-  const titleRows = q.sort === 'featured'
+  const bestSelling = q.sort === 'best_selling' ? await bestSellingPage(where, groupKeyExpr, q.perPage, offsetOf(q)) : undefined;
+  const titleRows = bestSelling ? bestSelling.titles.map((title) => ({ title })) : q.sort === 'featured'
     ? await featuredTitles(where, groupKeyExpr, q.perPage, offsetOf(q))
     : await db
       .select({ title: groupKeyExpr })
@@ -207,16 +237,16 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       .limit(q.perPage)
       .offset(offsetOf(q));
 
-  const [totalRow] = await db
+  const total = bestSelling?.total ?? (await db
     .select({ n: sql<number>`count(distinct COALESCE(NULLIF(${products.parentProductId}, ''), ${products.title}))::int` })
     .from(products)
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .leftJoin(brands, eq(brands.id, products.brandId))
-    .where(where);
+    .where(where))[0]?.n ?? 0;
 
   const titles = titleRows.map((r) => r.title);
   if (titles.length === 0) {
-    const empty = { groups: [], total: totalRow?.n ?? 0, page: q.page, perPage: q.perPage };
+    const empty = { groups: [], total, page: q.page, perPage: q.perPage };
     catalogCache.set(cacheKey, empty);
     return empty;
   }
@@ -263,7 +293,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
   const groups = titles.map((t) => byTitle.get(t)).filter((g): g is ProductGroupDTO => Boolean(g));
   for (const g of groups) if (g.minPrice === Number.MAX_SAFE_INTEGER) g.minPrice = 0;
 
-  const result = { groups, total: totalRow?.n ?? groups.length, page: q.page, perPage: q.perPage };
+  const result = { groups, total, page: q.page, perPage: q.perPage };
   catalogCache.set(cacheKey, result);
   return result;
 }
