@@ -15,6 +15,7 @@ import { AnimatedDropdown } from '../components/AnimatedDropdown';
 import { CatalogPrintView } from '../components/CatalogPrintView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState } from '../components/AdminState';
+import { RowActionsMenu, type RowAction } from '../components/RowActionsMenu';
 import './products-page.css';
 import { ProductSheetView } from '../components/ProductSheetView';
 import { parseSheetPatch, sheetCellValue, type SheetDrafts, type SheetEditableKey } from '../components/productSheetModel';
@@ -124,8 +125,7 @@ export function ProductsPage({ typeFilter }: { typeFilter?: 'physical' | 'bundle
   const [variantsProduct, setVariantsProduct] = useState<ProductDTO | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(() => new URLSearchParams(window.location.search).get('photo') === 'missing');
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
-  const [rowMenu, setRowMenu] = useState<number | null>(null);
-  const [isPrinting, setIsPrinting] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductDTO | 'bulk' | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
 
@@ -341,7 +341,7 @@ export function ProductsPage({ typeFilter }: { typeFilter?: 'physical' | 'bundle
     else bulk.mutate({ ids: [...selected], action: 'adjustPrice', percent: n });
   }
 
-  function rowActions(p: ProductDTO): Array<{ label: string; danger?: boolean; run: () => void }> {
+  function rowActions(p: ProductDTO): RowAction[] {
     return [
       { label: 'ویرایش', run: () => setEditing(p) },
       { label: 'پیش‌نمایش محصول', run: () => { window.open(previewProductUrl(p.productId), '_blank', 'noopener,noreferrer'); } },
@@ -741,39 +741,9 @@ export function ProductsPage({ typeFilter }: { typeFilter?: 'physical' | 'bundle
                       </td>
                       <td>{created}</td>
                       <td className="a-center">
-                        <div className="relative">
-                          <button
-                            type="button"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--a-t3)] hover:text-[var(--a-t1)] hover:bg-[var(--a-hover)] transition-colors"
-                            aria-label={`عملیات ${p.title}`}
-                            aria-haspopup="menu"
-                            aria-expanded={rowMenu === p.id}
-                            onClick={() => setRowMenu(rowMenu === p.id ? null : p.id)}
-                          >
-                            <Dots />
-                          </button>
-                          {rowMenu === p.id && (
-                            <>
-                              <div className="admin-popover-backdrop fixed inset-0 z-40" onClick={() => setRowMenu(null)} />
-                              <div className="admin-glass-popover absolute left-0 mt-2 w-48 bg-[var(--a-dropdown-bg)] border border-[var(--a-border)] rounded-lg shadow-xl z-50 py-1 overflow-hidden backdrop-blur-xl" role="menu">
-                                {rowActions(p).map((a) => (
-                                  <button
-                                    key={a.label}
-                                    type="button"
-                                    role="menuitem"
-                                    className={`w-full text-start px-4 py-2 text-sm text-[var(--a-t1)] hover:bg-[var(--a-hover)] transition-colors${a.danger ? ' text-[var(--a-red)] hover:bg-[var(--a-red-soft)]' : ''}`}
-                                    onClick={() => {
-                                      setRowMenu(null);
-                                      a.run();
-                                    }}
-                                  >
-                                    {a.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </>
-                          )}
-                        </div>
+                        <RowActionsMenu label={`عملیات ${p.title}`} actions={rowActions(p)}>
+                          <Dots />
+                        </RowActionsMenu>
                       </td>
                     </tr>
                   );

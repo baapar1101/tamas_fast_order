@@ -1,0 +1,53 @@
+/* RowActionsMenu: a table row's "…" menu, portalled into .admin-body-shell.
+   Own classes, not utilities: the admin's precompiled Tailwind lacks several
+   of the arbitrary-value classes a menu needs. */
+.row-actions-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ds-space-8);
+  height: var(--ds-space-8);
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--a-t3);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.row-actions-trigger:hover,
+.row-actions-trigger[aria-expanded="true"] { background: var(--a-hover); color: var(--a-t1); }
+.row-actions-trigger:focus-visible { outline: 2px solid var(--a-t1); outline-offset: 2px; }
+
+.row-actions-menu {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ds-space-1);
+  border: 1px solid var(--a-border);
+  border-radius: 0.75rem;
+  background: var(--a-dropdown-bg);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.28);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  z-index: 100100;
+}
+.row-actions-menu__item {
+  display: block;
+  width: 100%;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--a-t1);
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  line-height: 1.6;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.row-actions-menu__item:hover,
+.row-actions-menu__item:focus-visible { background: var(--a-hover); outline: none; }
+.row-actions-menu__item--danger { color: var(--a-red); }
+.row-actions-menu__item--danger:hover,
+.row-actions-menu__item--danger:focus-visible { background: var(--a-red-soft); }
