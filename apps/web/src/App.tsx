@@ -8,6 +8,7 @@ import { StorefrontPage } from './storefront/StorefrontPage';
 import { HomeRoute } from './storefront/landing/HomeRoute';
 import { FlashSalePage } from './storefront/landing/FlashSalePage';
 import { DailySaleDock } from './storefront/DailySaleDock';
+import { CartHoldSweeper } from './storefront/cartHold';
 import { PointsCampaignPage } from './storefront/landing/PointsCampaignPage';
 import { PriceListsPage } from './storefront/landing/PriceListsPage';
 import { ProductPage } from './storefront/ProductPage';
@@ -123,6 +124,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <DailySaleDock />
+      <CartHoldSweeper />
     </>
   );
 }

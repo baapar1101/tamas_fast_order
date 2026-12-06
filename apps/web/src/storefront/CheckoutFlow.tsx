@@ -9,6 +9,7 @@ import { useToast } from "../components/Toast";
 import { ApiRequestError, api } from "../lib/api";
 import { useAuth } from "../store/auth";
 import { cartTotal, useCart } from "../store/cart";
+import { CartHoldTimer } from "./cartHold";
 import { Icon } from "../components/Icon";
 import { useBootstrap } from "./hooks";
 import { parsePaymentMethods } from "../lib/payment-methods";
@@ -937,6 +938,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
                   <td className="wrap">
                     {faText(l.title)}
                     {l.color ? ` — ${l.color}` : ""}
+                    <div><CartHoldTimer line={l} /></div>
                   </td>
                   <td>{WAREHOUSE_LABELS[l.warehouse]}</td>
                   <td>{formatNumber(l.qty)}</td>

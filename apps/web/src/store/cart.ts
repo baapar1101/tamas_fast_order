@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { ProductDTO, Warehouse } from '@tamas/shared';
+import { applyCartHold, type CartHoldRules, type ProductDTO, type Warehouse } from '@tamas/shared';
 import { trackFunnel } from '../lib/funnel';
 
 export interface CartLine {
@@ -15,6 +15,9 @@ export interface CartLine {
   qty: number;
   warehouse: Warehouse;
   maxStock: number;
+  /** When the item was first added (ms); the cart hold counts from here (see cart-hold.ts). */
+  addedAt?: number;
+  categoryName?: string | null;
 }
 
 interface CartState {
@@ -25,6 +28,8 @@ interface CartState {
   add: (product: ProductDTO, warehouse: Warehouse, qty?: number) => { ok: boolean; message?: string };
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
+  /** Drops lines whose hold ran out and stamps lines saved before holds existed. */
+  applyHold: (rules: CartHoldRules, now?: number) => CartLine[];
   clear: () => void;
 }
 
@@ -86,6 +91,8 @@ export const useCart = create<CartState>()(
             qty: Math.min(qty, max),
             warehouse,
             maxStock: max,
+            addedAt: Date.now(),
+            categoryName: product.categoryName ?? null,
           });
         }
         set({ lines });
@@ -103,6 +110,12 @@ export const useCart = create<CartState>()(
 
       remove(key) {
         set({ lines: get().lines.filter((l) => l.key !== key) });
+      },
+
+      applyHold(rules, now = Date.now()) {
+        const { kept, expired, stamped } = applyCartHold(get().lines, rules, now);
+        if (expired.length || stamped) set({ lines: kept });
+        return expired;
       },
 
       clear() {

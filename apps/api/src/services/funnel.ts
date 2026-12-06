@@ -1,7 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import {
+  applyCartHold,
+  cartLineExpiresAt,
   parseFunnelAutomation,
+  type CartHoldRules,
   type FunnelAutomationConfig,
   type FunnelEventType,
   type FunnelMessageKind,
@@ -16,6 +19,8 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { sendCustomerNotification } from './customer-messaging.js';
 import type { CustomerTelegramEvent } from './customer-telegram.js';
+import { listCategories } from './catalog.js';
+import { getPaymentTermsConfig } from './payment-terms.js';
 import { getSetting, setSetting } from './settings.js';
 import { sendTemplatedSms } from './sms.js';
 
@@ -53,9 +58,40 @@ export async function recordFunnelEvents(
   return rows.length;
 }
 
-export async function getSavedCart(userId: number): Promise<SavedCartLineDTO[]> {
+/** Which categories count as phones for the cart hold: the payment settings' mobile categories. */
+export async function getCartHoldRules(): Promise<CartHoldRules> {
+  const [config, categories] = await Promise.all([getPaymentTermsConfig(), listCategories()]);
+  return { mobileCategoryIds: config.mobileCategoryIds, categories };
+}
+
+function storedLine({ expiresAt: _expiresAt, ...line }: SavedCartLineDTO): SavedCartLineDTO {
+  return line;
+}
+
+/**
+ * The saved cart without the items whose hold has run out (10 minutes for
+ * phones, an hour for the rest); those are removed for good. Each returned
+ * line says when it expires.
+ */
+export async function getSavedCart(userId: number, now = Date.now()): Promise<SavedCartLineDTO[]> {
   const [row] = await db.select().from(schema.userCarts).where(eq(schema.userCarts.userId, userId)).limit(1);
-  return (row?.items as SavedCartLineDTO[] | undefined) ?? [];
+  const items = ((row?.items as SavedCartLineDTO[] | undefined) ?? []).map(storedLine);
+  if (!items.length) return [];
+  const rules = await getCartHoldRules();
+  const { kept, expired, stamped } = applyCartHold(items, rules, now);
+  if (!kept.length) {
+    await clearUserCart(userId);
+    return [];
+  }
+  if (expired.length || stamped) {
+    // Expiry is not new interest: the reminder state and update time stay as they were.
+    await db.update(schema.userCarts).set({
+      items: kept,
+      itemCount: kept.reduce((sum, item) => sum + item.qty, 0),
+      total: kept.reduce((sum, item) => sum + item.qty * item.price, 0),
+    }).where(eq(schema.userCarts.userId, userId));
+  }
+  return kept.map((line) => ({ ...line, expiresAt: cartLineExpiresAt(line, rules)! }));
 }
 
 function cartSignature(items: Array<{ productId: string; warehouse: string; qty: number }>): string {
@@ -63,7 +99,8 @@ function cartSignature(items: Array<{ productId: string; warehouse: string; qty:
 }
 
 /** Mirrors the browser cart; an empty cart removes the row so no reminder can go out. */
-export async function saveUserCart(userId: number, items: SavedCartLineDTO[]): Promise<void> {
+export async function saveUserCart(userId: number, saved: SavedCartLineDTO[]): Promise<void> {
+  const items = saved.map(storedLine);
   if (items.length === 0) {
     await clearUserCart(userId);
     return;
@@ -442,6 +479,9 @@ export async function runFunnelAutomation(log?: FastifyBaseLogger, now = new Dat
       if (budget <= 0) break;
       const kind: FunnelMessageKind = stage === 1 ? 'cart_reminder_1' : 'cart_reminder_2';
       for (const row of await cartCandidates(stage, budget)) {
+        // Items leave the cart after their hold; a reminder must not point to an empty cart.
+        const live = await getSavedCart(row.user_id);
+        if (!live.length) continue;
         // Claim the cart first so a parallel pass cannot send the same reminder.
         const claimed = await db.update(schema.userCarts)
           .set({ remindersSent: stage, lastRemindedAt: new Date() })
@@ -451,7 +491,7 @@ export async function runFunnelAutomation(log?: FastifyBaseLogger, now = new Dat
         const [message] = await db.insert(schema.funnelMessages)
           .values({ userId: row.user_id, kind }).returning({ id: schema.funnelMessages.id });
         await deliver(config, message!.id, { id: row.user_id, phone: row.phone },
-          followUpMessage(kind, { name: row.name, items: num(row.item_count), total: num(row.total) }));
+          followUpMessage(kind, { name: row.name, items: live.reduce((sum, line) => sum + line.qty, 0), total: live.reduce((sum, line) => sum + line.qty * line.price, 0) }));
         sent[kind] += 1;
         budget -= 1;
       }

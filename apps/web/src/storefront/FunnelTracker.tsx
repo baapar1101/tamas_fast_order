@@ -28,6 +28,8 @@ function toSaved(line: CartLine): SavedCartLineDTO {
     qty: line.qty,
     warehouse: line.warehouse,
     maxStock: Math.max(0, Math.round(line.maxStock)),
+    ...(line.addedAt ? { addedAt: line.addedAt } : {}),
+    categoryName: line.categoryName?.slice(0, 200) ?? null,
   };
 }
 
@@ -76,7 +78,7 @@ export function FunnelTracker() {
         if (useCart.getState().lines.length === 0) {
           const { items } = await api.get<{ items: SavedCartLineDTO[] }>('/funnel/cart');
           if (!cancelled && items.length && useCart.getState().lines.length === 0) {
-            useCart.setState({ lines: items.map((item) => ({ ...item })) });
+            useCart.setState({ lines: items.map(({ expiresAt: _expiresAt, ...item }) => ({ ...item })) });
           }
         }
       } catch {

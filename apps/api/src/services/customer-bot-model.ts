@@ -1,6 +1,8 @@
 import {
   BLACK_FRIDAY_RIBBON,
+  CART_HOLD_MINUTES,
   ORDER_STATUS_LABELS,
+  cartMinutesLeft,
   REQUIRED_PROFILE_FIELDS,
   WAREHOUSE_LABELS,
   isValidPhone,
@@ -198,12 +200,16 @@ export function cartKey(productId: string, warehouse: Warehouse): string {
   return `${productId}::${warehouse}`;
 }
 
-/** Adds units of a variant to the cart, never beyond the stock the customer saw. */
+/**
+ * Adds units of a variant to the cart, never beyond the stock the customer
+ * saw. A new line starts its cart hold now; more units keep the original time.
+ */
 export function addCartLine(
   lines: SavedCartLineDTO[],
   product: ProductDTO,
   warehouse: Warehouse,
   qty: number,
+  now = Date.now(),
 ): { lines: SavedCartLineDTO[]; added: number; line: SavedCartLineDTO } {
   const key = cartKey(product.productId, warehouse);
   const maxStock = Math.max(0, stockIn(product, warehouse));
@@ -221,6 +227,9 @@ export function addCartLine(
     qty: Math.max(1, nextQty),
     warehouse,
     maxStock,
+    addedAt: existing?.addedAt ?? now,
+    categoryName: existing?.categoryName ?? product.categoryName ?? null,
+    ...(existing?.expiresAt ? { expiresAt: existing.expiresAt } : {}),
   };
   const others = lines.filter((item) => item.key !== key);
   if (nextQty <= 0) return { lines: others, added: 0, line };
@@ -421,13 +430,17 @@ export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSe
   return lines.join('\n');
 }
 
-export function formatCart(lines: SavedCartLineDTO[], total: number): string {
+export function formatCart(lines: SavedCartLineDTO[], total: number, now = Date.now()): string {
   if (!lines.length) return '🛒 سبد خرید شما خالی است.';
   const rows = lines.map((line, index) => {
     const color = line.color ? ` (${escapeHtml(line.color)})` : '';
-    return `${faNumber(index + 1)}. ${escapeHtml(line.title)}${color}\n   ${faNumber(line.qty)} عدد × ${money(line.price)} · ${escapeHtml(warehouseLabel(line.warehouse))}`;
+    const hold = line.expiresAt ? `\n   ⏳ ${faNumber(cartMinutesLeft(line.expiresAt, now))} دقیقه تا حذف از سبد` : '';
+    return `${faNumber(index + 1)}. ${escapeHtml(line.title)}${color}\n   ${faNumber(line.qty)} عدد × ${money(line.price)} · ${escapeHtml(warehouseLabel(line.warehouse))}${hold}`;
   });
-  return `<b>🛒 سبد خرید</b>\n\n${rows.join('\n')}\n\nجمع کالاها: <b>${money(total)}</b>`;
+  const note = lines.some((line) => line.expiresAt)
+    ? `\n\nکالاها پس از پایان زمان (گوشی ${faNumber(CART_HOLD_MINUTES.mobile)} دقیقه، بقیه ${faNumber(CART_HOLD_MINUTES.other)} دقیقه) خودکار از سبد حذف می‌شوند.`
+    : '';
+  return `<b>🛒 سبد خرید</b>\n\n${rows.join('\n')}\n\nجمع کالاها: <b>${money(total)}</b>${note}`;
 }
 
 /** The required profile fields still empty, in the site's order (same list as order creation checks). */

@@ -1,0 +1,26 @@
+/* How long an item stays in the cart before it is removed automatically. */
+.cart-hold-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+  font-size: var(--ds-text-caption);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cart-hold-timer--urgent {
+  background: var(--ds-danger-soft);
+  color: var(--ds-danger);
+}
+
+.cart-hold-note {
+  margin: 0 0 var(--ds-space-3);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-caption);
+  line-height: 1.7;
+}

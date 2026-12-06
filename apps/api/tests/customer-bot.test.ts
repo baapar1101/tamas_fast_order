@@ -24,6 +24,7 @@ import {
   addCartLine,
   checkoutPaymentOptions,
   findOrderCode,
+  formatCart,
   formatProduct,
   orderPaymentAction,
   orderableWarehouses,
@@ -302,6 +303,18 @@ test('regular cart offers plans plus wallet, gateway and weekly credit, like the
   assert.ok(!poor.some((option) => option.id === 'wallet'), 'wallet needs enough balance');
   const noPlans = checkoutPaymentOptions({ audience: 'accessory', baseAmount: 500_000, plans: [] }, DEFAULT_BOT_PAYMENT_METHODS, null);
   assert.deepEqual(noPlans.map((option) => option.id), ['aqayepardakht', 'online', 'credit_weekly', 'check_2_month', 'check_4_month']);
+});
+
+test('a cart line keeps the time it was first added and shows the minutes left', () => {
+  const t0 = Date.parse('2026-12-06T10:00:00Z');
+  const phone = product(7, { categoryName: 'Mobile phones', kermanStock: 9 });
+  const first = addCartLine([], phone, 'kerman', 1, t0);
+  assert.equal(first.line.addedAt, t0);
+  assert.equal(first.line.categoryName, 'Mobile phones');
+  const more = addCartLine(first.lines, phone, 'kerman', 2, t0 + 5 * 60_000);
+  assert.equal(more.line.addedAt, t0, 'more units do not restart the hold');
+  const text = formatCart([{ ...more.line, expiresAt: t0 + 10 * 60_000 }], 300_000, t0 + 3 * 60_000 + 1);
+  assert.ok(text.includes('۷ دقیقه تا حذف از سبد'), text);
 });
 
 test('a product card lists only colours in stock and never shows stock counts', () => {

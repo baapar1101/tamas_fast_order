@@ -2,6 +2,7 @@ import { WAREHOUSE_LABELS, formatMoney, formatNumber } from '@tamas/shared';
 import { Price } from '../components/Price';
 import { PrintInvoiceLayout, type PrintInvoiceItem } from '../components/PrintInvoiceLayout';
 import { cartCount, cartTotal, useCart } from '../store/cart';
+import { CartHoldNote, CartHoldTimer } from './cartHold';
 import { Icon } from '../components/Icon';
 import { faText } from '../lib/text';
 import { resolveImageUrl } from '../lib/images';
@@ -98,6 +99,7 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
             </div>
           </div>
 
+          <CartHoldNote />
           <div className="cart-items">
             {lines.map((line) => (
               <div className="cart-item" key={line.key}>
@@ -108,6 +110,7 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
                 <div className="cart-item-meta">
                   <span>{line.color || 'بدون رنگ'}</span>
                   <span>{WAREHOUSE_LABELS[line.warehouse]}</span>
+                  <CartHoldTimer line={line} />
                 </div>
                 <div className="qty">
                   <button type="button" onClick={() => setQty(line.key, line.qty + 1)} disabled={line.qty >= line.maxStock} aria-label="افزایش">

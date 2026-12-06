@@ -24,6 +24,11 @@ export const savedCartLineSchema = z.object({
   qty: z.number().int().min(1).max(10_000),
   warehouse: z.enum(['kerman', 'tehran', 'site']),
   maxStock: z.number().int().min(0),
+  /** When the item was first added (ms since epoch); see cart-hold.ts. */
+  addedAt: z.number().int().positive().optional(),
+  categoryName: z.string().max(200).nullable().optional(),
+  /** Set by the server when it reads a cart: when the item leaves it. */
+  expiresAt: z.number().int().positive().optional(),
 });
 export type SavedCartLineDTO = z.infer<typeof savedCartLineSchema>;
 

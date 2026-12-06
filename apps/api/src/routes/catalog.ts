@@ -6,6 +6,7 @@ import { db } from '../db/client.js';
 import { slides } from '../db/schema.js';
 import { notFound } from '../lib/errors.js';
 import { findProductByPublicId, listBrands, listCategories, listColors, queryProducts } from '../services/catalog.js';
+import { getPaymentTermsConfig } from '../services/payment-terms.js';
 import { getPublicSettings } from '../services/settings.js';
 import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
@@ -105,7 +106,7 @@ const routes: FastifyPluginAsync = async (app) => {
 
   /** One round trip for the whole first render: taxonomy + settings together. */
   app.get('/catalog/bootstrap', async (_req, reply) => {
-    const [categories, brands, colors, settings, festival, activeSlides] = await Promise.all([
+    const [categories, brands, colors, settings, festival, activeSlides, paymentTerms] = await Promise.all([
       listCategories(),
       listBrands(),
       listColors(),
@@ -118,6 +119,7 @@ const routes: FastifyPluginAsync = async (app) => {
         mobileImageUrl: slides.mobileImageUrl,
         linkUrl: slides.linkUrl,
       }).from(slides).where(eq(slides.isActive, true)).orderBy(desc(slides.sortOrder), desc(slides.id)),
+      getPaymentTermsConfig(),
     ]);
     // Store configuration changes must not leave an old public projection in caches.
     reply.header('cache-control', 'no-store');
@@ -128,7 +130,9 @@ const routes: FastifyPluginAsync = async (app) => {
     const visibleSlides = festivalSlides(campaignSlides, festival);
     // Tamas Pay is linked only once PAY_SITE_URL is set; the shop reads this at runtime.
     const sites = { shop: shopSiteUrl(), pay: paySiteUrl() };
-    return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites };
+    // Phones (the payment settings' mobile categories) stay in the cart for a shorter time.
+    const cartHold = { mobileCategoryIds: paymentTerms.mobileCategoryIds };
+    return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites, cartHold };
   });
 };
 
