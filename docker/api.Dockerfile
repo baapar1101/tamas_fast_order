@@ -63,6 +63,8 @@ COPY --from=build /app/packages/shared/node_modules packages/shared/node_modules
 COPY --from=build /app/payment payment
 COPY --from=build /app/apps/api/package.json apps/api/
 COPY --from=build /app/apps/api/dist apps/api/dist
+# Price-list image template (PSD layers and fonts), read at runtime.
+COPY --from=build /app/apps/api/assets apps/api/assets
 COPY --from=build /app/apps/api/node_modules apps/api/node_modules
 COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint
 # Public product/banner photos copied onto the data disk at start if missing.

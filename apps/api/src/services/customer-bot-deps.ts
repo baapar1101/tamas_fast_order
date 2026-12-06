@@ -115,6 +115,12 @@ export function createCustomerBotDeps(): CustomerBotDeps {
         return wallet ? { balance: wallet.balance, lifetimeCredit: wallet.lifetimeCredit, lifetimeDebit: wallet.lifetimeDebit, isFrozen: wallet.isFrozen } : null;
       },
     },
+    priceLists: {
+      async images() {
+        const { publishedPriceListImages } = await import('./price-list-telegram.js');
+        return publishedPriceListImages();
+      },
+    },
     uploads: {
       async store(userId, file, scope) {
         const upload = await processUpload({

@@ -229,14 +229,31 @@ export async function sendTelegramDocument(
 ): Promise<void> {
   const config = await getTelegramConfig();
   if (!config.enabled || !config.botToken) throw new Error('ربات تلگرام فعال و تنظیم نشده است.');
+  await sendTelegramBotUpload(config, 'sendDocument', chatId, file, caption, { messageThreadId });
+}
+
+/**
+ * Uploads an in-memory file with any of our bots (operations or customer):
+ * `sendPhoto` for an image Telegram shows inline, `sendDocument` for a file.
+ */
+export async function sendTelegramBotUpload(
+  config: { botToken: string; proxyUrl: string },
+  method: 'sendPhoto' | 'sendDocument',
+  chatId: string | number,
+  file: { buffer: Buffer; fileName: string; mimeType: string },
+  caption: string,
+  options: { messageThreadId?: number; replyMarkup?: Record<string, unknown> } = {},
+): Promise<void> {
   const boundary = `----tamas-${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
   const safeName = file.fileName.replace(/["\r\n]/g, '_');
+  const field = method === 'sendPhoto' ? 'photo' : 'document';
   const body = Buffer.concat([
     multipartField(boundary, 'chat_id', String(chatId)),
-    ...(messageThreadId ? [multipartField(boundary, 'message_thread_id', String(messageThreadId))] : []),
+    ...(options.messageThreadId ? [multipartField(boundary, 'message_thread_id', String(options.messageThreadId))] : []),
     multipartField(boundary, 'caption', caption.slice(0, 1024)),
     multipartField(boundary, 'parse_mode', 'HTML'),
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="document"; filename*=UTF-8''${encodeURIComponent(safeName)}\r\nContent-Type: ${file.mimeType}\r\n\r\n`, 'utf8'),
+    ...(options.replyMarkup ? [multipartField(boundary, 'reply_markup', JSON.stringify(options.replyMarkup))] : []),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename*=UTF-8''${encodeURIComponent(safeName)}\r\nContent-Type: ${file.mimeType}\r\n\r\n`, 'utf8'),
     file.buffer,
     Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
   ]);
@@ -244,7 +261,7 @@ export async function sendTelegramDocument(
     const request = https.request({
       hostname: 'api.telegram.org',
       port: 443,
-      path: `/bot${config.botToken}/sendDocument`,
+      path: `/bot${config.botToken}/${method}`,
       method: 'POST',
       agent: proxyAgent(config.proxyUrl),
       headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': body.length },
@@ -262,7 +279,7 @@ export async function sendTelegramDocument(
         }
       });
     });
-    request.on('timeout', () => request.destroy(new Error('Telegram document upload timed out')));
+    request.on('timeout', () => request.destroy(new Error('Telegram upload timed out')));
     request.on('error', reject);
     request.end(body);
   });

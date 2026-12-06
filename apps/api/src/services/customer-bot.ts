@@ -89,7 +89,15 @@ export interface BotSendOptions {
 export interface BotTransport {
   send(chatId: string, html: string, options?: BotSendOptions): Promise<void>;
   sendPhoto?(chatId: string, photoUrl: string, captionHtml: string, options?: BotSendOptions): Promise<void>;
+  /** Uploads an image made on the server (the price-list images). */
+  sendImage?(chatId: string, image: BotImage, captionHtml: string, options?: BotSendOptions): Promise<void>;
   download(fileId: string): Promise<{ buffer: Buffer; mimeType?: string; filename?: string }>;
+}
+
+export interface BotImage {
+  buffer: Buffer;
+  fileName: string;
+  mimeType: string;
 }
 
 export interface BotIncomingFile {
@@ -200,6 +208,10 @@ export interface CustomerBotDeps {
     /** Stores a customer document privately; `credit` for identity/credit papers, `payment` for receipts. */
     store(userId: number, file: { buffer: Buffer; filename: string; mimeType: string }, scope: 'credit' | 'payment'): Promise<string>;
   };
+  priceLists: {
+    /** Images of every published price list, with prices (day theme until 16:00, night after). */
+    images(): Promise<Array<BotImage & { title: string }>>;
+  };
 }
 
 interface Ctx {
@@ -278,7 +290,7 @@ export async function handleCustomerBotInput(channel: BotChannel, input: BotInco
 const COMMANDS: Record<string, string> = {
   '/menu': 'm', '/products': 'cat', '/search': 's', '/cart': 'cart', '/orders': 'o', '/track': 't',
   '/profile': 'pf', '/credit': 'cr', '/wallet': 'w', '/login': 'login', '/signup': 'login', '/help': 'help',
-  '/cancel': 'x',
+  '/cancel': 'x', '/prices': 'pl',
 };
 
 async function onText(ctx: Ctx, text: string): Promise<void> {
@@ -344,6 +356,7 @@ async function onCallback(ctx: Ctx, data: string): Promise<void> {
     case 'crb': return chooseBusinessType(ctx, Number(args[0]));
     case 'crok': return submitCredit(ctx);
     case 'w': return showWallet(ctx);
+    case 'pl': return sendPriceLists(ctx);
     default: return showMenu(ctx);
   }
 }
@@ -488,6 +501,7 @@ function mainMenuButtons(ctx: Ctx): BotButtons {
   const rows: BotButtons = ctx.user
     ? [
       [btn('🛍 محصولات', 'cat'), btn('🔎 جستجو', 's')],
+      [btn('📋 لیست قیمت', 'pl')],
       [btn('🛒 سبد خرید', 'cart'), btn('📦 سفارش‌های من', 'o')],
       [btn('📍 پیگیری سفارش', 't'), btn('💳 کیف پول', 'w')],
       [btn('👤 حساب و مدارک', 'pf'), btn('🧾 اعتبار خرید', 'cr')],
@@ -496,6 +510,7 @@ function mainMenuButtons(ctx: Ctx): BotButtons {
     ]
     : [
       [btn('🛍 محصولات', 'cat'), btn('🔎 جستجو', 's')],
+      [btn('📋 لیست قیمت', 'pl')],
       [btn('🔑 ورود / ثبت‌نام', 'login')],
       [btn('❓ راهنما', 'help'), site],
     ];
@@ -531,6 +546,7 @@ async function showHelp(ctx: Ctx): Promise<void> {
     '👤 /profile — حساب، جواز کسب و احراز هویت',
     '🧾 /credit — درخواست اعتبار و وضعیت پرونده',
     '💳 /wallet — کیف پول',
+    '📋 /prices — تصویر لیست قیمت (برای همکاران تأییدشده)',
     '❌ /cancel — لغو مرحله فعلی',
     '',
     'قیمت‌های همکاری فقط برای حساب‌های تأییدشده نمایش داده می‌شود.',
@@ -1252,6 +1268,29 @@ async function submitCredit(ctx: Ctx): Promise<void> {
 /* ------------------------------------------------------------------ *
  * Wallet
  * ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ *
+ * Price lists
+ * ------------------------------------------------------------------ */
+
+/** The published price lists as images. Prices are for approved partners only, as on the site. */
+async function sendPriceLists(ctx: Ctx): Promise<void> {
+  if (!ctx.user) {
+    return send(ctx, '📋 لیست قیمت همکاری فقط برای همکاران تأییدشده نمایش داده می‌شود. ابتدا وارد شوید یا ثبت‌نام کنید.', { buttons: [[btn('🔑 ورود / ثبت‌نام', 'login')], MENU_ROW] });
+  }
+  requireActiveUser(ctx);
+  const images = await ctx.deps.priceLists.images();
+  const sendImage = ctx.channel.transport.sendImage;
+  if (!images.length || !sendImage) {
+    return send(ctx, images.length ? '📋 لیست قیمت را در سایت ببینید.' : '📋 فعلاً لیست قیمتی منتشر نشده است.', {
+      buttons: [[{ text: '🌐 لیست قیمت در سایت', url: `${ctx.channel.siteUrl.replace(/\/$/, '')}/prices` }], MENU_ROW],
+    });
+  }
+  for (const [index, image] of images.entries()) {
+    const last = index === images.length - 1;
+    await sendImage(ctx.input.chatId, image, `📋 <b>${escapeHtml(image.title)}</b>`, last ? { buttons: [[btn('🛍 محصولات', 'cat'), btn('🛒 سبد خرید', 'cart')], MENU_ROW] } : undefined);
+  }
+}
 
 async function showWallet(ctx: Ctx): Promise<void> {
   const user = requireUser(ctx);

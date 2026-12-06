@@ -216,6 +216,9 @@ function createShop(options: { users?: UserRow[]; products?: ProductDTO[]; quote
     wallet: {
       summary: async () => ({ balance: 250_000, lifetimeCredit: 500_000, lifetimeDebit: 250_000, isFrozen: false }),
     },
+    priceLists: {
+      images: async () => [{ title: 'لیست قیمت موبایل', buffer: Buffer.from('jpeg'), fileName: 'mobile-day.jpg', mimeType: 'image/jpeg' }],
+    },
     uploads: {
       async store(userId, file, scope) {
         calls.uploads.push({ userId, scope, mimeType: file.mimeType });
@@ -230,11 +233,13 @@ function createShop(options: { users?: UserRow[]; products?: ProductDTO[]; quote
 function createChat(shop: ReturnType<typeof createShop>, botUserId = '777', linkedTo: number | null = null) {
   let linked = linkedTo;
   const sent: Sent[] = [];
+  const images: string[] = [];
   const channel: BotChannel = {
     platform: 'telegram',
     siteUrl: 'https://tamasmarket.com',
     transport: {
       async send(_chatId, text, options) { sent.push({ text, options }); },
+      async sendImage(_chatId, image, caption, options) { images.push(image.fileName); sent.push({ text: caption, options }); },
       async download() { return { buffer: Buffer.from('%PDF-1.4 test'), mimeType: 'application/pdf' }; },
     },
     linkedUserId: async () => linked,
@@ -248,6 +253,7 @@ function createChat(shop: ReturnType<typeof createShop>, botUserId = '777', link
   };
   return {
     sent,
+    images,
     get linked() { return linked; },
     say: (text: string) => run({ text }),
     tap: (data: string) => run({ callbackData: data.startsWith(BOT_CALLBACK_PREFIX) ? data : `${BOT_CALLBACK_PREFIX}${data}` }),
@@ -583,4 +589,22 @@ test('Bale: old keyboard labels map to commands and HTML becomes plain text', ()
   const incoming = toBaleBotIncoming({ id: 1 }, 1, { chat: { id: 1 }, text: '📦 سفارش‌های من' }, undefined);
   assert.equal(incoming.text, '/orders');
   assert.equal(baleText('<b>سفارش</b> &lt;KP&gt; &amp; ok'), 'سفارش <KP> & ok');
+});
+
+test('price list images go to approved partners only', async () => {
+  const shop = createShop({ users: [user(9), user(10, { phone: '09129999999', isActive: false })] });
+  const guest = createChat(shop, '1');
+  const [refused] = await guest.say('/prices');
+  assert.match(refused!.text, /وارد شوید/);
+  assert.equal(guest.images.length, 0);
+
+  const pending = createChat(shop, '10', 10);
+  const [waiting] = await pending.tap('pl');
+  assert.match(waiting!.text, /تأیید نشده/);
+  assert.equal(pending.images.length, 0);
+
+  const partner = createChat(shop, '9', 9);
+  const [sent] = await partner.tap('pl');
+  assert.deepEqual(partner.images, ['mobile-day.jpg']);
+  assert.match(sent!.text, /لیست قیمت موبایل/);
 });

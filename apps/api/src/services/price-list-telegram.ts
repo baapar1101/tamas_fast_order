@@ -1,7 +1,8 @@
 import * as xlsx from '@e965/xlsx';
 import type { PriceListDTO } from '@tamas/shared';
 import { getPriceListsConfig, priceList } from './price-lists.js';
-import { getTelegramConfig, sendTelegramDocument, sendTelegramMessage } from './telegram.js';
+import { renderPriceListImages, type PriceListImage } from './price-list-image.js';
+import { getTelegramConfig, sendTelegramBotUpload, sendTelegramDocument, sendTelegramMessage } from './telegram.js';
 
 const TELEGRAM_TEXT_LIMIT = 3900;
 
@@ -71,15 +72,38 @@ async function publishedLists(): Promise<PriceListDTO[]> {
   return lists.filter((list): list is PriceListDTO => Boolean(list));
 }
 
-/** Sends the current price lists (text and an Excel file each) to one chat. */
+/** Images (designer's template, day or night by the hour) of every published list. */
+export async function publishedPriceListImages(now = new Date()): Promise<Array<PriceListImage & { title: string }>> {
+  const images: Array<PriceListImage & { title: string }> = [];
+  for (const list of await publishedLists()) {
+    for (const image of await renderPriceListImages(list, { now })) images.push({ ...image, title: list.title });
+  }
+  return images;
+}
+
+/**
+ * Sends the current price lists to one chat: the template images, then an
+ * Excel file each. The text version is sent only when a list has no image
+ * (nothing in stock) or the image could not be made.
+ */
 export async function sendPriceListsToChat(chatId: string | number, threadId?: number): Promise<number> {
   const lists = await publishedLists();
   if (!lists.length) {
     await sendTelegramMessage(chatId, 'هیچ لیست قیمتی منتشر نشده است. در پنل ← «لیست‌های قیمت» یک لیست را فعال کنید.', undefined, threadId);
     return 0;
   }
+  const telegram = await getTelegramConfig();
   for (const list of lists) {
-    for (const text of priceListMessages(list)) await sendTelegramMessage(chatId, text, undefined, threadId);
+    let images: PriceListImage[] = [];
+    try {
+      images = await renderPriceListImages(list);
+    } catch (error) {
+      console.warn('[price lists] image rendering failed:', error instanceof Error ? error.message : error);
+    }
+    for (const image of images) {
+      await sendTelegramBotUpload(telegram, 'sendPhoto', chatId, image, `📋 <b>${escapeHtml(list.title)}</b>`, { messageThreadId: threadId });
+    }
+    if (!images.length) for (const text of priceListMessages(list)) await sendTelegramMessage(chatId, text, undefined, threadId);
     await sendTelegramDocument(chatId, {
       buffer: priceListWorkbook(list),
       fileName: `${list.title}.xlsx`,

@@ -116,6 +116,17 @@ function baleTransport(config: CustomerBaleConfig): BotTransport {
     async sendPhoto(chatId, photoUrl, captionHtml, options) {
       await callBaleApi(config.botToken, 'sendPhoto', { chat_id: chatId, photo: photoUrl, caption: baleText(captionHtml).slice(0, 1024), ...baleReplyMarkup(options) });
     },
+    async sendImage(chatId, image, captionHtml, options) {
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      form.set('caption', baleText(captionHtml).slice(0, 1024));
+      const markup = baleReplyMarkup(options).reply_markup;
+      if (markup) form.set('reply_markup', JSON.stringify(markup));
+      form.set('photo', new Blob([new Uint8Array(image.buffer)], { type: image.mimeType }), image.fileName);
+      const response = await fetch(`https://tapi.bale.ai/bot${config.botToken}/sendPhoto`, { method: 'POST', body: form });
+      const payload = await response.json().catch(() => ({})) as { ok?: boolean; description?: string };
+      if (!response.ok || payload.ok === false) throw new Error(payload.description || `Bale API ${response.status}`);
+    },
     async download(fileId) {
       return { buffer: await downloadBaleFile(config.botToken, fileId, 15 * 1024 * 1024) };
     },

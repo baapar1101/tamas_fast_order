@@ -1,9 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 import { priceListsConfigSchema } from '@tamas/shared';
-import { badRequest } from '../../lib/errors.js';
+import { badRequest, notFound } from '../../lib/errors.js';
+import { renderPriceListImages } from '../../services/price-list-image.js';
 import { logAction } from '../../services/audit.js';
 import { publishPriceListsToGroup } from '../../services/price-list-telegram.js';
-import { getPriceListsConfig, priceListSummaries, savePriceListsConfig } from '../../services/price-lists.js';
+import { getPriceListsConfig, priceList, priceListSummaries, savePriceListsConfig } from '../../services/price-lists.js';
 import { getTelegramConfig } from '../../services/telegram.js';
 
 /** Telegram groups an admin can publish price lists to (names only, never chat ids). */
@@ -35,6 +37,24 @@ const routes: FastifyPluginAsync = async (app) => {
       autoPublish: config.telegram.autoPublish,
     });
     return { ok: true, config, summaries: await priceListSummaries(), telegram: await telegramGroups(), message: 'لیست‌های قیمت ذخیره شد.' };
+  });
+
+  /** The list as the template image, to check it or post it by hand. `theme` overrides the hour. */
+  app.get('/admin/price-lists/:id/image', async (req, reply) => {
+    const { id } = z.object({ id: z.string().trim().max(40) }).parse(req.params);
+    const query = z.object({
+      theme: z.enum(['day', 'night']).optional(),
+      page: z.coerce.number().int().min(1).max(50).default(1),
+    }).parse(req.query);
+    const list = await priceList(id, { showPrices: true });
+    if (!list) throw notFound('این لیست قیمت پیدا نشد یا غیرفعال است.');
+    const images = await renderPriceListImages(list, query.theme ? { theme: query.theme } : {});
+    const image = images[query.page - 1];
+    if (!image) throw notFound(images.length ? 'این صفحه از تصویر لیست وجود ندارد.' : 'در این لیست کالای موجودی با قیمت نیست.');
+    reply.header('cache-control', 'private, no-store');
+    reply.header('x-image-pages', String(images.length));
+    reply.header('content-disposition', `inline; filename="${image.fileName}"`);
+    return reply.type(image.mimeType).send(image.buffer);
   });
 
   app.post('/admin/price-lists/publish', async (req) => {

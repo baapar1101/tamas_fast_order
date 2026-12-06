@@ -1,0 +1,256 @@
+{
+  "canvas": {
+    "width": 1600,
+    "height": 1476
+  },
+  "layout": {
+    "columns": [
+      0,
+      790
+    ],
+    "rowTop": 289,
+    "rowPitch": 54,
+    "rowHeight": 56,
+    "stripe": {
+      "left": 31,
+      "right": 779
+    },
+    "nameLeft": 54,
+    "dotCenterX": 499.5,
+    "dotDiameter": 38,
+    "pricePillLeft": 549,
+    "pricePillTop": 294,
+    "templateRows": 16,
+    "cardBottom": 1216
+  },
+  "modes": {
+    "day": {
+      "layers": {
+        "header_panel": {
+          "left": 0,
+          "top": 7,
+          "width": 1600,
+          "height": 203
+        },
+        "header_logo": {
+          "left": 1287,
+          "top": 45,
+          "width": 266,
+          "height": 110
+        },
+        "header_title": {
+          "left": 801,
+          "top": 49,
+          "width": 463,
+          "height": 100
+        },
+        "status_badge": {
+          "left": 437,
+          "top": 59,
+          "width": 206,
+          "height": 82
+        },
+        "band_samsung": {
+          "left": 27,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        },
+        "band_xiaomi": {
+          "left": 817,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        },
+        "note1_panel": {
+          "left": 1039,
+          "top": 1187,
+          "width": 561,
+          "height": 179
+        },
+        "note1_content": {
+          "left": 1119,
+          "top": 1220,
+          "width": 421,
+          "height": 93
+        },
+        "note2_panel": {
+          "left": 519,
+          "top": 1187,
+          "width": 563,
+          "height": 179
+        },
+        "note2_content": {
+          "left": 705,
+          "top": 1226,
+          "width": 323,
+          "height": 79
+        },
+        "note3_panel": {
+          "left": 0,
+          "top": 1187,
+          "width": 562,
+          "height": 179
+        },
+        "note3_content": {
+          "left": 74,
+          "top": 1217,
+          "width": 421,
+          "height": 95
+        },
+        "footer": {
+          "left": 439,
+          "top": 1347,
+          "width": 722,
+          "height": 129
+        },
+        "card": {
+          "left": 0,
+          "top": 183,
+          "width": 812,
+          "height": 1033
+        },
+        "date_pill": {
+          "left": 57,
+          "top": 59,
+          "width": 366,
+          "height": 82
+        },
+        "price_pill": {
+          "left": 549,
+          "top": 294,
+          "width": 216,
+          "height": 46
+        },
+        "band_generic": {
+          "left": 27,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        }
+      },
+      "colors": {
+        "name": "#222f39",
+        "price": "#6b2f00",
+        "date": "#0f2a44",
+        "stripe": "rgba(54,91,145,0.055)",
+        "brand": "#ffffff",
+        "title": "#ffffff"
+      }
+    },
+    "night": {
+      "layers": {
+        "header_panel": {
+          "left": 0,
+          "top": 5,
+          "width": 1600,
+          "height": 207
+        },
+        "header_logo": {
+          "left": 1287,
+          "top": 45,
+          "width": 266,
+          "height": 110
+        },
+        "header_title": {
+          "left": 801,
+          "top": 49,
+          "width": 463,
+          "height": 100
+        },
+        "status_badge": {
+          "left": 437,
+          "top": 59,
+          "width": 206,
+          "height": 82
+        },
+        "band_samsung": {
+          "left": 27,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        },
+        "band_xiaomi": {
+          "left": 817,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        },
+        "note1_panel": {
+          "left": 1037,
+          "top": 1185,
+          "width": 563,
+          "height": 183
+        },
+        "note1_content": {
+          "left": 1119,
+          "top": 1220,
+          "width": 421,
+          "height": 93
+        },
+        "note2_panel": {
+          "left": 517,
+          "top": 1185,
+          "width": 567,
+          "height": 183
+        },
+        "note2_content": {
+          "left": 705,
+          "top": 1226,
+          "width": 323,
+          "height": 79
+        },
+        "note3_panel": {
+          "left": 0,
+          "top": 1185,
+          "width": 564,
+          "height": 183
+        },
+        "note3_content": {
+          "left": 74,
+          "top": 1217,
+          "width": 421,
+          "height": 95
+        },
+        "footer": {
+          "left": 437,
+          "top": 1345,
+          "width": 726,
+          "height": 131
+        },
+        "card": {
+          "left": 0,
+          "top": 181,
+          "width": 814,
+          "height": 1037
+        },
+        "date_pill": {
+          "left": 58,
+          "top": 60,
+          "width": 365,
+          "height": 81
+        },
+        "price_pill": {
+          "left": 550,
+          "top": 295,
+          "width": 215,
+          "height": 45
+        },
+        "band_generic": {
+          "left": 27,
+          "top": 203,
+          "width": 756,
+          "height": 90
+        }
+      },
+      "colors": {
+        "name": "#f1f5f9",
+        "price": "#ffed7c",
+        "date": "#ffffff",
+        "stripe": "rgba(255,255,255,0.047)",
+        "brand": "#ffffff",
+        "title": "#ffffff"
+      }
+    }
+  }
+}

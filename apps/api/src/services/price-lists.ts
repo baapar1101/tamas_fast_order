@@ -63,6 +63,7 @@ export async function priceList(id: string, options: { showPrices: boolean }): P
         productId: products.productId,
         title: products.title,
         color: products.color,
+        colorCode: products.colorCode,
         price: products.price,
         stock: sql<number>`(${products.stock} + ${products.kermanStock} + ${products.tehranStock})::int`,
         updatedAt: products.updatedAt,
@@ -88,6 +89,7 @@ export async function priceList(id: string, options: { showPrices: boolean }): P
       productId: row.productId,
       title: row.title,
       color: row.color,
+      colorCode: row.colorCode,
       price: options.showPrices ? row.price : null,
       inStock: row.stock > 0,
     });

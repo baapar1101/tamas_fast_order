@@ -6,7 +6,7 @@ import {
   customerTelegramLinkTokens,
 } from '../db/schema.js';
 import { randomToken, sha256 } from '../lib/hash.js';
-import { callTelegramApi, downloadTelegramBotFile } from './telegram.js';
+import { callTelegramApi, downloadTelegramBotFile, sendTelegramBotUpload } from './telegram.js';
 import { generateSecret, getAllSettings, setSetting } from './settings.js';
 import { normalizeTelegramBotUsername, parseCustomerTelegramLinkToken, telegramContactBelongsToSender } from './customer-telegram-model.js';
 import {
@@ -199,6 +199,10 @@ function telegramTransport(config: CustomerTelegramConfig): BotTransport {
         parse_mode: 'HTML',
         ...telegramReplyMarkup(options),
       }, config.proxyUrl);
+    },
+    async sendImage(chatId, image, captionHtml, options) {
+      const markup = telegramReplyMarkup(options).reply_markup as Record<string, unknown> | undefined;
+      await sendTelegramBotUpload(config, 'sendPhoto', chatId, image, captionHtml, markup ? { replyMarkup: markup } : {});
     },
     async download(fileId) {
       return { buffer: await downloadTelegramBotFile(config, fileId, 15 * 1024 * 1024) };
@@ -463,6 +467,7 @@ export async function configureCustomerTelegramWebhook(webhookUrl: string): Prom
     { command: 'profile', description: 'حساب، جواز کسب و احراز هویت' },
     { command: 'credit', description: 'درخواست و وضعیت اعتبار' },
     { command: 'wallet', description: 'کیف پول من' },
+    { command: 'prices', description: 'تصویر لیست قیمت' },
     { command: 'notifications', description: 'تنظیم اعلان‌ها' },
     { command: 'help', description: 'راهنمای استفاده' },
     { command: 'cancel', description: 'لغو مرحله فعلی' },

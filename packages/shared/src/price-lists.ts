@@ -61,6 +61,8 @@ export interface PriceListRow {
   productId: string;
   title: string;
   color: string | null;
+  /** The colour's swatch (#rrggbb) when the panel has one; drawn as the dot in the price-list image. */
+  colorCode?: string | null;
   /** Toman; null when the viewer may not see prices. */
   price: number | null;
   inStock: boolean;
