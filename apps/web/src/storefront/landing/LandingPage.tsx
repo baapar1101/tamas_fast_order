@@ -271,7 +271,7 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
             </button>
           )}
           <Link to={SHOP_PATH} className="lp-moving-border shrink-0">
-            <span className="flex min-h-10 items-center gap-1.5 whitespace-nowrap bg-[#06121c] px-2.5 py-2.5 text-sm font-extrabold text-white sm:gap-2 sm:px-4"><Store className="size-4" /> خرید عمده</span>
+            <span className="flex min-h-10 items-center gap-1.5 whitespace-nowrap bg-[#06121c] px-2.5 py-2.5 text-sm font-extrabold text-white sm:gap-2 sm:px-4"><Store className="size-4" /> خرید سریع‌تر</span>
           </Link>
         </div>
       </div>
