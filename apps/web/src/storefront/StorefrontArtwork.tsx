@@ -1,7 +1,10 @@
 /** Illustrated storefront icons, served from /assets/storefront-icons. */
 const RASTER = ['cash', 'credit', 'cheque', 'express', 'one-business-day', 'special-sale'] as const;
 /** The Tamas Market UI set: glossy vector icons (navigation, view modes, trust badges). */
-const VECTOR = ['home', 'categories', 'grid', 'search', 'cart', 'person', 'quick', 'shield', 'support'] as const;
+const VECTOR = [
+  'home', 'categories', 'grid', 'search', 'cart', 'person', 'quick', 'shield', 'support',
+  'benefit-warehouse', 'benefit-discount', 'benefit-credit', 'benefit-fast',
+] as const;
 
 export type StorefrontArtworkName = (typeof RASTER)[number] | (typeof VECTOR)[number];
 

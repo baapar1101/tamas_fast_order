@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
-  BadgePercent,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -19,8 +18,6 @@ import {
   Sparkles,
   Store,
   User,
-  Warehouse,
-  Zap,
 } from 'lucide-react';
 import {
   formatMoney,
@@ -638,11 +635,11 @@ function BannersSectionView({ section, slides }: { section: Section<'banners'>; 
   );
 }
 
-const BENEFIT_ICONS: Record<LandingBenefitIcon, typeof Warehouse | StorefrontArtworkName> = {
-  warehouse: Warehouse,
-  price: BadgePercent,
-  credit: 'credit',
-  speed: Zap,
+const BENEFIT_ICONS: Record<LandingBenefitIcon, typeof Headset | StorefrontArtworkName> = {
+  warehouse: 'benefit-warehouse',
+  price: 'benefit-discount',
+  credit: 'benefit-credit',
+  speed: 'benefit-fast',
   support: Headset,
   shield: ShieldCheck,
   truck: 'express',
