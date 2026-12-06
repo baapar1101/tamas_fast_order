@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { formatNumber } from '@tamas/shared';
 import { Icon } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { paySiteLink } from '../lib/paySite';
 import { useAuth } from '../store/auth';
 import { useFavorites } from '../store/favorites';
 import { FavoritesDialog } from './FavoritesDialog';
@@ -22,7 +23,8 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const settings = useBootstrap().data?.settings ?? {};
+  const bootstrap = useBootstrap().data;
+  const settings = bootstrap?.settings ?? {};
   const favoritesCount = useFavorites((state) => state.items.length);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [promoOrange, setPromoOrange] = useState(false);
@@ -31,8 +33,10 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
   const controlled = onSearchChange !== undefined;
   const value = controlled ? search ?? '' : draft;
   const onAccount = location.pathname.startsWith('/account');
+  const pay = bootstrap?.sites?.pay;
+  const payPromoLink = promoOrange && pay ? paySiteLink(pay, '/dashboard') : null;
 
-  // Switch the promo strip to the orange credit message a few seconds after login.
+  // Switch to the Tamas Pay message a few seconds after login.
   useEffect(() => {
     if (!user) {
       setPromoOrange(false);
@@ -72,22 +76,24 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
 
   return (
     <header className="topbar">
-      <div className={`topbar-promo${promoOrange ? ' promo-orange' : ''}`}>
+      <div className={`topbar-promo${payPromoLink ? ' promo-orange' : ''}`}>
         <div className="promo-sheen" aria-hidden="true" />
         <div className="promo-inner">
           <div className="promo-copy">
             <strong className="promo-title">
-              {promoOrange ? 'رشد کسب‌وکار خود را با اعتبار ما تسریع کنید!' : 'با هم، سریع‌تر و بهتر رشد می‌کنیم!'}
+              {payPromoLink ? 'تماس پی' : 'با هم، سریع‌تر و بهتر رشد می‌کنیم!'}
             </strong>
             <span className="promo-text">
-              {promoOrange
-                ? 'برای خرید کالاهای پرگردش، نیازی به پرداخت نقدی ندارید، فایل اعتباری خود را بسازید و با خرید چکی یا اعتبار هفتگی، بدون پرداخت نقدی موجودی فروشگاهتان را تأمین کنید.'
+              {payPromoLink
+                ? 'کیف پول، اعتبار خرید و پرداخت سفارش‌های تماس مارکت را یک‌جا مدیریت کنید.'
                 : 'همکاری با ما از چیزی که فکرش رو می‌کنید راحت‌تره. با ثبت‌نام در پنل همکاران، بلافاصله به قیمت‌های ویژه، تامین مطمئن و پشتیبانی اختصاصی دسترسی پیدا کنید.'}
             </span>
           </div>
-          <button type="button" className="promo-cta" onClick={openCredit}>
-            {promoOrange ? 'ایجاد فایل اعتباری' : 'ثبت‌نام در چند ثانیه'}
-          </button>
+          {payPromoLink ? (
+            <a className="promo-cta" href={payPromoLink}>ورود به تماس پی</a>
+          ) : (
+            <button type="button" className="promo-cta" onClick={openCredit}>ثبت‌نام در چند ثانیه</button>
+          )}
         </div>
       </div>
 
