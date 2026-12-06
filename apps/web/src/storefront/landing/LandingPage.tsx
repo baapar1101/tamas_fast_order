@@ -161,7 +161,7 @@ function LandingCategoryMenu({ categories }: { categories: CategoryDTO[] }) {
     >
       <summary
         ref={trigger}
-        className="flex min-h-11 cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-xl px-2 text-sm font-bold text-white outline-offset-2 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-cyan-300 sm:gap-2 sm:px-3 [&::-webkit-details-marker]:hidden"
+        className="flex min-h-11 cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-xl px-2 text-sm font-bold text-white outline-offset-2 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-cyan-300 max-[359px]:px-1 sm:gap-2 sm:px-3 [&::-webkit-details-marker]:hidden"
       >
         <LayoutGrid className="hidden size-4 sm:block" aria-hidden="true" />
         دسته‌بندی‌ها
@@ -232,9 +232,9 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
         scrolled ? 'border-b border-white/10 bg-[#070c14]/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
       )}
     >
-      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 sm:gap-4 sm:px-4">
+      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 max-[359px]:gap-1 max-[359px]:px-2 sm:gap-4 sm:px-4">
         <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="تماس مارکت">
-          <img src="/logo.png" alt="تماس مارکت" className="h-7 w-auto max-w-[28vw] object-contain brightness-0 invert sm:h-9 md:h-10" />
+          <img src="/logo.png" alt="تماس مارکت" className="h-7 w-auto max-w-[28vw] object-contain brightness-0 invert max-[359px]:h-6 sm:h-9 md:h-10" />
         </Link>
         <LandingCategoryMenu categories={categories} />
         <nav className="hidden items-center gap-1 xl:flex" aria-label="بخش‌های صفحه">
