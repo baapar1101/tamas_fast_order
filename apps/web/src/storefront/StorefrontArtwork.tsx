@@ -4,7 +4,6 @@ const RASTER = ['cash', 'credit', 'cheque', 'express', 'one-business-day', 'spec
 const VECTOR = [
   'home', 'categories', 'grid', 'search', 'cart', 'person', 'quick', 'shield', 'support',
   'benefit-warehouse', 'benefit-discount', 'benefit-credit', 'benefit-fast',
-  'raised-heart', 'raised-moon', 'raised-eye', 'raised-sort', 'raised-person',
 ] as const;
 
 export type StorefrontArtworkName = (typeof RASTER)[number] | (typeof VECTOR)[number];
