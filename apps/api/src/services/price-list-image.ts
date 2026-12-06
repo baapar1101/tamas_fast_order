@@ -380,6 +380,11 @@ async function renderPage(title: string, cards: PriceListImageCard[], theme: Pri
   return sharp(background).composite(overlays).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
 }
 
+/** How many images a list makes (no drawing). */
+export function priceListImagePageCount(list: PriceListDTO): number {
+  return pairPriceListCards(priceListImageCards(list)).length;
+}
+
 export interface PriceListImage {
   buffer: Buffer;
   fileName: string;

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { catalogQuerySchema, festivalSlides } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { slides } from '../db/schema.js';
-import { notFound } from '../lib/errors.js';
+import { forbidden, notFound } from '../lib/errors.js';
 import { findProductByPublicId, listBrands, listCategories, listColors, queryProducts } from '../services/catalog.js';
 import { getPaymentTermsConfig } from '../services/payment-terms.js';
 import { getPublicSettings } from '../services/settings.js';
@@ -12,6 +12,7 @@ import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
 import { pointsCampaignShowcase, releasePointsCampaignWaiters, waitForPointsCampaignChange } from '../services/points-campaign.js';
 import { priceList, priceListSummaries } from '../services/price-lists.js';
+import { priceListImagePageCount, priceListThemeAt, renderPriceListImages } from '../services/price-list-image.js';
 import { paySiteUrl, shopSiteUrl } from '../lib/sites.js';
 
 const liveQuerySchema = z.object({ rev: z.string().regex(/^[0-9a-f]{0,64}$/).default('') });
@@ -61,6 +62,35 @@ const routes: FastifyPluginAsync = async (app) => {
     const list = await priceList(id, { showPrices });
     if (!list) throw notFound('این لیست قیمت پیدا نشد.');
     return { ok: true, list };
+  });
+
+  /**
+   * The list as the designer's image (day theme until 16:00, night after), for
+   * approved partners only: the image shows prices. First the page count, then
+   * each page.
+   */
+  app.get('/catalog/price-lists/:id/images', async (req, reply) => {
+    if (!req.currentUser?.isActive) throw forbidden('تصویر لیست قیمت فقط برای همکاران تأییدشده است.');
+    const { id } = req.params as { id: string };
+    const list = await priceList(id, { showPrices: true });
+    if (!list) throw notFound('این لیست قیمت پیدا نشد.');
+    reply.header('cache-control', 'private, no-store');
+    return { ok: true, pages: priceListImagePageCount(list), theme: priceListThemeAt() };
+  });
+
+  app.get('/catalog/price-lists/:id/image', {
+    config: { rateLimit: { max: 40, timeWindow: '10 minutes' } },
+  }, async (req, reply) => {
+    if (!req.currentUser?.isActive) throw forbidden('تصویر لیست قیمت فقط برای همکاران تأییدشده است.');
+    const { id } = req.params as { id: string };
+    const { page } = z.object({ page: z.coerce.number().int().min(1).max(50).default(1) }).parse(req.query);
+    const list = await priceList(id, { showPrices: true });
+    if (!list) throw notFound('این لیست قیمت پیدا نشد.');
+    const image = (await renderPriceListImages(list))[page - 1];
+    if (!image) throw notFound('در این لیست کالای موجودی با قیمت نیست.');
+    reply.header('cache-control', 'private, no-store');
+    reply.header('content-disposition', `inline; filename="${image.fileName}"`);
+    return reply.type(image.mimeType).send(image.buffer);
   });
 
   /** The points campaign with its live leaderboard, plus the signed-in customer's own standing. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Lock, Search } from 'lucide-react';
+import { Download, ImageDown, Lock, Search } from 'lucide-react';
 import { formatMoney, formatNumber, type PriceListDTO, type PriceListSummary } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../store/auth';
@@ -36,6 +36,15 @@ async function downloadExcel(list: PriceListDTO) {
   XLSX.writeFile(book, `${list.title}.xlsx`);
 }
 
+/** Every page of the list's image (the shop's day/night template), one file each. */
+async function downloadImages(list: PriceListDTO): Promise<void> {
+  const path = `/catalog/price-lists/${encodeURIComponent(list.id)}`;
+  const { pages } = await api.get<{ pages: number }>(`${path}/images`);
+  for (let page = 1; page <= pages; page++) {
+    await api.download(`${path}/image`, { page }, `${list.title}${pages > 1 ? ` ${page}` : ''}.jpg`);
+  }
+}
+
 /**
  * Public price lists (mobile, original accessories, …) straight from the
  * site's current prices: a change in the panel or the Excel update shows here
@@ -49,6 +58,8 @@ export function PriceListsPage() {
   const [params, setParams] = useSearchParams();
   const [authOpen, setAuthOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState('');
 
   const summaries = useQuery({
     queryKey: ['price-lists'],
@@ -142,7 +153,25 @@ export function PriceListsPage() {
                       <Download className="size-4" /> دانلود اکسل
                     </button>
                   )}
+                  {!list.data.pricesHidden && (
+                    <button
+                      type="button"
+                      disabled={imageBusy}
+                      aria-busy={imageBusy}
+                      onClick={() => {
+                        setImageBusy(true);
+                        setImageError('');
+                        downloadImages(list.data!)
+                          .catch((error: unknown) => setImageError(error instanceof Error ? error.message : 'دریافت تصویر ناموفق بود.'))
+                          .finally(() => setImageBusy(false));
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-base-100 bg-card-background-50 px-4 py-2.5 text-sm font-bold text-title-50 hover:border-primary-500 disabled:opacity-60"
+                    >
+                      <ImageDown className="size-4" aria-hidden="true" /> {imageBusy ? 'در حال ساخت تصویر…' : 'دانلود تصویر'}
+                    </button>
+                  )}
                 </div>
+                {imageError && <p role="alert" className="mt-2 text-sm text-red-600">{imageError}</p>}
 
                 {list.data.pricesHidden && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/50 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">

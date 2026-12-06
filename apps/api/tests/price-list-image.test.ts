@@ -94,3 +94,31 @@ test('the image grows with the longest card and never shows a guest list', async
   assert.equal((await sharp(image!.buffer).metadata()).height, 1476 + 2 * 54);
   await assert.rejects(renderPriceListImages({ ...SAMPLE_PRICE_LIST, pricesHidden: true }), /قیمت/);
 });
+
+test('the site serves price-list images to approved partners only', async () => {
+  const [{ default: Fastify }, { default: cookie }, { createAuthPlugin }, { default: catalogRoutes }] = await Promise.all([
+    import('fastify'), import('@fastify/cookie'), import('../src/plugins/auth.js'), import('../src/routes/catalog.js'),
+  ]);
+  const app = Fastify();
+  await app.register(cookie);
+  await app.register(async (scope) => {
+    await createAuthPlugin(async (token) => (token === 'pending'
+      ? { id: 2, role: 'customer', isActive: false } as never
+      : null))(scope, {});
+    await scope.register(catalogRoutes, { prefix: '/api' });
+  });
+  try {
+    for (const url of ['/api/catalog/price-lists/mobile/images', '/api/catalog/price-lists/mobile/image']) {
+      assert.equal((await app.inject({ url })).statusCode, 403, `${url} for a guest`);
+      assert.equal((await app.inject({ url, headers: { authorization: 'Bearer pending' } })).statusCode, 403, `${url} for a partner awaiting approval`);
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('page count matches the images without drawing them', async () => {
+  const { priceListImagePageCount } = await import('../src/services/price-list-image.js');
+  assert.equal(priceListImagePageCount(SAMPLE_PRICE_LIST), (await renderPriceListImages(SAMPLE_PRICE_LIST, { theme: 'day' })).length);
+  assert.equal(priceListImagePageCount({ ...SAMPLE_PRICE_LIST, groups: [] }), 0);
+});
