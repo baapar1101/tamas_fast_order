@@ -378,7 +378,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
           <div className="pp-gallery">
             <button
               type="button"
-              className="pp-main-img"
+              className={isPhone ? 'pp-main-img pp-photo-branded' : 'pp-main-img'}
               onClick={() => setPreviewIndex(0)}
               aria-label="بزرگ‌نمایی تصویر"
             >
@@ -772,7 +772,9 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
               {images.length > 1 && (
                 <button type="button" className="pp-lightbox-nav" aria-label="عکس قبلی" onClick={() => showPreviewImage(-1)}>›</button>
               )}
-              <img src={images[previewIndex] ?? images[0] ?? '/logo.png'} alt={`تصویر ${formatNumber(previewIndex + 1)} از ${formatNumber(images.length)} محصول ${selected.title}`} onError={(event) => { event.currentTarget.src = '/logo.png'; }} />
+              <div className={isPhone ? 'pp-lightbox-photo pp-photo-branded' : 'pp-lightbox-photo'}>
+                <img src={images[previewIndex] ?? images[0] ?? '/logo.png'} alt={`تصویر ${formatNumber(previewIndex + 1)} از ${formatNumber(images.length)} محصول ${selected.title}`} onError={(event) => { event.currentTarget.src = '/logo.png'; }} />
+              </div>
               {images.length > 1 && (
                 <button type="button" className="pp-lightbox-nav" aria-label="عکس بعدی" onClick={() => showPreviewImage(1)}>‹</button>
               )}
