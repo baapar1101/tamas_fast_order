@@ -1,11 +1,17 @@
 import { z } from 'zod';
 
 /**
- * Excel import of new products: the columns an admin can pick for the
+ * Excel import for product creation and editing: the columns an admin can pick for the
  * template, how a header cell is recognised, and how a raw cell becomes a
  * value the product schema accepts. Shared so the browser (template, preview,
  * result export) and the API (validation, creation) agree on every column.
  */
+
+export const PRODUCT_IMPORT_TRACKING_SITES = [
+  { key: 'exonTrackingUrl', name: 'اکسون‌تل', aliases: ['اکسون', 'آکسون تل', 'ExonTel'], host: 'exontel.com' },
+  { key: 'hamrahTrackingUrl', name: 'همراه‌تل', aliases: ['HamrahTel'], host: 'hamrahtel.com' },
+  { key: 'kasraTrackingUrl', name: 'کسری‌پلاس', aliases: ['Kasra Plus'], host: 'tchbusiness.ir' },
+] as const;
 
 export type ProductImportFieldKey =
   | 'productId' | 'title'
@@ -13,7 +19,8 @@ export type ProductImportFieldKey =
   | 'color' | 'colorEn' | 'colorCode'
   | 'warranty' | 'seller' | 'sellType' | 'promotion' | 'status'
   | 'subTitle' | 'description' | 'keywords' | 'ribbon'
-  | 'weight' | 'dimensions' | 'imageUrl' | 'gallery' | 'digikalaLink' | 'sortOrder';
+  | 'weight' | 'dimensions' | 'imageUrl' | 'gallery' | 'digikalaLink' | 'sortOrder'
+  | (typeof PRODUCT_IMPORT_TRACKING_SITES)[number]['key'];
 
 export type ProductImportFieldKind = 'code' | 'text' | 'longtext' | 'integer' | 'price' | 'percent' | 'boolean' | 'status' | 'url' | 'urls';
 
@@ -23,6 +30,7 @@ export interface ProductImportField {
   label: string;
   group: ProductImportGroup;
   kind: ProductImportFieldKind;
+  updateOnly?: boolean;
   required?: boolean;
   /** Ticked in the template builder until the admin changes it. */
   defaultSelected?: boolean;
@@ -32,7 +40,7 @@ export interface ProductImportField {
   aliases?: string[];
 }
 
-export type ProductImportGroup = 'main' | 'taxonomy' | 'variant' | 'sales' | 'content';
+export type ProductImportGroup = 'main' | 'taxonomy' | 'variant' | 'sales' | 'content' | 'tracking';
 
 export const PRODUCT_IMPORT_GROUPS: { id: ProductImportGroup; label: string }[] = [
   { id: 'main', label: 'اطلاعات اصلی' },
@@ -40,6 +48,7 @@ export const PRODUCT_IMPORT_GROUPS: { id: ProductImportGroup; label: string }[] 
   { id: 'variant', label: 'مدل و رنگ' },
   { id: 'sales', label: 'فروش و نمایش' },
   { id: 'content', label: 'محتوا و تصویر' },
+  { id: 'tracking', label: 'لینک‌های رهگیری' },
 ];
 
 export const PRODUCT_IMPORT_FIELDS: ProductImportField[] = [
@@ -68,6 +77,16 @@ export const PRODUCT_IMPORT_FIELDS: ProductImportField[] = [
   { key: 'digikalaLink', label: 'لینک دیجی‌کالا', group: 'content', kind: 'url', hint: 'لینک صفحهٔ محصول. اگر ستون‌های تصویر و گالری این ردیف خالی باشند، عکس‌ها از دیجی‌کالا دریافت می‌شوند.', example: 'https://www.digikala.com/product/dkp-123456/', aliases: ['دیجی کالا', 'لینک دیجیکالا'] },
   { key: 'weight', label: 'وزن (گرم)', group: 'content', kind: 'integer', hint: 'عدد به گرم.', example: '120' },
   { key: 'dimensions', label: 'ابعاد', group: 'content', kind: 'text', hint: 'مثلاً 10×5×2 سانتی‌متر.', example: '16×8×1' },
+  ...PRODUCT_IMPORT_TRACKING_SITES.map(({ key, name, host, aliases }): ProductImportField => ({
+    key,
+    label: `لینک رهگیری ${name}`,
+    group: 'tracking',
+    kind: 'url',
+    updateOnly: true,
+    hint: `آدرس کامل صفحهٔ کالا در ${name} را وارد کنید. خانهٔ خالی لینک قبلی را حفظ می‌کند.`,
+    example: `https://${host}/…`,
+    aliases: [name, `لینک ${name}`, ...aliases.flatMap((alias) => [alias, `لینک ${alias}`, `لینک رهگیری ${alias}`])],
+  })),
 ];
 
 export const PRODUCT_IMPORT_FIELD_MAP = new Map(PRODUCT_IMPORT_FIELDS.map((field) => [field.key, field]));
@@ -124,6 +143,10 @@ export interface ImportHeaderMatch {
 }
 
 export type ProductImportMode = 'create' | 'update';
+
+export function importFieldAvailable(field: ProductImportField, mode: ProductImportMode): boolean {
+  return !field.updateOnly || mode === 'update';
+}
 
 export function importFieldRequired(field: ProductImportField, mode: ProductImportMode): boolean {
   return mode === 'create' ? Boolean(field.required) : field.key === 'productId';

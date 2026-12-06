@@ -4,6 +4,7 @@ import {
   PRODUCT_IMPORT_FIELD_MAP,
   PRODUCT_IMPORT_STATUS_LABELS,
   importHeaderLabel,
+  importFieldAvailable,
   importFieldRequired,
   type ProductImportMode,
   matchImportHeaders,
@@ -129,7 +130,7 @@ export function addListChecks(XLSX: XLSXModule, bytes: Uint8Array | ArrayBuffer,
 /** Fields in template order (the catalogue's order, not the click order). */
 export function orderedImportFields(keys: Iterable<ProductImportFieldKey>, mode: ProductImportMode = 'create') {
   const wanted = new Set(keys);
-  return PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || wanted.has(field.key))
+  return PRODUCT_IMPORT_FIELDS.filter((field) => importFieldAvailable(field, mode) && (importFieldRequired(field, mode) || wanted.has(field.key)))
     .map((field) => ({ ...field, required: importFieldRequired(field, mode) }));
 }
 

@@ -5,7 +5,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { formatProductTitle, productImportRequestSchema, productPatchSchema, productWriteSchema } from '@tamas/shared';
-import { db } from '../../db/client.js';
+import { db, type Db } from '../../db/client.js';
 import { brands, categories, products, productTrackingLinks, trackingSites } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
@@ -29,13 +29,11 @@ async function validateTrackingLinks(links: TrackingLinkInput[]): Promise<Tracki
   return deduped;
 }
 
-async function replaceTrackingLinks(productDbId: number, links: TrackingLinkInput[]): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.delete(productTrackingLinks).where(eq(productTrackingLinks.productDbId, productDbId));
-    if (links.length > 0) {
-      await tx.insert(productTrackingLinks).values(links.map((link) => ({ productDbId, siteId: link.siteId, url: link.url })));
-    }
-  });
+async function replaceTrackingLinks(tx: Pick<Db, 'delete' | 'insert'>, productDbId: number, links: TrackingLinkInput[]): Promise<void> {
+  await tx.delete(productTrackingLinks).where(eq(productTrackingLinks.productDbId, productDbId));
+  if (links.length > 0) {
+    await tx.insert(productTrackingLinks).values(links.map((link) => ({ productDbId, siteId: link.siteId, url: link.url })));
+  }
 }
 
 async function loadTrackingLinks(productIds: number[]) {
@@ -231,7 +229,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const categoryId = await resolveProductCategory(body.categoryName, body.type);
     const brandId = await resolveTaxonomy(brands, body.brandName);
     const created = await insertProductRecord(body, { categoryId, brandId, targetSiteUrl: trackingLinks[0]?.url }, { checkDuplicates: true });
-    await replaceTrackingLinks(created.id, trackingLinks);
+    if (trackingLinks.length) await db.transaction((tx) => replaceTrackingLinks(tx, created.id, trackingLinks));
 
     invalidateCatalog();
     await logAction(req.currentUser!.id, 'create', 'product', created.productId, { title: created.title });
@@ -297,8 +295,12 @@ const routes: FastifyPluginAsync = async (app) => {
       body.productId ?? existing.productId,
     ]);
 
-    const [updated] = await db.update(products).set(patch).where(eq(products.id, id)).returning();
-    if (trackingLinks !== undefined) await replaceTrackingLinks(id, trackingLinks);
+    const save = async (tx: Pick<Db, 'update' | 'delete' | 'insert'>) => {
+      const [updated] = await tx.update(products).set(patch).where(eq(products.id, id)).returning();
+      if (updated && trackingLinks !== undefined) await replaceTrackingLinks(tx, updated.id, trackingLinks);
+      return updated;
+    };
+    const updated = trackingLinks === undefined ? await save(db) : await db.transaction(save);
     if (updated) {
       if (updated.productId !== existing.productId) {
         await enqueueCrmProductSync(existing.productId, 'delete', { replacedBy: updated.productId });

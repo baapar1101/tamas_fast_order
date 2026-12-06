@@ -7,7 +7,9 @@ import {
   PRODUCT_IMPORT_FIELDS,
   PRODUCT_IMPORT_GROUPS,
   PRODUCT_IMPORT_STATUS_LABELS,
+  PRODUCT_IMPORT_TRACKING_SITES,
   formatNumber,
+  importFieldAvailable,
   importFieldRequired,
   matchImportHeaders,
   type ProductImportMode,
@@ -118,7 +120,8 @@ export function ProductImportPage() {
     setSelected(next);
   };
 
-  const selectedCount = mode ? PRODUCT_IMPORT_FIELDS.filter((field) => importFieldRequired(field, mode) || selected.has(field.key)).length : 0;
+  const availableFields = mode ? PRODUCT_IMPORT_FIELDS.filter((field) => importFieldAvailable(field, mode)) : [];
+  const selectedCount = mode ? availableFields.filter((field) => importFieldRequired(field, mode) || selected.has(field.key)).length : 0;
 
   const changeMode = (next: ProductImportMode) => {
     setMode(next);
@@ -270,16 +273,17 @@ export function ProductImportPage() {
             <p className="a-card-desc">تیک ستون‌هایی را بزنید که می‌خواهید وارد کنید. ستون‌های اجباری همیشه در فایل هستند.</p>
           </div>
           <div className="pi-actions">
-            <button type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setAll(PRODUCT_IMPORT_FIELDS.map((field) => field.key))}>انتخاب همه</button>
+            <button type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setAll(availableFields.map((field) => field.key))}>انتخاب همه</button>
+            {mode === 'update' && <button type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setAll(PRODUCT_IMPORT_TRACKING_SITES.map((site) => site.key))}>فقط ستون‌های رهگیری</button>}
             <button type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setAll(DEFAULT_IMPORT_KEYS)}>ستون‌های پیش‌فرض</button>
             <button type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setAll([])}>فقط اجباری‌ها</button>
           </div>
         </div>
         <div className="pi-groups">
-          {PRODUCT_IMPORT_GROUPS.map((group) => (
+          {PRODUCT_IMPORT_GROUPS.filter((group) => availableFields.some((field) => field.group === group.id)).map((group) => (
             <fieldset key={group.id} className="pi-group">
               <legend>{group.label}</legend>
-              {PRODUCT_IMPORT_FIELDS.filter((field) => field.group === group.id).map((field) => (
+              {availableFields.filter((field) => field.group === group.id).map((field) => (
                 <label key={field.key} className={`pi-field${importFieldRequired(field, mode) ? ' is-required' : ''}`} title={field.hint}>
                   <input
                     type="checkbox"

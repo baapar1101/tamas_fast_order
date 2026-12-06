@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as XLSX from '@e965/xlsx';
-import { matchImportHeaders, normalizeImportValues, productWriteSchema, type ProductImportRowResult } from '@tamas/shared';
+import { matchImportHeaders, normalizeImportValues, PRODUCT_IMPORT_TRACKING_SITES, productWriteSchema, type ProductImportRowResult } from '@tamas/shared';
 import { buildResultWorkbook, buildTemplateWorkbook, parseImportWorkbook, PRODUCTS_SHEET } from '../src/admin/components/productImportExcel';
 
 test('headers are recognised by label, alias or key, loosely', () => {
@@ -131,4 +131,22 @@ test('update workbook reads a different image source on each row, including hype
     { productId: '01010113074', gallery: ['/uploads/one.webp', '/uploads/two.webp'] },
     { productId: '01010113075', imageUrl: 'https://images.example.com/model.webp' },
   ]);
+});
+
+test('tracking template is edit-only and reads populated supplier links and Excel hyperlinks', () => {
+  const keys = PRODUCT_IMPORT_TRACKING_SITES.map(({ key }) => key);
+  const taxonomy = { categories: [], brands: [] };
+  const create = XLSX.read(buildTemplateWorkbook(XLSX, keys, taxonomy), { type: 'array' });
+  const headers = (book: XLSX.WorkBook) => XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[PRODUCTS_SHEET]!, { header: 1 })[0];
+  assert.deepEqual(headers(create), ['کد محصول *', 'عنوان کالا *']);
+  const book = XLSX.read(buildTemplateWorkbook(XLSX, keys, taxonomy, 'update'), { type: 'array' });
+  assert.deepEqual(headers(book), ['کد محصول *', 'لینک رهگیری اکسون‌تل', 'لینک رهگیری همراه‌تل', 'لینک رهگیری کسری‌پلاس']);
+  const sheet = book.Sheets[PRODUCTS_SHEET]!;
+  XLSX.utils.sheet_add_aoa(sheet, [['01010113073', 'https://exontel.com/product/42', 'همراه‌تل', null]], { origin: 'A2' });
+  sheet.C2!.l = { Target: 'https://hamrahtel.com/product/72' };
+  const read = parseImportWorkbook(XLSX, XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as Uint8Array, 'update');
+  assert.deepEqual(read.match.missingRequired, []);
+  assert.deepEqual(normalizeImportValues(read.rows[0]!.values), {
+    productId: '01010113073', exonTrackingUrl: 'https://exontel.com/product/42', hamrahTrackingUrl: 'https://hamrahtel.com/product/72',
+  });
 });

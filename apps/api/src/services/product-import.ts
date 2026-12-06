@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { ZodIssue } from 'zod';
 import {
   PRODUCT_IMPORT_FIELD_MAP,
+  PRODUCT_IMPORT_TRACKING_SITES,
   formatProductTitle,
   normalizeImportValues,
   productWriteSchema,
@@ -10,8 +11,8 @@ import {
   type ProductImportFieldKey,
   type ProductImportRowResult,
 } from '@tamas/shared';
-import { db } from '../db/client.js';
-import { brands, categories, products } from '../db/schema.js';
+import { db, type Db } from '../db/client.js';
+import { brands, categories, products, trackingSites } from '../db/schema.js';
 import { env } from '../env.js';
 import { localizeOwnImageUrl } from '../lib/product-image-url.js';
 import { buildSearchText, invalidateCatalog } from './catalog.js';
@@ -21,6 +22,7 @@ import { extractExternalProductId, prepareContent } from './product-content-impo
 import { logAction } from './audit.js';
 import { basketCategoryFor, findTaxonomyId, insertProductRecord, resolveTaxonomy } from './product-create.js';
 import { duplicateProductMessage, loadDuplicateCandidates, matchProductDuplicate } from './product-duplicates.js';
+import { resolveImportedTrackingLinks, saveImportedTrackingLinks } from './product-tracking-import.js';
 
 const FIELD_NAMES: Record<string, string> = {
   ...Object.fromEntries([...PRODUCT_IMPORT_FIELD_MAP.values()].map((field) => [field.key, field.label])),
@@ -68,6 +70,7 @@ export async function importProductRows(
   const categoryIds = new Map<string, number | null>();
   const brandIds = new Map<string, number | null>();
   const results: ProductImportRowResult[] = [];
+  let trackingSiteRows: Promise<Array<typeof trackingSites.$inferSelect>> | undefined;
 
   const taxonomyId = async (kind: 'category' | 'brand', name: string): Promise<number | null> => {
     const cache = kind === 'category' ? categoryIds : brandIds;
@@ -89,11 +92,16 @@ export async function importProductRows(
 
     try {
       const normalized = normalizeImportValues(values);
+      const hasTrackingLinks = PRODUCT_IMPORT_TRACKING_SITES.some(({ key }) => normalized[key] !== undefined);
       if (options.mode === 'update') {
-        const updated = await updateProductDetails(normalized, taxonomyId, options.actorId);
-        results.push({ ...base, ...updated, status: 'updated', message: 'مشخصات کالا ویرایش شد.' });
+        const links = hasTrackingLinks
+          ? resolveImportedTrackingLinks(normalized, await (trackingSiteRows ??= db.select().from(trackingSites).execute()))
+          : [];
+        const updated = await updateProductDetails(normalized, taxonomyId, options.actorId, links);
+        results.push({ ...base, ...updated, status: 'updated', message: links.length ? 'لینک‌های رهگیری کالا ذخیره شد.' : 'مشخصات کالا ویرایش شد.' });
         continue;
       }
+      if (hasTrackingLinks) throw badRequest('ستون‌های رهگیری را در حالت «ویرایش کالای موجود» وارد کنید.');
 
       const parsed = productWriteSchema.safeParse(normalized, { reportInput: true });
       if (!parsed.success) {
@@ -207,12 +215,14 @@ async function updateProductDetails(
   values: Record<string, unknown>,
   taxonomyId: (kind: 'category' | 'brand', name: string) => Promise<number | null>,
   actorId: number,
+  links: ReturnType<typeof resolveImportedTrackingLinks>,
 ) {
   const parsed = productPatchSchema.safeParse(values, { reportInput: true });
   if (!parsed.success) throw badRequest(describeImportIssue(parsed.error.issues[0]!));
   const { productId, sku, categoryName, brandName, ...patch } = parsed.data;
   if (!productId) throw badRequest('کد فعلی محصول را وارد کنید.');
-  if (!Object.keys(patch).length && !categoryName && !brandName) throw badRequest('حداقل یک مشخصه برای ویرایش وارد کنید.');
+  const hasDetails = Object.keys(patch).length > 0 || Boolean(categoryName || brandName);
+  if (!hasDetails && !links.length) throw badRequest('حداقل یک مشخصه برای ویرایش وارد کنید.');
 
   const filter = and(eq(products.productId, productId), isNull(products.deletedAt));
   const [existing] = await db.select().from(products).where(filter).limit(1);
@@ -227,16 +237,21 @@ async function updateProductDetails(
   const brandLabel = brandId ? (await db.select({ name: brands.name }).from(brands).where(eq(brands.id, brandId)))[0]?.name : null;
   const images = await importImages(patch, actorId);
   const next = { ...existing, ...patch };
-  const [updated] = await db.update(products).set({
-    ...patch,
-    ...images,
-    ...(categoryName ? { categoryId } : {}),
-    ...(brandName ? { brandId } : {}),
-    searchText: buildSearchText([next.title, next.subTitle, next.model, brandLabel, next.color, next.colorEn, next.sku, productId]),
-    updatedAt: new Date(),
-  }).where(and(filter, eq(products.id, existing.id), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${existing.updatedAt.toISOString()}::timestamptz`))
-    .returning({ id: products.id, productId: products.productId, title: products.title });
-  if (!updated) throw badRequest('کالا هم‌زمان تغییر کرده است. این ردیف را دوباره وارد کنید.');
-  await enqueueCrmProductSync(updated.productId, 'update');
-  return updated;
+  const save = async (tx: Pick<Db, 'update' | 'select' | 'insert'>) => {
+    const [updated] = await tx.update(products).set({
+      ...patch,
+      ...images,
+      ...(categoryName ? { categoryId } : {}),
+      ...(brandName ? { brandId } : {}),
+      ...(hasDetails ? { searchText: buildSearchText([next.title, next.subTitle, next.model, brandLabel, next.color, next.colorEn, next.sku, productId]) } : {}),
+      updatedAt: new Date(),
+    }).where(and(filter, eq(products.id, existing.id), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${existing.updatedAt.toISOString()}::timestamptz`))
+      .returning({ id: products.id, productId: products.productId, title: products.title, targetSiteUrl: products.targetSiteUrl });
+    if (!updated) throw badRequest('کالا هم‌زمان تغییر کرده است. این ردیف را دوباره وارد کنید.');
+    if (links.length) await saveImportedTrackingLinks(tx, updated, links);
+    return updated;
+  };
+  const { id, title } = links.length ? await db.transaction(save) : await save(db);
+  await enqueueCrmProductSync(productId, 'update');
+  return { id, title, productId };
 }
