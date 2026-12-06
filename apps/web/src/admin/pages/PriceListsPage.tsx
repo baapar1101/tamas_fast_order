@@ -42,6 +42,76 @@ function Chips({ options, value, onChange }: { options: Array<{ key: string; lab
   );
 }
 
+type ImageTheme = 'day' | 'night';
+const THEME_LABELS: Record<ImageTheme, string> = { day: 'تصویر روز', night: 'تصویر شب' };
+
+/**
+ * The list as the template image Telegram and the bots send (day theme until
+ * 16:00, night after); here either theme can be checked at any hour.
+ */
+function ImagePreview({ listId, title, available }: { listId: string; title: string; available: boolean }) {
+  const toast = useToast();
+  const [view, setView] = useState<{ theme: ImageTheme; page: number; pages: number; url: string } | null>(null);
+  const [busy, setBusy] = useState<ImageTheme | null>(null);
+  // Each new image replaces the previous object URL; free the old one.
+  useEffect(() => () => { if (view) URL.revokeObjectURL(view.url); }, [view]);
+
+  const show = async (theme: ImageTheme, page = 1) => {
+    setBusy(theme);
+    try {
+      const id = encodeURIComponent(listId);
+      const { pages } = await api.get<{ pages: number }>(`/catalog/price-lists/${id}/images`);
+      if (!pages) {
+        toast.error('در این لیست کالای موجودی با قیمت نیست.');
+        return;
+      }
+      const current = Math.min(page, pages);
+      const url = await api.objectUrl(`/admin/price-lists/${id}/image?theme=${theme}&page=${current}`);
+      setView({ theme, page: current, pages, url });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'تصویر لیست ساخته نشد.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="a-field mt-3">
+      <span className="a-label">تصویر لیست</span>
+      <div className="flex flex-wrap items-center gap-2">
+        {(['day', 'night'] as const).map((theme) => (
+          <button
+            key={theme}
+            type="button"
+            className={`a-btn a-btn--sm ${view?.theme === theme ? 'a-btn--primary' : 'a-btn--secondary'}`}
+            aria-pressed={view?.theme === theme}
+            disabled={!available || busy !== null}
+            aria-busy={busy === theme || undefined}
+            onClick={() => void show(theme)}
+          >
+            {busy === theme ? 'در حال ساخت…' : THEME_LABELS[theme]}
+          </button>
+        ))}
+        {view && (
+          <>
+            {view.pages > 1 && (
+              <span className="flex items-center gap-1">
+                <button type="button" className="a-btn a-btn--ghost a-btn--sm" disabled={view.page <= 1 || busy !== null} onClick={() => void show(view.theme, view.page - 1)}>قبلی</button>
+                <span className="a-hint">صفحهٔ {formatNumber(view.page)} از {formatNumber(view.pages)}</span>
+                <button type="button" className="a-btn a-btn--ghost a-btn--sm" disabled={view.page >= view.pages || busy !== null} onClick={() => void show(view.theme, view.page + 1)}>بعدی</button>
+              </span>
+            )}
+            <a className="a-btn a-btn--link a-btn--sm" href={view.url} download={`${title}${view.pages > 1 ? ` ${view.page}` : ''} ${THEME_LABELS[view.theme]}.jpg`}>دانلود</a>
+            <button type="button" className="a-btn a-btn--ghost a-btn--sm" onClick={() => setView(null)}>بستن</button>
+          </>
+        )}
+      </div>
+      {!available && <span className="a-hint">برای دیدن تصویر، لیست را «منتشر شود» کنید و ذخیره کنید.</span>}
+      {view && <img className="price-list-preview" src={view.url} alt={`${title}، ${THEME_LABELS[view.theme]}`} />}
+    </div>
+  );
+}
+
 /**
  * Public price lists: each list is a set of categories (and optionally
  * brands). The rows always come from current site prices, so updating prices
@@ -117,7 +187,7 @@ export function PriceListsPage() {
           <div>
             <h3 className="a-card-title">ارسال در تلگرام</h3>
             <p className="a-card-desc">
-              لیست‌های منتشرشده (متن و فایل اکسل، با قیمت) به گروه انتخابی فرستاده می‌شوند. مدیران مجاز می‌توانند فایل اکسل قیمت را
+              لیست‌های منتشرشده (تصویر با قالب روز تا ساعت ۱۶ و قالب شب بعد از آن، و فایل اکسل، با قیمت) به گروه انتخابی فرستاده می‌شوند. مدیران مجاز می‌توانند فایل اکسل قیمت را
               برای ربات بفرستند؛ ربات پیش‌نمایش تغییرها را نشان می‌دهد و با «اعمال» ثبت می‌کند. دستورهای ربات: /prices و /publish_prices
             </p>
           </div>
@@ -189,6 +259,11 @@ export function PriceListsPage() {
             <span className="a-label">برندها {list.brandNames.length ? `(${formatNumber(list.brandNames.length)})` : '(هیچ‌کدام = همهٔ برندها)'}</span>
             <Chips options={brandOptions} value={list.brandNames} onChange={(brandNames) => update(index, { brandNames })} />
           </div>
+          <ImagePreview
+            listId={list.id}
+            title={list.title}
+            available={Boolean(query.data?.config.lists.some((saved) => saved.id === list.id && saved.enabled))}
+          />
         </section>
       ))}
 
