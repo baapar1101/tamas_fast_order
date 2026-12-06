@@ -460,6 +460,7 @@ export async function configureCustomerTelegramWebhook(webhookUrl: string): Prom
     { command: 'start', description: 'منوی اصلی' },
     { command: 'login', description: 'ورود یا ثبت‌نام با کد پیامکی' },
     { command: 'products', description: 'دسته‌بندی محصولات' },
+    { command: 'brands', description: 'محصولات هر برند' },
     { command: 'search', description: 'جستجوی کالا' },
     { command: 'cart', description: 'سبد خرید و ثبت سفارش' },
     { command: 'orders', description: 'سفارش‌های من' },

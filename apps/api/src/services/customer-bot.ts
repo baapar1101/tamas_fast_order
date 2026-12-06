@@ -4,6 +4,7 @@ import {
   creditApplicationWriteSchema,
   profileWriteSchema,
   type CatalogQuery,
+  type BrandDTO,
   type CategoryDTO,
   type CreditApplicationWrite,
   type CreditStatus,
@@ -162,6 +163,7 @@ export interface CustomerBotDeps {
   };
   catalog: {
     categories(): Promise<CategoryDTO[]>;
+    brands(): Promise<BrandDTO[]>;
     search(query: Partial<CatalogQuery>): Promise<{ groups: ProductGroupDTO[]; total: number; page: number; perPage: number }>;
     product(lookupId: string): Promise<{ product: ProductDTO; variants: ProductDTO[] } | null>;
   };
@@ -288,7 +290,7 @@ export async function handleCustomerBotInput(channel: BotChannel, input: BotInco
  * ------------------------------------------------------------------ */
 
 const COMMANDS: Record<string, string> = {
-  '/menu': 'm', '/products': 'cat', '/search': 's', '/cart': 'cart', '/orders': 'o', '/track': 't',
+  '/menu': 'm', '/products': 'cat', '/brands': 'br', '/search': 's', '/cart': 'cart', '/orders': 'o', '/track': 't',
   '/profile': 'pf', '/credit': 'cr', '/wallet': 'w', '/login': 'login', '/signup': 'login', '/help': 'help',
   '/cancel': 'x', '/prices': 'pl',
 };
@@ -323,6 +325,8 @@ async function onCallback(ctx: Ctx, data: string): Promise<void> {
     case 'lr': return resendOtp(ctx);
     case 'cat': return showCategories(ctx);
     case 'c': return showCategory(ctx, Number(args[0]));
+    case 'br': return showBrands(ctx, args[0] ? Number(args[0]) : undefined);
+    case 'b': return showBrand(ctx, Number(args[0]), args[1] ? Number(args[1]) : undefined);
     case 's': setStep(ctx, { kind: 'search' }); return send(ctx, '🔎 نام کالا، برند یا مدل گوشی را بنویسید:', { buttons: [CANCEL_ROW] });
     case 'pg': return showBrowsePage(ctx, Math.max(1, Number(args[0]) || 1));
     case 'p': return showProduct(ctx, args[0] ?? '');
@@ -500,8 +504,8 @@ function mainMenuButtons(ctx: Ctx): BotButtons {
   const site: BotButton = { text: '🌐 ورود به فروشگاه', url: ctx.channel.siteUrl };
   const rows: BotButtons = ctx.user
     ? [
-      [btn('🛍 محصولات', 'cat'), btn('🔎 جستجو', 's')],
-      [btn('📋 لیست قیمت', 'pl')],
+      [btn('🛍 محصولات', 'cat'), btn('🏷 برندها', 'br')],
+      [btn('🔎 جستجو', 's'), btn('📋 لیست قیمت', 'pl')],
       [btn('🛒 سبد خرید', 'cart'), btn('📦 سفارش‌های من', 'o')],
       [btn('📍 پیگیری سفارش', 't'), btn('💳 کیف پول', 'w')],
       [btn('👤 حساب و مدارک', 'pf'), btn('🧾 اعتبار خرید', 'cr')],
@@ -509,8 +513,8 @@ function mainMenuButtons(ctx: Ctx): BotButtons {
       [btn('❓ راهنما', 'help'), site],
     ]
     : [
-      [btn('🛍 محصولات', 'cat'), btn('🔎 جستجو', 's')],
-      [btn('📋 لیست قیمت', 'pl')],
+      [btn('🛍 محصولات', 'cat'), btn('🏷 برندها', 'br')],
+      [btn('🔎 جستجو', 's'), btn('📋 لیست قیمت', 'pl')],
       [btn('🔑 ورود / ثبت‌نام', 'login')],
       [btn('❓ راهنما', 'help'), site],
     ];
@@ -539,6 +543,7 @@ async function showHelp(ctx: Ctx): Promise<void> {
     '',
     '🔑 /login — ورود یا ثبت‌نام با کد پیامکی',
     '🛍 /products — دسته‌بندی محصولات',
+    '🏷 /brands — محصولات هر برند',
     '🔎 /search — جستجوی کالا (یا فقط نام کالا را بنویسید)',
     '🛒 /cart — سبد خرید و ثبت سفارش',
     '📦 /orders — سفارش‌های من',
@@ -748,14 +753,51 @@ async function showCategories(ctx: Ctx): Promise<void> {
   for (let index = 0; index < categories.length; index += 2) {
     buttons.push(categories.slice(index, index + 2).map((category) => btn(category.faName || category.name, `c:${category.id}`)));
   }
-  buttons.push([btn('🔎 جستجو', 's')], MENU_ROW);
+  buttons.push([btn('🏷 برندها', 'br'), btn('🔎 جستجو', 's')], MENU_ROW);
   return send(ctx, '<b>🛍 دسته‌بندی محصولات</b>\n\nیک دسته را انتخاب کنید یا نام کالا را بنویسید.', { buttons });
 }
 
 async function showCategory(ctx: Ctx, id: number): Promise<void> {
   const category = (await ctx.deps.catalog.categories()).find((item) => item.id === id);
   if (!category) return showCategories(ctx);
-  return startBrowse(ctx, { category: category.name, page: 1 });
+  return startBrowse(ctx, { category: category.name, categoryId: category.id, categoryLabel: category.faName || category.name, page: 1 });
+}
+
+const brandLabel = (brand: Pick<BrandDTO, 'name' | 'faName'>) => brand.faName || brand.name;
+
+/** Brands that have something to sell; inside a category, only that category's brands. */
+async function showBrands(ctx: Ctx, categoryId?: number): Promise<void> {
+  let brands = (await ctx.deps.catalog.brands()).filter((brand) => (brand.productCount ?? 1) > 0);
+  let category: CategoryDTO | undefined;
+  if (categoryId) {
+    category = (await ctx.deps.catalog.categories()).find((item) => item.id === categoryId);
+    const names = new Set((category?.brandNames ?? []).map((name) => name.trim().toLowerCase()));
+    if (names.size) brands = brands.filter((brand) => names.has(brand.faName.trim().toLowerCase()) || names.has(brand.name.trim().toLowerCase()));
+  }
+  brands = brands.slice(0, 40);
+  if (!brands.length) {
+    return send(ctx, 'فعلاً برندی با کالای موجود نیست.', { buttons: [[btn('🛍 دسته‌بندی‌ها', 'cat')], MENU_ROW] });
+  }
+  const suffix = category ? `:${category.id}` : '';
+  const buttons: BotButtons = [];
+  for (let index = 0; index < brands.length; index += 2) {
+    buttons.push(brands.slice(index, index + 2).map((brand) => btn(brandLabel(brand), `b:${brand.id}${suffix}`)));
+  }
+  buttons.push(category ? [btn(`↩️ همهٔ ${category.faName || category.name}`, `c:${category.id}`)] : [btn('🛍 دسته‌بندی‌ها', 'cat'), btn('🔎 جستجو', 's')], MENU_ROW);
+  const title = category ? `🏷 برندهای ${escapeHtml(category.faName || category.name)}` : '🏷 برندها';
+  return send(ctx, `<b>${title}</b>\n\nیک برند را انتخاب کنید.`, { buttons });
+}
+
+async function showBrand(ctx: Ctx, brandId: number, categoryId?: number): Promise<void> {
+  const brand = (await ctx.deps.catalog.brands()).find((item) => item.id === brandId);
+  if (!brand) return showBrands(ctx, categoryId);
+  const category = categoryId ? (await ctx.deps.catalog.categories()).find((item) => item.id === categoryId) : undefined;
+  return startBrowse(ctx, {
+    brand: brand.name || brand.faName,
+    brandLabel: brandLabel(brand),
+    ...(category ? { category: category.name, categoryId: category.id, categoryLabel: category.faName || category.name } : {}),
+    page: 1,
+  });
 }
 
 async function startBrowse(ctx: Ctx, browse: NonNullable<BotSession['browse']>): Promise<void> {
@@ -769,11 +811,12 @@ async function showBrowsePage(ctx: Ctx, page: number): Promise<void> {
   ctx.session.browse = browse;
   ctx.dirty = true;
   const result = await ctx.deps.catalog.search({
-    q: browse.q, category: browse.category, page, perPage: BOT_PAGE_SIZE,
+    q: browse.q, category: browse.category, ...(browse.brand ? { brands: [browse.brand] } : {}), page, perPage: BOT_PAGE_SIZE,
   });
-  const title = browse.q ? `نتایج «${escapeHtml(browse.q)}»` : browse.category ? escapeHtml(browse.category) : 'محصولات';
+  const scope = [browse.categoryLabel ?? browse.category, browse.brandLabel ?? browse.brand].filter(Boolean).map((part) => escapeHtml(part)).join(' · ');
+  const title = browse.q ? `نتایج «${escapeHtml(browse.q)}»` : scope || 'محصولات';
   if (!result.groups.length) {
-    return send(ctx, `${title}\n\nکالایی پیدا نشد. نام دیگری را امتحان کنید.`, { buttons: [[btn('🛍 دسته‌بندی‌ها', 'cat'), btn('🔎 جستجو', 's')], MENU_ROW] });
+    return send(ctx, `${title}\n\nکالایی پیدا نشد. نام دیگری را امتحان کنید.`, { buttons: [[btn('🛍 دسته‌بندی‌ها', 'cat'), btn('🏷 برندها', 'br')], MENU_ROW] });
   }
   const pages = Math.max(1, Math.ceil(result.total / BOT_PAGE_SIZE));
   const showPrice = canSeePrices(ctx);
@@ -786,6 +829,12 @@ async function showBrowsePage(ctx: Ctx, page: number): Promise<void> {
   if (page > 1) nav.push(btn('◀️ قبلی', `pg:${page - 1}`));
   if (page < pages) nav.push(btn('بعدی ▶️', `pg:${page + 1}`));
   if (nav.length) buttons.push(nav);
+  // Inside a category: narrow it to one brand, or clear that filter again.
+  if (browse.categoryId && !browse.q) {
+    buttons.push(browse.brand
+      ? [btn('✖️ حذف فیلتر برند', `c:${browse.categoryId}`), btn('🏷 برند دیگر', `br:${browse.categoryId}`)]
+      : [btn('🏷 فیلتر برند', `br:${browse.categoryId}`)]);
+  }
   buttons.push([btn('🛒 سبد خرید', 'cart'), btn('🛍 دسته‌بندی‌ها', 'cat')], MENU_ROW);
   const priceNote = showPrice ? '' : '\n🔒 قیمت‌ها پس از ورود و تأیید حساب همکاری نمایش داده می‌شوند.';
   return send(ctx, `<b>${title}</b>\n${faNumber(result.total)} مدل — صفحه ${faNumber(page)} از ${faNumber(pages)}${priceNote}\n\nروی کالا بزنید تا رنگ‌های موجود را ببینید.`, { buttons });

@@ -147,11 +147,21 @@ function createShop(options: { users?: UserRow[]; products?: ProductDTO[]; quote
       verify: async (_phone, code) => code === '12345',
     },
     catalog: {
-      categories: async () => [{ id: 3, name: 'Case', faName: 'قاب', iconUrl: null, sortOrder: 0, brandNames: [], productCount: products.size }],
+      categories: async () => [
+        { id: 3, name: 'Case', faName: 'قاب', iconUrl: null, sortOrder: 0, brandNames: [], productCount: products.size },
+        { id: 4, name: 'Mobile', faName: 'گوشی موبایل', iconUrl: null, sortOrder: 1, brandNames: ['سامسونگ', 'شیائومی'], productCount: products.size },
+      ],
+      brands: async () => [
+        { id: 1, name: 'Samsung', faName: 'سامسونگ', iconUrl: null, sortOrder: 0, productCount: 1 },
+        { id: 2, name: 'Xiaomi', faName: 'شیائومی', iconUrl: null, sortOrder: 1, productCount: 1 },
+        { id: 3, name: 'Apple', faName: 'اپل', iconUrl: null, sortOrder: 2, productCount: 1 },
+        { id: 4, name: 'Nokia', faName: 'نوکیا', iconUrl: null, sortOrder: 3, productCount: 0 },
+      ],
       async search(query) {
         const rows = [...products.values()].filter((row) => (!query.q || row.title.includes(query.q))
           && (!query.blackFriday || row.ribbon === BLACK_FRIDAY_RIBBON)
-          && (!query.category || row.categoryName === query.category));
+          && (!query.category || row.categoryName === query.category)
+          && (!query.brands?.length || query.brands.includes(row.brandName ?? '')));
         return {
           groups: rows.map((row) => ({ key: row.title, title: row.title, imageUrl: null, promotion: false, minPrice: row.price, variants: [row] })),
           total: rows.length, page: query.page ?? 1, perPage: query.perPage ?? 8,
@@ -607,4 +617,37 @@ test('price list images go to approved partners only', async () => {
   const [sent] = await partner.tap('pl');
   assert.deepEqual(partner.images, ['mobile-day.jpg']);
   assert.match(sent!.text, /لیست قیمت موبایل/);
+});
+
+test('brands: browse each brand\'s products, and narrow a category to one brand', async () => {
+  const shop = createShop({ products: [
+    product(1, { title: 'Galaxy A17', brandName: 'Samsung', categoryName: 'Mobile' }),
+    product(2, { title: 'Redmi 15', brandName: 'Xiaomi', categoryName: 'Mobile' }),
+    product(3, { title: 'iPhone 16', brandName: 'Apple', categoryName: 'Mobile' }),
+  ] });
+  const chat = createChat(shop);
+  const [menu] = await chat.say('/start');
+  assert.ok(buttonData(menu!.options?.buttons).includes(`${BOT_CALLBACK_PREFIX}br`));
+
+  const [brands] = await chat.say('/brands');
+  const labels = (brands!.options?.buttons ?? []).flat().map((button) => button.text);
+  assert.ok(labels.includes('سامسونگ') && labels.includes('اپل'));
+  assert.ok(!labels.includes('نوکیا'), 'brands with nothing in stock are hidden');
+
+  const [samsung] = await chat.tap(findButton(brands!, 'سامسونگ'));
+  assert.match(samsung!.text, /سامسونگ/);
+  const models = (samsung!.options?.buttons ?? []).flat().map((button) => button.text);
+  assert.ok(models.some((text) => text.includes('Galaxy A17')));
+  assert.ok(!models.some((text) => text.includes('Redmi') || text.includes('iPhone')));
+
+  const [category] = await chat.tap('c:4');
+  assert.equal((category!.options?.buttons ?? []).flat().filter((button) => button.data?.startsWith(`${BOT_CALLBACK_PREFIX}p:`)).length, 3);
+  const [inCategory] = await chat.tap(findButton(category!, 'فیلتر برند'));
+  const categoryBrands = (inCategory!.options?.buttons ?? []).flat().map((button) => button.text);
+  assert.ok(categoryBrands.includes('شیائومی') && !categoryBrands.includes('اپل'), 'only the category\'s brands');
+  const [xiaomi] = await chat.tap(findButton(inCategory!, 'شیائومی'));
+  assert.match(xiaomi!.text, /گوشی موبایل · شیائومی/);
+  assert.ok((xiaomi!.options?.buttons ?? []).flat().some((button) => button.text.includes('Redmi 15')));
+  const [cleared] = await chat.tap(findButton(xiaomi!, 'حذف فیلتر برند'));
+  assert.equal((cleared!.options?.buttons ?? []).flat().filter((button) => button.data?.startsWith(`${BOT_CALLBACK_PREFIX}p:`)).length, 3);
 });

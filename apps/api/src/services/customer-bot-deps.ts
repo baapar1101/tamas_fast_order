@@ -4,7 +4,7 @@ import { db } from '../db/client.js';
 import { creditCheques, customerBotSessions, users, walletAccounts } from '../db/schema.js';
 import { findOrCreateUser, type UserRow } from './auth.js';
 import { quoteCartPaymentTerms } from './cart-quote.js';
-import { findProductByPublicId, listCategories, queryProducts } from './catalog.js';
+import { findProductByPublicId, listBrands, listCategories, queryProducts } from './catalog.js';
 import { hasFreshCreditReport, latestCreditApplication, storeCreditReport, submitCreditApplication } from './credit-applications.js';
 import { saveCustomerProfile, verifyCustomerIdentity } from './customer-profile.js';
 import { BOT_SESSION_TTL_MS, parseBotPaymentMethods, type BotSession } from './customer-bot-model.js';
@@ -55,6 +55,7 @@ export function createCustomerBotDeps(): CustomerBotDeps {
     },
     catalog: {
       categories: () => listCategories(),
+      brands: () => listBrands(),
       search: (query) => queryProducts(catalogQuerySchema.parse({ inStock: true, sort: 'featured', ...stripUndefined(query) })),
       product: (lookupId) => findProductByPublicId(lookupId),
     },

@@ -110,7 +110,16 @@ export interface BotCheckoutDraft {
 
 export interface BotSession {
   step?: BotStep;
-  browse?: { q?: string; category?: string; page: number };
+  browse?: {
+    q?: string;
+    category?: string;
+    categoryId?: number;
+    categoryLabel?: string;
+    /** Brand filter: the brand's name as the catalog knows it, and its label for titles. */
+    brand?: string;
+    brandLabel?: string;
+    page: number;
+  };
   checkout?: BotCheckoutDraft;
   credit?: BotCreditDraft;
   otpWindow?: { start: number; count: number };
