@@ -1,5 +1,8 @@
 export interface ProductIdentityInput {
   productId?: string | null;
+  parentProductId?: string | null;
+  categoryId?: number | null;
+  brandId?: number | null;
   sku?: string | null;
   title?: string | null;
   model?: string | null;

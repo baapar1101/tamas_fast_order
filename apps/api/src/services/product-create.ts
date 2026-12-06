@@ -1,10 +1,11 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import { isPhoneProduct, type ProductWrite } from '@tamas/shared';
-import { db } from '../db/client.js';
+import { isPhoneProduct, toLatinDigits, type ProductWrite } from '@tamas/shared';
+import { db, type Db } from '../db/client.js';
 import { brands, categories, products } from '../db/schema.js';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, conflict } from '../lib/errors.js';
 import { buildSearchText } from './catalog.js';
 import { enqueueCrmProductSync } from './crm-product-sync.js';
+import { duplicateProductMessage, loadDuplicateCandidates, matchProductDuplicate } from './product-duplicates.js';
 
 type TaxonomyTable = typeof categories | typeof brands;
 
@@ -85,44 +86,60 @@ export async function basketCategoryFor(type: string): Promise<number | null> {
   return basket.id;
 }
 
-const phoneTitleKey = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+const phoneTitleKey = (value: string) => toLatinDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** Form and spreadsheet creates share one parent when the full phone identity agrees. */
-async function insertWithPhoneParent(values: typeof products.$inferInsert) {
-  const { categoryId, brandId, title, model, type, parentProductId } = values;
-  if (!categoryId || !brandId || type !== 'physical' || parentProductId || !/\d+\s*\/\s*\d+/.test(title)) {
-    return db.insert(products).values(values).returning();
-  }
-
+export async function isPhoneCategory(categoryId: number | null | undefined): Promise<boolean> {
+  if (!categoryId) return false;
   const [category] = await db.select({ categoryName: categories.name, categoryFaName: categories.faName })
     .from(categories).where(eq(categories.id, categoryId));
-  if (!category || !isPhoneProduct(category)) return db.insert(products).values(values).returning();
+  return Boolean(category && isPhoneProduct(category));
+}
 
+/** Form and spreadsheet creates share one parent when the full phone identity agrees. */
+async function insertWithPhoneParent(values: typeof products.$inferInsert, checkDuplicates: boolean) {
+  const { categoryId, brandId, title, model, type, parentProductId } = values;
+  const phoneVariants = type === 'physical' && await isPhoneCategory(categoryId);
+  const insert = async (executor: Pick<Db, 'insert' | 'select'>, product: typeof products.$inferInsert) => {
+    if (checkDuplicates) {
+      if (phoneVariants && product.parentProductId) {
+        // Serialize manual colour additions to the same model, even when their titles differ.
+        await executor.select({ id: products.id }).from(products).where(eq(products.productId, product.parentProductId)).for('update');
+      }
+      const duplicate = matchProductDuplicate(await loadDuplicateCandidates(executor), product, undefined, { phoneVariants });
+      if (duplicate) throw conflict(duplicateProductMessage(duplicate));
+    }
+    return executor.insert(products).values(product).returning();
+  };
+
+  if (phoneVariants && parentProductId && checkDuplicates) return db.transaction((tx) => insert(tx, values));
   const titleKey = phoneTitleKey(title);
+  if (!phoneVariants || !categoryId || !brandId || parentProductId || !/\d+\s*\/\s*\d+/.test(titleKey)) return insert(db, values);
+
   return db.transaction(async (tx) => {
     // Simultaneous colour imports must see the same root after the first insert commits.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([categoryId, brandId, titleKey])}, 0))`);
     const family = await tx.select({ productId: products.productId, parentProductId: products.parentProductId, model: products.model })
       .from(products).where(and(
-        eq(products.categoryId, categoryId), eq(products.brandId, brandId), eq(products.type, type), isNull(products.deletedAt),
-        sql`lower(regexp_replace(trim(${products.title}), '[[:space:]]+', ' ', 'g')) = ${titleKey}`,
+        eq(products.categoryId, categoryId), eq(products.brandId, brandId), eq(products.type, 'physical'), isNull(products.deletedAt),
+        sql`translate(lower(regexp_replace(trim(${products.title}), '[[:space:]]+', ' ', 'g')), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${titleKey}`,
       ));
     const [root, anotherRoot] = family.filter((row) => !row.parentProductId);
     const models = new Set([model, ...family.map((row) => row.model)].map((value) => phoneTitleKey(value ?? '')).filter(Boolean));
     const parent = root && !anotherRoot && models.size <= 1
       && family.every((row) => !row.parentProductId || row.parentProductId === root.productId) ? root.productId : null;
-    return tx.insert(products).values({ ...values, parentProductId: parent }).returning();
+    return insert(tx, { ...values, parentProductId: parent });
   });
 }
 
 /**
- * Inserts a validated product (title already formatted, duplicates already
- * ruled out) and queues it for the CRM. Callers handle tracking links,
- * catalogue cache and audit.
+ * Inserts a validated product (title already formatted) and queues it for the
+ * CRM. Manual creates check duplicates after resolving the variant parent.
+ * Callers handle tracking links, catalogue cache and audit.
  */
 export async function insertProductRecord(
   body: ProductWrite,
   ids: { categoryId: number | null; brandId: number | null; targetSiteUrl?: string | null },
+  options: { checkDuplicates?: boolean } = {},
 ): Promise<typeof products.$inferSelect> {
   const { categoryName: _c, brandName: _b, trackingLinks: _links, ...rest } = body;
   const [created] = await insertWithPhoneParent({
@@ -143,7 +160,7 @@ export async function insertProductRecord(
       body.sku,
       body.productId,
     ]),
-  });
+  }, options.checkDuplicates ?? false);
   if (!created) throw badRequest('ثبت محصول ناموفق بود.');
   await enqueueCrmProductSync(created.productId, 'create');
   return created;

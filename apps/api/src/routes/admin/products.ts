@@ -14,7 +14,7 @@ import { catalogExportScopeFilter, catalogExportScopeSchema } from '../../servic
 import { logAction } from '../../services/audit.js';
 import { enqueueCrmProductSync } from '../../services/crm-product-sync.js';
 import { changesProductIdentity, duplicateProductMessage, findProductDuplicate } from '../../services/product-duplicates.js';
-import { insertProductRecord, resolveProductCategory, resolveTaxonomy } from '../../services/product-create.js';
+import { insertProductRecord, isPhoneCategory, resolveProductCategory, resolveTaxonomy } from '../../services/product-create.js';
 import { importProductRows } from '../../services/product-import.js';
 import { attachProductPhotos, productIdsWithoutPhoto } from '../../services/product-photos.js';
 
@@ -226,13 +226,11 @@ const routes: FastifyPluginAsync = async (app) => {
   app.post('/admin/products', async (req) => {
     const body = productWriteSchema.parse(req.body);
     body.title = formatProductTitle(body.title);
-    const duplicate = await findProductDuplicate(body);
-    if (duplicate) throw conflict(duplicateProductMessage(duplicate));
 
+    const trackingLinks = await validateTrackingLinks(body.trackingLinks);
     const categoryId = await resolveProductCategory(body.categoryName, body.type);
     const brandId = await resolveTaxonomy(brands, body.brandName);
-    const trackingLinks = await validateTrackingLinks(body.trackingLinks);
-    const created = await insertProductRecord(body, { categoryId, brandId, targetSiteUrl: trackingLinks[0]?.url });
+    const created = await insertProductRecord(body, { categoryId, brandId, targetSiteUrl: trackingLinks[0]?.url }, { checkDuplicates: true });
     await replaceTrackingLinks(created.id, trackingLinks);
 
     invalidateCatalog();
@@ -260,8 +258,14 @@ const routes: FastifyPluginAsync = async (app) => {
     const [existing] = await db.select().from(products).where(eq(products.id, id)).limit(1);
     if (!existing) throw notFound('محصول پیدا نشد.');
 
-    if (changesProductIdentity(existing, body)) {
-      const duplicate = await findProductDuplicate({ ...existing, ...body }, id);
+    const type = body.type ?? existing.type;
+    const changesCategory = body.categoryName !== undefined || body.type === 'bundle' || (existing.type === 'bundle' && !existing.categoryId);
+    const categoryId = changesCategory ? await resolveProductCategory(body.categoryName, type) : existing.categoryId;
+    const brandId = body.brandName === undefined ? existing.brandId : await resolveTaxonomy(brands, body.brandName);
+    const identity = { ...body, categoryId, brandId };
+    if (changesProductIdentity(existing, identity)) {
+      const phoneVariants = type === 'physical' && await isPhoneCategory(categoryId);
+      const duplicate = await findProductDuplicate({ ...existing, ...identity }, id, { phoneVariants });
       if (duplicate) throw conflict(duplicateProductMessage(duplicate));
     }
 
@@ -270,14 +274,11 @@ const routes: FastifyPluginAsync = async (app) => {
     delete patch.trackingLinks;
     delete patch.categoryName;
     delete patch.brandName;
+    if (changesCategory) patch.categoryId = categoryId;
+    if (body.brandName !== undefined) patch.brandId = brandId;
     if (trackingLinks !== undefined) patch.targetSiteUrl = trackingLinks[0]?.url ?? null;
     if (body.kermanStock === null) patch.kermanStock = 0;
     if (body.tehranStock === null) patch.tehranStock = 0;
-
-    if (body.categoryName !== undefined || body.type === 'bundle' || (existing.type === 'bundle' && !existing.categoryId)) {
-      patch.categoryId = await resolveProductCategory(body.categoryName, body.type ?? existing.type);
-    }
-    if (body.brandName !== undefined) patch.brandId = await resolveTaxonomy(brands, body.brandName);
 
     const brandLabel =
       body.brandName ??

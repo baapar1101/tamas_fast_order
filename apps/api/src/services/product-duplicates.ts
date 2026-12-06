@@ -1,5 +1,5 @@
 import { isNull } from 'drizzle-orm';
-import { db } from '../db/client.js';
+import { db, type Db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import {
   normalizeProductIdentity,
@@ -18,14 +18,17 @@ export interface ProductDuplicate {
 }
 
 export type DuplicateCandidate = Pick<typeof products.$inferSelect,
-  'id' | 'productId' | 'sku' | 'title' | 'model' | 'color' | 'colorEn' | 'type' | 'digikalaLink'>;
+  'id' | 'productId' | 'parentProductId' | 'categoryId' | 'brandId' | 'sku' | 'title' | 'model' | 'color' | 'colorEn' | 'type' | 'digikalaLink'>;
 
 /** Every live product, in the shape the duplicate check needs (load once for bulk work). */
-export async function loadDuplicateCandidates(): Promise<DuplicateCandidate[]> {
-  return db
+export async function loadDuplicateCandidates(executor: Pick<Db, 'select'> = db): Promise<DuplicateCandidate[]> {
+  return executor
     .select({
       id: products.id,
       productId: products.productId,
+      parentProductId: products.parentProductId,
+      categoryId: products.categoryId,
+      brandId: products.brandId,
       sku: products.sku,
       title: products.title,
       model: products.model,
@@ -45,7 +48,11 @@ export interface DuplicateMatchOptions {
    * must not be matched by title, model or colour.
    */
   codesOnly?: boolean;
+  /** The caller has confirmed the incoming product belongs to the phone category. */
+  phoneVariants?: boolean;
 }
+
+const colorKeys = (row: ProductIdentityInput) => [row.color, row.colorEn].map(normalizeProductIdentity).filter(Boolean);
 
 /** Finds a logical duplicate among `rows` without confusing different colour/model variants. */
 export function matchProductDuplicate(
@@ -58,6 +65,8 @@ export function matchProductDuplicate(
   const sku = normalizeProductIdentity(input.sku);
   const sourceId = productSourceId(input.digikalaLink);
   const key = productIdentityKey(input);
+  const familyId = input.parentProductId || input.productId;
+  const colors = colorKeys(input);
 
   for (const row of rows) {
     if (row.id === excludeId) continue;
@@ -68,7 +77,12 @@ export function matchProductDuplicate(
       return { id: row.id, productId: row.productId, title: row.title, reason: 'sku' };
     }
     if (options.codesOnly) continue;
-    if (sourceId && productSourceId(row.digikalaLink) === sourceId) {
+    const samePhone = options.phoneVariants && input.categoryId === row.categoryId && input.brandId === row.brandId
+      && row.type === 'physical' && Boolean(familyId) && (row.parentProductId || row.productId) === familyId;
+    if (samePhone && colorKeys(row).some((color) => colors.includes(color))) {
+      return { id: row.id, productId: row.productId, title: row.title, reason: 'identity' };
+    }
+    if (sourceId && productSourceId(row.digikalaLink) === sourceId && !(samePhone && colors.length)) {
       return { id: row.id, productId: row.productId, title: row.title, reason: 'source' };
     }
     if (key && productIdentityKey(row) === key) {
@@ -78,7 +92,7 @@ export function matchProductDuplicate(
   return null;
 }
 
-const IDENTITY_FIELDS = ['productId', 'sku', 'title', 'model', 'color', 'colorEn', 'type', 'digikalaLink'] as const;
+const IDENTITY_FIELDS = ['productId', 'parentProductId', 'categoryId', 'brandId', 'sku', 'title', 'model', 'color', 'colorEn', 'type', 'digikalaLink'] as const;
 
 /**
  * Whether an edit touches what makes a product unique. A price or stock edit

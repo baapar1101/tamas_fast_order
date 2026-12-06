@@ -40,7 +40,7 @@ test('a broken saved config falls back to the safe default (off)', () => {
 });
 
 const candidate = (id: number, productId: string, sku: string | null, title: string): DuplicateCandidate => ({
-  id, productId, sku, title, model: null, color: 'مشکی', colorEn: null, type: 'physical', digikalaLink: null,
+  id, productId, parentProductId: null, categoryId: null, brandId: null, sku, title, model: null, color: 'مشکی', colorEn: null, type: 'physical', digikalaLink: null,
 });
 
 test('imports match products by SKU / code only, never by name', () => {

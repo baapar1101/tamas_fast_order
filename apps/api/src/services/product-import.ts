@@ -139,6 +139,9 @@ export async function importProductRows(
       candidates.push({
         id: created.id,
         productId: created.productId,
+        parentProductId: created.parentProductId,
+        categoryId: created.categoryId,
+        brandId: created.brandId,
         sku: created.sku,
         title: created.title,
         model: created.model,
