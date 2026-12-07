@@ -11,6 +11,7 @@ import { z } from 'zod';
  */
 export const POINTS_CAMPAIGN_SETTING_KEY = 'points_campaign';
 export const POINTS_LOTTERY_RULE = 'همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند، حتی بدون امتیاز، در قرعه‌کشی شانس برابر دارند.';
+export const YALDA_REWARD_EXPIRES_AT = '2027-01-20T20:30:00.000Z';
 const OLD_LOTTERY_RULE = 'بقیهٔ شرکت‌کنندگان در قرعه‌کشی هستند و هر امتیاز یک شانس است.';
 
 export const pointsCampaignWinnerSchema = z.object({
@@ -19,6 +20,7 @@ export const pointsCampaignWinnerSchema = z.object({
   phone: z.string(),
   points: z.number().int(),
   kind: z.enum(['first', 'lottery']),
+  creditAmount: z.number().int().nonnegative().optional(),
 });
 export type PointsCampaignWinner = z.infer<typeof pointsCampaignWinnerSchema>;
 
@@ -35,6 +37,7 @@ export type PointsCampaignDraw = z.infer<typeof pointsCampaignDrawSchema>;
 export const pointsCampaignConfigSchema = z.object({
   version: z.literal(1),
   enabled: z.boolean(),
+  theme: z.literal('yalda-1405').optional(),
   title: z.string().trim().min(1, 'عنوان کمپین را بنویسید.').max(80),
   subtitle: z.string().trim().max(240),
   /** ISO instants; points count for orders placed between them. */
@@ -99,6 +102,16 @@ export function pointsCampaignAcceptsOrders(config: PointsCampaignConfig, now: D
   return pointsCampaignPhase(config, now) === 'running';
 }
 
+/** The order discount is allocated across mobile and non-mobile goods in proportion to line value. */
+export function yaldaQualifyingSpend(eligibleSubtotal: number, subtotal: number, discount: number): number {
+  if (subtotal <= 0 || eligibleSubtotal <= 0) return 0;
+  return Number(BigInt(eligibleSubtotal) * BigInt(Math.max(0, subtotal - discount)) / BigInt(subtotal));
+}
+
+export function yaldaLotteryCredit(spend: number): number {
+  return Math.floor(spend / 4);
+}
+
 /** «۰۹۱۲***۴۵۶۷»: enough to recognise yourself, not enough to call someone. */
 export function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -124,6 +137,7 @@ export interface PointsCampaignShowcase {
   title: string;
   subtitle: string;
   phase: Exclude<PointsCampaignPhase, 'off'>;
+  theme?: PointsCampaignConfig['theme'];
   startsAt: string | null;
   endsAt: string | null;
   serverTime: string;

@@ -158,6 +158,7 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
         </div>
       </div>
 
+      <CampaignTab className="site-header-campaign-mobile" yaldaOnly />
       <FavoritesDialog open={favoritesOpen} onClose={() => setFavoritesOpen(false)} />
     </header>
   );

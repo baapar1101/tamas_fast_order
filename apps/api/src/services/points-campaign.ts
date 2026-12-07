@@ -7,6 +7,8 @@ import {
   parsePointsCampaignConfig,
   pointsCampaignPhase,
   publicFirstName,
+  yaldaLotteryCredit,
+  yaldaQualifyingSpend,
   type PointsCampaignConfig,
   type PointsCampaignDraw,
   type PointsCampaignShowcase,
@@ -15,6 +17,7 @@ import { db } from '../db/client.js';
 import { orderItems, orders, settings, users } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { getSetting, invalidateSettings } from './settings.js';
+import { grantYaldaCredit } from './yalda-reward.js';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Pick<typeof db, 'select'>;
@@ -49,16 +52,22 @@ export function savePointsCampaignConfig(next: PointsCampaignConfig): Promise<Po
       next.firstPrize !== current.firstPrize || next.lotteryPrize !== current.lotteryPrize ||
       next.lotteryWinners !== current.lotteryWinners
     )) throw badRequest('پس از اعلام برندگان، تاریخ و جایزه‌های کمپین قابل تغییر نیست.');
+    if (current.theme === 'yalda-1405' && current.startsAt && Date.now() >= Date.parse(current.startsAt) &&
+      (next.theme !== current.theme || next.startsAt !== current.startsAt || next.endsAt !== current.endsAt)) {
+      throw badRequest('بازهٔ یلدا پس از شروع قابل تغییر نیست.');
+    }
     const config = { ...next, draw: current.draw };
     return { config, result: config };
   });
 }
 
 /** Points per unit to freeze on an order line placed now: the product's points while the campaign runs. */
-export async function checkoutPointsFor(now: Date = new Date()): Promise<(productPoints: number) => number> {
-  const config = await getPointsCampaignConfig();
+export function checkoutCampaignAt(config: PointsCampaignConfig, now: Date) {
   const running = pointsCampaignPhase(config, now) === 'running';
-  return (productPoints) => (running ? Math.max(0, Math.trunc(productPoints)) : 0);
+  return {
+    yalda: running && config.theme === 'yalda-1405',
+    pointsFor: (productPoints: number) => running ? Math.max(0, Math.trunc(productPoints)) : 0,
+  };
 }
 
 export interface Standing {
@@ -69,6 +78,12 @@ export interface Standing {
   storeName: string;
   points: number;
   orders: number;
+}
+
+function orderInCampaign(start: Date, end: Date, yalda: boolean) {
+  return and(isNull(orders.deletedAt), gte(orders.createdAt, start), lt(orders.createdAt, end),
+    ne(orders.status, 'cancelled'), or(eq(orders.paymentStatus, 'paid'), eq(orders.status, 'delivered')),
+    yalda ? lt(orders.campaignQualifiedAt, end) : undefined);
 }
 
 /**
@@ -96,11 +111,7 @@ export async function campaignStandings(config: PointsCampaignConfig, reader: Re
     .where(and(
       eq(users.role, 'customer'),
       isNull(users.deletedAt),
-      isNull(orders.deletedAt),
-      gte(orders.createdAt, new Date(config.startsAt)),
-      lt(orders.createdAt, new Date(config.endsAt)),
-      ne(orders.status, 'cancelled'),
-      or(eq(orders.paymentStatus, 'paid'), eq(orders.status, 'delivered')),
+      orderInCampaign(new Date(config.startsAt), new Date(config.endsAt), config.theme === 'yalda-1405'),
     ))
     .groupBy(users.id)
     .having(sql`${points} > 0`)
@@ -119,7 +130,7 @@ const STANDINGS_TTL_MS = 2_000;
 let standingsCache: { key: string; at: number; rows: Promise<Standing[]> } | null = null;
 
 function cachedStandings(config: PointsCampaignConfig): Promise<Standing[]> {
-  const key = `${config.startsAt}|${config.endsAt}`;
+  const key = `${config.theme}|${config.startsAt}|${config.endsAt}`;
   const now = Date.now();
   if (standingsCache && standingsCache.key === key && now - standingsCache.at < STANDINGS_TTL_MS) return standingsCache.rows;
   const rows = campaignStandings(config);
@@ -138,6 +149,7 @@ export async function pointsCampaignShowcase(userId: number | null, now: Date = 
     title: config.title,
     subtitle: config.subtitle,
     phase,
+    theme: config.theme,
     startsAt: config.startsAt,
     endsAt: config.endsAt,
     serverTime: now.toISOString(),
@@ -153,7 +165,9 @@ export async function pointsCampaignShowcase(userId: number | null, now: Date = 
       phone: maskPhone(row.phone),
       points: row.points,
     })),
-    me: userId ? { rank: index >= 0 ? index + 1 : null, points: index >= 0 ? standings[index]!.points : 0 } : null,
+    me: userId && (config.theme !== 'yalda-1405' || phase === 'running')
+      ? { rank: index >= 0 ? index + 1 : null, points: index >= 0 ? standings[index]!.points : 0 }
+      : null,
     winners: config.draw
       ? config.draw.winners.map((winner) => ({ name: publicFirstName(winner.name), phone: maskPhone(winner.phone), points: winner.points, kind: winner.kind }))
       : null,
@@ -171,6 +185,25 @@ export async function countLotteryEntrants(config: PointsCampaignConfig, now = n
   return row?.count ?? 0;
 }
 
+async function awardYaldaLotteryCredit(tx: Transaction, userId: number, startsAt: Date, endsAt: Date): Promise<number> {
+  const rows = await tx.select({
+    subtotal: orders.subtotal,
+    total: orders.total,
+    discount: orders.discountAmount,
+    eligibleSubtotal: sql<number>`sum(${orderItems.price} * ${orderItems.qty})`.mapWith(Number),
+  })
+    .from(orders)
+    .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
+    .where(and(eq(orders.userId, userId), eq(orderItems.yaldaNonMobile, true), orderInCampaign(startsAt, endsAt, true)))
+    .groupBy(orders.id);
+  const spend = rows.reduce((sum, row) => sum + yaldaQualifyingSpend(
+    row.eligibleSubtotal, row.subtotal, Math.max(row.discount, row.subtotal - row.total),
+  ), 0);
+  const amount = yaldaLotteryCredit(spend);
+  await grantYaldaCredit(tx, userId, startsAt, amount);
+  return amount;
+}
+
 /** First place is settled by score. The separate lottery includes first place and customers without points. */
 export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampaignDraw> {
   return changeCampaign(async (config, tx) => {
@@ -185,6 +218,16 @@ export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampai
     const points = new Map(standings.map((row) => [row.userId, row.points]));
     const lottery = drawUniform(eligible, config.lotteryWinners, (size) => randomInt(size));
     if (!first && !lottery.length) throw badRequest('مشتری واجد شرایط برای جایزه یا قرعه‌کشی پیدا نشد.');
+    const lotteryWinners = [];
+    for (const row of lottery) {
+      const creditAmount = config.theme === 'yalda-1405' && config.startsAt && config.endsAt
+        ? await awardYaldaLotteryCredit(tx, row.userId, new Date(config.startsAt), new Date(config.endsAt))
+        : undefined;
+      lotteryWinners.push({
+        userId: row.userId, name: `${row.name ?? ''} ${row.lastName ?? ''}`.trim(), phone: row.phone,
+        points: points.get(row.userId) ?? 0, kind: 'lottery' as const, creditAmount,
+      });
+    }
     const draw: PointsCampaignDraw = {
       drawnAt: now.toISOString(),
       entrants: eligible.length,
@@ -192,10 +235,7 @@ export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampai
       lotteryMode: 'all-customers',
       winners: [
         ...(first ? [{ userId: first.userId, name: `${first.name} ${first.lastName}`.trim(), phone: first.phone, points: first.points, kind: 'first' as const }] : []),
-        ...lottery.map((row) => ({
-          userId: row.userId, name: `${row.name ?? ''} ${row.lastName ?? ''}`.trim(), phone: row.phone,
-          points: points.get(row.userId) ?? 0, kind: 'lottery' as const,
-        })),
+        ...lotteryWinners,
       ],
     };
     return { config: { ...config, draw }, result: draw };

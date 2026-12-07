@@ -12,6 +12,7 @@ import { MobileAppNavigation, type MobileAppTab } from './MobileAppNavigation';
 import { SiteHeader } from './SiteHeader';
 import { StoreFooter } from './StoreFooter';
 import { DocumentRequestsNotice } from './DocumentRequestsPage';
+import { YaldaAccountStanding } from './pointsCampaign';
 import './storefront.css';
 import './shopping-flow.css';
 import './account-page.css';
@@ -230,6 +231,7 @@ export function AccountLayout() {
               </aside>
 
               <div className="account-content">
+                {user.role === 'customer' && <YaldaAccountStanding />}
                 <DocumentRequestsNotice />
                 <Outlet context={{ returnTo } satisfies AccountOutletContext} />
               </div>

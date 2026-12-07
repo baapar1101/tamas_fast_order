@@ -21,6 +21,7 @@ const routes: FastifyPluginAsync = async (app) => {
       ok: true,
       wallet: result.wallet,
       transactions: result.entries,
+      yaldaCredit: result.yaldaCredit,
       total: result.total,
       page: q.page,
       perPage: q.perPage,

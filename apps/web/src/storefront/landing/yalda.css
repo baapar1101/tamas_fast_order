@@ -1,0 +1,91 @@
+.tg-store.yalda-page {
+  --yalda-wine: #86213b;
+  --yalda-paper: #fff8ee;
+  --yalda-card: #fffdf7;
+  --yalda-border: #ead8c8;
+  background: var(--yalda-paper);
+}
+
+.campaign-action {
+  background: #7c3aed;
+  color: var(--ds-on-interactive);
+}
+
+:root[data-theme='dark'] .tg-store.yalda-page {
+  --yalda-paper: #201015;
+  --yalda-card: #301a23;
+  --yalda-border: #553641;
+}
+
+.yalda-page .campaign-hero {
+  background: #240910 url('/assets/slides/yalda-1405.webp') left center / cover no-repeat;
+}
+
+.yalda-page .campaign-hero-inner {
+  min-height: clamp(360px, 34vw, 520px);
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  text-align: start;
+  gap: var(--ds-space-6);
+}
+
+.yalda-page .campaign-hero h1 {
+  max-width: 15ch;
+  color: #fff0d4;
+  font-size: clamp(2.5rem, 5.3vw, 5.2rem);
+  line-height: 1.26;
+  text-wrap: balance;
+}
+
+.yalda-page .campaign-hero [role='timer'] > div {
+  border-color: rgb(255 226 181 / 36%);
+  background-color: rgb(35 8 15 / 66%);
+}
+
+.yalda-page .campaign-hero [role='timer'] span {
+  color: #fff0d4;
+}
+
+.yalda-page .yalda-shop-link {
+  display: inline-flex;
+  min-height: var(--ds-control-h-md);
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--ds-space-4);
+  border-radius: var(--ds-radius-md);
+  background: #f1cb89;
+  padding-inline: var(--ds-space-5);
+  color: #39151a;
+  font-weight: var(--ds-weight-bold);
+}
+
+.yalda-page :is(.campaign-panel, .campaign-product) {
+  border-color: var(--yalda-border);
+  background: var(--yalda-card);
+}
+
+.yalda-page .campaign-product:hover {
+  border-color: #b77282;
+}
+
+.yalda-page :is(.campaign-product-score, .campaign-action) {
+  background: var(--yalda-wine);
+  color: #fff7e9;
+}
+
+.yalda-page :is(.campaign-action, .yalda-shop-link):hover {
+  filter: brightness(1.12);
+}
+
+@media (max-width: 767px) {
+  .yalda-page .campaign-hero {
+    background-image: linear-gradient(90deg, rgb(36 9 16 / 38%), rgb(36 9 16 / 96%) 86%),
+      url('/assets/slides/yalda-1405.webp');
+    background-position: 36% center;
+  }
+  .yalda-page .campaign-hero [role='timer'] > div {
+    min-width: 3.3rem;
+    padding-inline: var(--ds-space-2);
+  }
+}

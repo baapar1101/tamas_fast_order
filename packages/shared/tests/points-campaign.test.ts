@@ -7,6 +7,8 @@ import {
   parsePointsCampaignConfig,
   pointsCampaignPhase,
   publicFirstName,
+  yaldaLotteryCredit,
+  yaldaQualifyingSpend,
 } from '../src/points-campaign.js';
 
 describe('points campaign', () => {
@@ -39,5 +41,14 @@ describe('points campaign', () => {
     assert.equal(new Set(all.map((p) => p.id)).size, 3);
     assert.deepEqual(people.map((p) => p.id), [1, 2, 3], 'the original standings retain their order');
     assert.deepEqual(drawUniform([], 3, () => { throw new Error('no tickets'); }), []);
+  });
+
+  it('calculates the Yalda wallet prize on net non-mobile purchases', () => {
+    const netNonMobile = yaldaQualifyingSpend(3_000_000, 4_000_000, 200_000);
+    assert.equal(netNonMobile, 2_850_000);
+    assert.equal(yaldaLotteryCredit(netNonMobile), 712_500);
+    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 0);
+    assert.equal(yaldaQualifyingSpend(100, 100, 120), 0);
+    assert.equal(yaldaLotteryCredit(11), 2);
   });
 });

@@ -241,7 +241,7 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
           ))}
         </nav>
         <Link to="/prices" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white lg:inline-block">لیست قیمت</Link>
-        <CampaignTab className="hidden lg:inline-flex" />
+        <CampaignTab className="landing-campaign-tab" />
         <form onSubmit={submit} role="search" className="relative ms-auto hidden min-w-0 max-w-xs flex-1 md:block">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -273,6 +273,7 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
           </Link>
         </div>
       </div>
+      <CampaignTab className="landing-campaign-mobile" yaldaOnly />
     </header>
   );
 }

@@ -166,7 +166,8 @@ export function PointsCampaignPage() {
         <div className="a-card-head"><h3 className="a-card-title">تنظیمات کمپین</h3></div>
         <label className="flex items-center gap-2 mb-3">
           <input type="checkbox" checked={config.enabled} onChange={(e) => setConfig({ ...config, enabled: e.target.checked })} />
-          <strong>کمپین روشن است</strong> <span className="a-hint">(صفحهٔ کمپین و نشان امتیاز روی کالاها فقط وقتی روشن است دیده می‌شود)</span>
+          <strong>{config.theme === 'yalda-1405' ? 'اجرای زمان‌بندی یلدا' : 'کمپین روشن است'}</strong>
+          {config.theme === 'yalda-1405' && <span className="a-hint">ورود به یلدا و امتیازدهی در ساعت شروع فعال می‌شوند.</span>}
         </label>
         <div className="a-form-grid">
           <label className="a-field">
@@ -236,7 +237,9 @@ export function PointsCampaignPage() {
               <tbody>
                 {savedDraw.winners.map((winner) => (
                   <tr key={`${winner.kind}-${winner.userId}`}>
-                    <td>{winner.kind === 'first' ? `نفر اول: ${data.config.firstPrize || '—'}` : `قرعه‌کشی: ${data.config.lotteryPrize || '—'}`}</td>
+                    <td>{winner.kind === 'first' ? data.config.firstPrize || 'نفر اول' : winner.creditAmount == null
+                      ? data.config.lotteryPrize || 'قرعه‌کشی'
+                      : `${formatNumber(winner.creditAmount)} تومان اعتبار یلدا`}</td>
                     <td>{winner.name || '—'}</td>
                     <td className="a-ltr">{winner.phone}</td>
                     <td className="a-num">{formatNumber(winner.points)}</td>
@@ -279,7 +282,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. قرعه‌کشی برای ${formatNumber(data.config.lotteryWinners)} جایزه بین ${formatNumber(data.lotteryEntrants)} مشتری با شانس برابر انجام می‌شود و نتیجه یک بار منتشر می‌شود.`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. قرعه‌کشی برای ${formatNumber(data.config.lotteryWinners)} جایزه بین ${formatNumber(data.lotteryEntrants)} مشتری با شانس برابر انجام می‌شود. ${data.config.theme === 'yalda-1405' ? 'اعتبار خرید غیرموبایلی با ثبت نتیجه به کیف پول برنده اضافه می‌شود.' : 'نتیجه یک بار منتشر می‌شود.'}`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"

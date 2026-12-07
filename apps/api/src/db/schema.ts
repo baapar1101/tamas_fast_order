@@ -678,6 +678,7 @@ export const orders = pgTable(
     quantity: integer('quantity').notNull().default(1),
     status: orderStatusEnum('status').notNull().default('new'),
     paymentStatus: paymentStatusEnum('payment_status').notNull().default('unpaid'),
+    campaignQualifiedAt: timestamp('campaign_qualified_at', { withTimezone: true }),
     paymentMethod: varchar('payment_method', { length: 100 }),
     /** Snapshot of the selected payment rule. Accounting may confirm and correct the installment schedule. */
     paymentPlan: jsonb('payment_plan').$type<PaymentPlanQuote>(),
@@ -755,6 +756,7 @@ export const orderItems = pgTable(
     warehouse: warehouseEnum('warehouse').notNull().default('kerman'),
     /** Campaign points per unit, frozen at checkout (0 outside a running campaign). */
     campaignPoints: integer('campaign_points').notNull().default(0),
+    yaldaNonMobile: boolean('yalda_non_mobile').notNull().default(false),
   },
   (t) => [index('order_items_order_idx').on(t.orderId)],
 );
@@ -833,6 +835,26 @@ export const walletTransactions = pgTable(
     index('wallet_transactions_order_idx').on(t.orderId),
   ],
 );
+
+export const yaldaWalletCredits = pgTable(
+  'yalda_wallet_credits',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    campaignStart: timestamp('campaign_start', { withTimezone: true }).notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    remaining: bigint('remaining', { mode: 'number' }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex('yalda_wallet_credits_user_campaign_key').on(t.userId, t.campaignStart)],
+);
+
+export const yaldaWalletRedemptions = pgTable('yalda_wallet_redemptions', {
+  orderId: integer('order_id').primaryKey().references(() => orders.id, { onDelete: 'restrict' }),
+  creditId: integer('credit_id').notNull().references(() => yaldaWalletCredits.id, { onDelete: 'restrict' }),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+});
 
 /* ------------------------------------------------------------------ *
  * Payments & Transactions

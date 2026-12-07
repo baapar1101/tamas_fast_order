@@ -201,7 +201,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   const total = cartTotal(lines);
   const walletQuery = useQuery({
     queryKey: ['wallet', 'checkout', user?.id ?? null],
-    queryFn: () => api.get<{ wallet: { balance: number; isFrozen: boolean }; config: { enabled: boolean; orderPaymentEnabled: boolean } }>('/wallet'),
+    queryFn: () => api.get<{ wallet: { balance: number; isFrozen: boolean }; config: { enabled: boolean; orderPaymentEnabled: boolean }; yaldaCredit?: { balance: number } | null }>('/wallet'),
     enabled: Boolean(user),
   });
   const discountsQuery = useQuery({
@@ -210,8 +210,8 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
     enabled: Boolean(user),
   });
   const termsQuery = useQuery({
-    queryKey: ['payment-terms', 'quote', lines.map((line) => [line.productId, line.qty])],
-    queryFn: () => api.post<PaymentTermsQuoteResult>('/payment/terms/quote', {
+    queryKey: ['payment-terms', 'quote', user?.id ?? null, lines.map((line) => [line.productId, line.qty])],
+    queryFn: () => api.post<PaymentTermsQuoteResult & { yaldaCreditEligible?: boolean }>('/payment/terms/quote', {
       items: lines.map((line) => ({ productId: line.productId, qty: line.qty })),
     }),
     enabled: lines.length > 0,
@@ -235,7 +235,9 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
       (m.id !== 'credit_weekly' || termsQuery.data?.audience === 'accessory')
   );
 
-  const canUseWallet = Boolean(walletQuery.data?.config.enabled && walletQuery.data.config.orderPaymentEnabled && !walletQuery.data.wallet.isFrozen && walletQuery.data.wallet.balance >= quotedBaseAmount);
+  const yaldaWalletAmount = termsQuery.data?.yaldaCreditEligible ? walletQuery.data?.yaldaCredit?.balance ?? 0 : 0;
+  const walletBalance = (walletQuery.data?.wallet.balance ?? 0) + yaldaWalletAmount;
+  const canUseWallet = Boolean(walletQuery.data?.config.enabled && walletQuery.data.config.orderPaymentEnabled && !walletQuery.data.wallet.isFrozen && walletBalance >= quotedBaseAmount);
 
   const selectedPlan = paymentPlans.find((plan) => plan.id === paymentMethod) ?? null;
   const selectedConfiguredMethod = availableMethods.some((m) => m.id === paymentMethod && (m.id !== 'wallet' || canUseWallet));
@@ -891,7 +893,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
                 <strong>{activeConfiguredMethod.label}</strong>
                 <p className="muted" style={{ fontSize: "var(--ds-text-caption)", margin: '6px 0 0' }}>
                   {activeConfiguredMethod.id === 'wallet' && walletQuery.data
-                    ? `موجودی: ${walletQuery.data.wallet.balance.toLocaleString('fa-IR')} تومان`
+                    ? `موجودی قابل استفاده: ${walletBalance.toLocaleString('fa-IR')} تومان${yaldaWalletAmount ? ' (با احتساب اعتبار یلدا)' : ''}`
                     : activeConfiguredMethod.desc}
                 </p>
                 {activeConfiguredMethod.instructions && <p style={{ fontSize: "var(--ds-text-caption)", margin: "var(--ds-space-2) 0 0", whiteSpace: 'pre-line', lineHeight: 1.7 }}>{activeConfiguredMethod.instructions}</p>}

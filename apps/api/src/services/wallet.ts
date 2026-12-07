@@ -2,6 +2,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { db, type Db } from '../db/client.js';
 import { walletAccounts, walletTransactions } from '../db/schema.js';
 import { badRequest, conflict } from '../lib/errors.js';
+import { redeemYaldaCredit, refundYaldaCredit, yaldaCreditBalance } from './yalda-reward.js';
 
 type DbClient = Db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Direction = 'credit' | 'debit';
@@ -70,22 +71,47 @@ export async function applyWalletTransaction(tx: DbClient, input: WalletMutation
 export async function walletSnapshot(userId: number, limit = 20, offset = 0) {
   return db.transaction(async (tx) => {
     const wallet = await ensureWallet(tx, userId);
-    const [entries, [total]] = await Promise.all([
+    const [entries, [total], yaldaCredit] = await Promise.all([
       tx.select().from(walletTransactions).where(eq(walletTransactions.userId, userId))
         .orderBy(desc(walletTransactions.createdAt)).limit(limit).offset(offset),
       tx.select({ n: sql<number>`count(*)::int` }).from(walletTransactions).where(eq(walletTransactions.userId, userId)),
+      yaldaCreditBalance(tx, userId),
     ]);
-    return { wallet, entries, total: Number(total?.n ?? 0) };
+    return { wallet, entries, total: Number(total?.n ?? 0), yaldaCredit };
   });
 }
 
-export async function refundWalletOrder(tx: DbClient, order: { id: number; userId: number | null; total: number; orderCode: string; paymentMethod: string | null }) {
+type WalletTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type WalletOrder = { id: number; userId: number | null; total: number; orderCode: string; paymentMethod: string | null };
+
+export async function payWalletOrder(tx: WalletTransaction, order: WalletOrder, userId: number, canUseYaldaCredit: boolean) {
+  const wallet = await ensureWallet(tx, userId);
+  if (wallet.isFrozen) throw conflict('کیف پول مسدود است. برای پیگیری با پشتیبانی تماس بگیرید.');
+  const creditUsed = canUseYaldaCredit ? await redeemYaldaCredit(tx, userId, order.id, order.total) : 0;
+  if (creditUsed > 0 && creditUsed === order.total) return;
+  await applyWalletTransaction(tx, {
+    userId,
+    direction: 'debit',
+    type: 'purchase',
+    amount: order.total - creditUsed,
+    orderId: order.id,
+    description: `پرداخت سفارش ${order.orderCode}`,
+    idempotencyKey: `order-purchase:${order.id}`,
+    ...(creditUsed > 0 && { metadata: { yaldaCreditUsed: creditUsed } }),
+  });
+}
+
+export async function refundWalletOrder(tx: WalletTransaction, order: WalletOrder) {
   if (order.paymentMethod !== 'wallet' || !order.userId) return null;
+  await ensureWallet(tx, order.userId);
+  const promotional = await refundYaldaCredit(tx, order.id);
+  const amount = order.total - promotional;
+  if (amount <= 0 && promotional > 0) return null;
   return applyWalletTransaction(tx, {
     userId: order.userId,
     direction: 'credit',
     type: 'refund',
-    amount: order.total,
+    amount,
     orderId: order.id,
     description: `بازگشت وجه سفارش ${order.orderCode}`,
     idempotencyKey: `order-refund:${order.id}`,

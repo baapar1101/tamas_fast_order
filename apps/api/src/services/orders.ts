@@ -11,16 +11,17 @@ import {
   tehranWeekWindow,
 } from '@tamas/shared';
 import { db } from '../db/client.js';
-import { discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users } from '../db/schema.js';
+import { discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users, yaldaWalletRedemptions } from '../db/schema.js';
 import { badRequest, conflict, notFound, profileIncomplete } from '../lib/errors.js';
 import { invalidateCatalog } from './catalog.js';
 import { missingProfileFields, type UserRow } from './auth.js';
 import { upsertOrderPayment } from './payments.js';
-import { applyWalletTransaction } from './wallet.js';
+import { payWalletOrder } from './wallet.js';
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
 import { getFlashSaleConfig } from './flash-sale.js';
-import { checkoutPointsFor } from './points-campaign.js';
+import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
+import { yaldaNonMobileProducts } from './yalda-reward.js';
 import { flashSalePrice } from '@tamas/shared';
 import { allocateInventory, type InventoryQuantities } from './inventory-policy.js';
 import { blackFridayCashSelectionAllowed, getPaymentTermsConfig, quotePaymentTerms, selectPaymentPlan } from './payment-terms.js';
@@ -143,7 +144,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
 
   const [paymentRouting, paymentTermsConfig] = await Promise.all([getPaymentRoutingConfig(), getPaymentTermsConfig()]);
   const campaignActive = (await getFestivalState()).onlyFestivalProducts;
-  const pointsFor = await checkoutPointsFor();
+  const campaignConfig = await getPointsCampaignConfig();
   const created = await db.transaction(async (tx) => {
     let rows = await tx
       .select()
@@ -173,6 +174,9 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       }
     }
 
+    const placedAt = new Date();
+    const { yalda, pointsFor } = checkoutCampaignAt(campaignConfig, placedAt);
+    const nonMobile = yalda || walletPayment ? await yaldaNonMobileProducts(tx, byId) : new Set<string>();
     let subtotal = 0;
     const toInsert: Array<typeof orderItems.$inferInsert> = [];
     const stockUpdates: Array<{ id: number; warehouse: Warehouse; qty: number }> = [];
@@ -211,6 +215,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           qty: line.qty,
           warehouse: line.warehouse,
           campaignPoints: pointsFor(product.campaignPoints),
+          yaldaNonMobile: yalda && nonMobile.has(product.productId),
         });
       } else {
         // Normal product stock validation
@@ -234,6 +239,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           qty: line.qty,
           warehouse: line.warehouse,
           campaignPoints: pointsFor(product.campaignPoints),
+          yaldaNonMobile: yalda && nonMobile.has(product.productId),
         });
         stockUpdates.push({ id: product.id, warehouse: line.warehouse, qty: line.qty });
       }
@@ -322,6 +328,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       .insert(orders)
       .values({
         orderCode: orderCode(),
+        createdAt: placedAt,
         userId: user.id,
         customerName,
         phone: user.phone,
@@ -375,15 +382,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       .returning();
 
     if (walletPayment) {
-      await applyWalletTransaction(tx, {
-        userId: user.id,
-        direction: 'debit',
-        type: 'purchase',
-        amount: total,
-        orderId: order.id,
-        description: `پرداخت سفارش ${order.orderCode}`,
-        idempotencyKey: `order-purchase:${order.id}`,
-      });
+      await payWalletOrder(tx, order, user.id, lines.every((line) => nonMobile.has(line.productId)));
     }
     await upsertOrderPayment(tx, order.id, user.id, total, order.paymentStatus, walletPayment ? 'wallet' : undefined);
 
@@ -518,7 +517,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
   previousTotal: number;
   previousItems: OrderItemRow[];
 }> {
-  const pointsFor = await checkoutPointsFor();
+  const campaignConfig = await getPointsCampaignConfig();
   const result = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
@@ -533,6 +532,12 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     if (order.paymentStatus === 'paid') {
       throw conflict('اقلام سفارش پرداخت‌شده قابل ویرایش نیست. ابتدا وضعیت پرداخت را اصلاح کنید.');
     }
+    if (order.paymentMethod === 'wallet') {
+      const [creditUsed] = await tx.select({ orderId: yaldaWalletRedemptions.orderId }).from(yaldaWalletRedemptions)
+        .where(eq(yaldaWalletRedemptions.orderId, orderId)).limit(1);
+      if (creditUsed) throw conflict('اقلام سفارش پرداخت‌شده با اعتبار یلدا قابل ویرایش نیست.');
+    }
+    const { yalda, pointsFor } = checkoutCampaignAt(campaignConfig, order.createdAt);
 
     const previousItems = await tx
       .select()
@@ -599,6 +604,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       previousQtyByKey.set(key, (previousQtyByKey.get(key) ?? 0) + item.qty);
     }
 
+    const nonMobile = yalda ? await yaldaNonMobileProducts(tx, productById) : new Set<string>();
     const replacementRows: Array<typeof orderItems.$inferInsert> = [];
     for (const [key, item] of desired) {
       const product = productById.get(item.productId);
@@ -619,6 +625,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
         qty: item.qty,
         warehouse: item.warehouse,
         campaignPoints: previous?.campaignPoints ?? pointsFor(product.campaignPoints),
+        yaldaNonMobile: previous?.yaldaNonMobile ?? (yalda && nonMobile.has(product.productId)),
       });
     }
 

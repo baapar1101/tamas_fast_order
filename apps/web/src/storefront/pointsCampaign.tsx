@@ -8,6 +8,7 @@ import { cn } from '../components/ui/cn';
 import './pointsCampaign.css';
 
 export const POINTS_CAMPAIGN_PATH = '/campaign';
+export const YALDA_PATH = '/yalda';
 const POINTS_CAMPAIGN_QUERY_KEY = ['points-campaign'];
 
 /**
@@ -21,7 +22,16 @@ export function usePointsCampaign() {
     queryFn: ({ signal }) => api.get<{ campaign: PointsCampaignShowcase | null }>('/catalog/points-campaign', undefined, signal),
     select: (data) => data.campaign,
     staleTime: 10_000,
-    refetchInterval: (query) => (query.state.data?.campaign?.phase === 'running' ? 15_000 : 5 * 60_000),
+    refetchInterval: (query) => {
+      const campaign = query.state.data?.campaign;
+      if (campaign?.phase === 'running') return 15_000;
+      if (campaign?.phase === 'upcoming' && campaign.startsAt) {
+        const elapsed = Date.now() - query.state.dataUpdatedAt;
+        const untilStart = Date.parse(campaign.startsAt) - Date.parse(campaign.serverTime) - elapsed;
+        return Math.max(1_000, Math.min(5 * 60_000, untilStart + 500));
+      }
+      return 5 * 60_000;
+    },
   });
 }
 
@@ -69,28 +79,50 @@ export function campaignVisible(campaign: PointsCampaignShowcase | null | undefi
 /** «+۱۵ امتیاز» on a product card while the campaign is visible. */
 export function PointsBadge({ points, className }: { points: number; className?: string }) {
   const { data: campaign } = usePointsCampaign();
-  if (points <= 0 || !campaignVisible(campaign)) return null;
+  if (!campaignVisible(campaign)) return null;
+  const yalda = campaign.theme === 'yalda-1405';
+  if (points <= 0 || (yalda && campaign.phase !== 'running')) return null;
   return (
-    <span className={cn('sell-badge points-badge', className)} title={`${campaign.title}: هر عدد ${formatNumber(points)} امتیاز`}>
+    <span className={cn('sell-badge points-badge', yalda && 'points-badge--yalda', className)} title={`${campaign.title}: هر عدد ${formatNumber(points)} امتیاز`}>
       ★ {formatNumber(points)} امتیاز
     </span>
   );
 }
 
 /** Header pill linking to the campaign page; hidden when the campaign is off or over without results. */
-export function CampaignTab({ className }: { className?: string }) {
+export function CampaignTab({ className, yaldaOnly }: { className?: string; yaldaOnly?: boolean }) {
   const { data: campaign } = usePointsCampaign();
   const location = useLocation();
   if (!campaign || campaign.phase === 'unscheduled' || (campaign.phase === 'ended' && !campaign.winners)) return null;
+  const yalda = campaign.theme === 'yalda-1405';
+  if ((yaldaOnly && !yalda) || (yalda && campaign.phase === 'upcoming')) return null;
+  const path = yalda ? YALDA_PATH : POINTS_CAMPAIGN_PATH;
   return (
     <Link
-      to={POINTS_CAMPAIGN_PATH}
-      className={cn('campaign-tab', className)}
-      aria-current={location.pathname === POINTS_CAMPAIGN_PATH ? 'page' : undefined}
+      to={path}
+      className={cn('campaign-tab', yalda && 'campaign-tab--yalda', className)}
+      aria-current={location.pathname === path ? 'page' : undefined}
     >
-      <span aria-hidden="true">🏆</span>
-      <span>{campaign.phase === 'ended' ? 'برندگان کمپین' : 'کمپین امتیاز'}</span>
+      {!yalda && <span aria-hidden="true">🏆</span>}
+      <span>{campaign.phase === 'ended' ? 'برندگان کمپین' : yalda ? 'ورود به یلدا' : 'کمپین امتیاز'}</span>
       {campaign.me && campaign.me.points > 0 && <span className="campaign-tab-points">{formatNumber(campaign.me.points)}</span>}
     </Link>
+  );
+}
+
+export function YaldaAccountStanding() {
+  const { data: campaign } = usePointsCampaign();
+  const running = campaign?.theme === 'yalda-1405' && campaign.phase === 'running';
+  useLivePointsCampaign(running);
+  if (!running || !campaign.me) return null;
+  return (
+    <section className="yalda-account-standing" aria-label="امتیاز یلدای من">
+      <div>
+        <p>امتیاز یلدای من</p>
+        <strong>{formatNumber(campaign.me.points)} امتیاز</strong>
+        {campaign.me.rank && <span> رتبهٔ {formatNumber(campaign.me.rank)}</span>}
+      </div>
+      <Link className="campaign-tab campaign-tab--yalda" to={YALDA_PATH}>جدول زندهٔ یلدا</Link>
+    </section>
   );
 }

@@ -11,6 +11,7 @@ import { quoteCartPaymentTerms } from '../services/cart-quote.js';
 import { createGatewayPayment } from '../services/gateway-payment.js';
 import { issueFirstPurchaseReward } from '../services/discounts.js';
 import { paymentReturnUrl } from '../lib/sites.js';
+import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-reward.js';
 
 const routes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
@@ -23,7 +24,13 @@ const routes: FastifyPluginAsync = async (app) => {
         qty: z.coerce.number().int().min(1).max(10_000),
       })).min(1).max(200),
     }).parse(req.body);
-    return { ok: true, ...(await quoteCartPaymentTerms(body.items)) };
+    const userId = req.currentUser?.id;
+    const [quote, credit] = await Promise.all([
+      quoteCartPaymentTerms(body.items),
+      userId ? yaldaCreditBalance(db, userId) : null,
+    ]);
+    const yaldaCreditEligible = Boolean(credit && await yaldaCartCanUseCredit([...new Set(body.items.map((item) => item.productId))]));
+    return { ok: true, ...quote, yaldaCreditEligible };
   });
 
   // Create a payment transaction and return the bank URL

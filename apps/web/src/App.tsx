@@ -93,6 +93,7 @@ export function App() {
         <Route path="/shop" element={<StorefrontPage />} />
         <Route path="/flash-sale" element={<FlashSalePage />} />
         <Route path="/campaign" element={<PointsCampaignPage />} />
+        <Route path="/yalda" element={<PointsCampaignPage yaldaOnly />} />
         <Route path="/prices" element={<PriceListsPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/account" element={<AccountLayout />}>

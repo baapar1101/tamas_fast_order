@@ -32,8 +32,52 @@
   font-variant-numeric: tabular-nums;
 }
 
+.campaign-tab--yalda,
+.sell-badge.points-badge--yalda {
+  background: #86213b;
+  color: #fff6e6;
+  box-shadow: none;
+}
+
+.campaign-tab:is(.site-header-campaign-mobile, .landing-campaign-mobile) {
+  display: none;
+}
+
+.yalda-account-standing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  margin-block-end: var(--ds-space-4);
+  border-inline-start: 4px solid #a83854;
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  padding: var(--ds-space-4);
+}
+
+.yalda-account-standing p {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-caption);
+}
+
+@media (max-width: 1023px) {
+  .campaign-tab.landing-campaign-tab:not(.campaign-tab--yalda) { display: none; }
+}
+
 @media (max-width: 767px) {
-  .site-header-campaign-tab { display: none; }
+  .campaign-tab:is(.site-header-campaign-tab, .landing-campaign-tab) { display: none; }
+  .campaign-tab.site-header-campaign-mobile {
+    display: flex;
+    width: max-content;
+    margin: 0 var(--ds-space-3) var(--ds-space-2);
+  }
+  .campaign-tab.landing-campaign-mobile {
+    display: flex;
+    width: max-content;
+    margin: var(--ds-space-2) auto 0;
+  }
 }
 
 @keyframes campaign-live {
