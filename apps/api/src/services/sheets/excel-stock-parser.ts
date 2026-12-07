@@ -61,7 +61,7 @@ export interface ExcelStockRow {
   priceRial: number | null | undefined;
   kermanStock: number | null | undefined;
   tehranStock: number | null | undefined;
-  /** Site stock; read only when the file has no warehouse columns (null otherwise). */
+  /** Site stock without warehouse columns, or an explicit zero to clear all stock. */
   stock: number | null | undefined;
   /** Points campaign: points per unit (null = leave unchanged). */
   points: number | null | undefined;
@@ -82,9 +82,9 @@ const HEADER_ALIASES: Record<SupportedHeader, string[]> = {
   product_id: ['product_id', 'شناسه محصول', 'شناسه کالا', 'کد سایت'],
   price: ['price', 'price_rial', 'قیمت', 'قیمت (ریال)', 'قیمت ریالی', 'قیمت فروش', 'قیمت فروش (ریال)'],
   price_toman: ['price_toman', 'قیمت (تومان)', 'قیمت تومانی', 'قیمت فروش (تومان)'],
-  kerman_stock: ['kerman_stock', 'موجودی کرمان', 'انبار کرمان'],
-  tehran_stock: ['tehran_stock', 'موجودی تهران', 'انبار تهران'],
-  stock: ['stock', 'موجودی', 'موجودی سایت', 'موجودی کل'],
+  kerman_stock: ['kerman_stock', 'موجودی کرمان', 'انبار کرمان', 'تعداد کرمان'],
+  tehran_stock: ['tehran_stock', 'موجودی تهران', 'انبار تهران', 'تعداد تهران'],
+  stock: ['stock', 'quantity', 'qty', 'موجودی', 'موجودی سایت', 'موجودی کل', 'تعداد', 'تعداد کل', 'تعداد موجودی'],
   points: ['points', 'campaign_points', 'امتیاز', 'امتیاز کمپین'],
 };
 const HEADER_LOOKUP = new Map<string, SupportedHeader>(
@@ -151,6 +151,7 @@ export function parseExcelStockRows(buffer: Buffer): ExcelStockRow[] {
     const displayedSku = String(cell(row, 'sku') ?? '').trim();
     const productId = asciiDigits(String(cell(row, 'product_id') ?? '')).replace(/\s+/g, '');
     const toman = tomanPrices ? parseOptionalExcelAmount(cell(row, 'price_toman')) : null;
+    const stock = parseOptionalExcelInteger(cell(row, 'stock'));
     parsed.push({
       rowNumber: index + 1,
       displayedSku: displayedSku || productId,
@@ -159,7 +160,7 @@ export function parseExcelStockRows(buffer: Buffer): ExcelStockRow[] {
       priceRial: tomanPrices ? (toman == null ? toman : toman * 10) : parseOptionalExcelAmount(cell(row, 'price')),
       kermanStock: parseOptionalExcelInteger(cell(row, 'kerman_stock')),
       tehranStock: parseOptionalExcelInteger(cell(row, 'tehran_stock')),
-      stock: columnIndexes.has('stock') && !hasWarehouseColumns ? parseOptionalExcelInteger(cell(row, 'stock')) : null,
+      stock: !hasWarehouseColumns || stock === 0 ? stock : null,
       points: columnIndexes.has('points') ? parseOptionalExcelInteger(cell(row, 'points')) : null,
     });
   }

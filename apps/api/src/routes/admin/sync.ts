@@ -133,11 +133,12 @@ const routes: FastifyPluginAsync = async (app) => {
   app.get('/admin/sync/excel-template', async (req, reply) => {
     const wb = xlsx.utils.book_new();
     const ws = xlsx.utils.aoa_to_sheet([
-      ['sku', 'price', 'kerman_stock', 'tehran_stock'],
+      ['sku', 'price', 'kerman_stock', 'tehran_stock', 'stock'],
       ['1001', '1500000', '10', '5'],
       ['1002', '2000000', '0', '20'],
+      ['1003', null, null, null, 0],
     ]);
-    ws['!cols'] = Array.from({ length: 4 }, () => ({ wch: 15 }));
+    ws['!cols'] = Array.from({ length: 5 }, () => ({ wch: 15 }));
     xlsx.utils.book_append_sheet(wb, ws, 'Prices');
     const help = xlsx.utils.aoa_to_sheet([
       ['ستون', 'نام فارسی هم قبول است', 'توضیح'],
@@ -147,7 +148,7 @@ const routes: FastifyPluginAsync = async (app) => {
       ['price_toman', 'قیمت (تومان)', 'به جای price، اگر قیمت‌ها تومانی است. فقط یکی از این دو ستون.'],
       ['kerman_stock', 'موجودی کرمان', 'موجودی کل سایت = کرمان + تهران.'],
       ['tehran_stock', 'موجودی تهران', ''],
-      ['stock', 'موجودی', 'فقط وقتی ستون انبارها نیست: موجودی کل سایت.'],
+      ['stock', 'تعداد یا موجودی کل', 'برای ناموجود کردن، صفر بنویسید و خانه‌های موجودی کرمان و تهران را خالی یا صفر بگذارید. عدد مثبت بدون ستون‌های انبار به‌عنوان موجودی سایت ثبت می‌شود.'],
       ['', '', 'خانهٔ خالی یعنی تغییر نکند. قیمت صفر رد می‌شود. پیش از اعمال، پیش‌نمایش تغییرات نشان داده می‌شود.'],
     ]);
     help['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 80 }];

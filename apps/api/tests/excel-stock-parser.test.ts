@@ -106,6 +106,21 @@ describe('Excel stock input', () => {
     assert.equal(row?.tehranStock, 2);
   });
 
+  it('keeps explicit total-stock zero in a quantity column with optional warehouse columns', () => {
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([
+      ['کد کالا', 'تعداد', 'تعداد کرمان', 'تعداد تهران'],
+      ['1001', 0, null, null],
+      ['1002', '۰', 0, null],
+      ['1003', null, null, 0],
+      ['1004', 0, null, 5],
+    ]), 'Stock');
+    const rows = parseExcelStockRows(Buffer.from(xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' })));
+    assert.deepEqual(rows.map(({ stock, kermanStock, tehranStock }) => [stock, kermanStock, tehranStock]), [
+      [0, null, null], [0, 0, null], [null, null, 0], [0, null, 5],
+    ]);
+  });
+
   it('reads campaign points', () => {
     const workbook = xlsx.utils.book_new();
     xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet([

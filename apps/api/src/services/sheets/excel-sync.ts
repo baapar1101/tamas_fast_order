@@ -157,8 +157,13 @@ export async function processExcelUpload(buffer: Buffer, options: UploadOptions 
       continue;
     }
 
-    const nextKerman = row.kermanStock ?? product.kermanStock;
-    const nextTehran = row.tehranStock ?? product.tehranStock;
+    const clearStock = row.stock === 0;
+    if (clearStock && ((row.kermanStock ?? 0) > 0 || (row.tehranStock ?? 0) > 0)) {
+      reject(row, 'تعداد کل صفر است اما یکی از انبارها موجودی دارد. خانه‌های انبار را خالی یا صفر کنید.', product);
+      continue;
+    }
+    const nextKerman = clearStock ? 0 : row.kermanStock ?? product.kermanStock;
+    const nextTehran = clearStock ? 0 : row.tehranStock ?? product.tehranStock;
     const warehouseGiven = row.kermanStock !== null || row.tehranStock !== null;
     const next = {
       price: nextPrice,
