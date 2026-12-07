@@ -330,11 +330,15 @@
     container-type: inline-size;
   }
 
+  .shop-shell > .container,
+  .shop-shell :is(.topbar-inner, .promo-inner),
+  .shop-shell > .site-footer {
+    max-width: none;
+    padding-inline: var(--ds-space-4);
+  }
+
   .shop-shell .hero-slider {
-    --shop-banner-width: calc(100cqi - 2 * var(--ds-space-4));
-    width: var(--shop-banner-width);
-    min-height: calc(var(--shop-banner-width) / 5);
-    margin-inline: calc((100% - 100cqi) / 2 + var(--ds-space-4));
+    min-height: calc((100cqi - 2 * var(--ds-space-4)) / 5);
   }
 }
 
