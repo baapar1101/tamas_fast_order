@@ -313,7 +313,7 @@ export function StorefrontPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, groups.length]);
 
   return (
-    <div className="shell">
+    <div className="shell shop-shell">
       <SiteHeader
         search={search}
         onSearchChange={(value) => {

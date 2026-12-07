@@ -325,6 +325,19 @@
   box-shadow: var(--shadow);
 }
 
+@media (min-width: 769px) {
+  .shop-shell {
+    container-type: inline-size;
+  }
+
+  .shop-shell .hero-slider {
+    --shop-banner-width: calc(100cqi - 2 * var(--ds-space-4));
+    width: var(--shop-banner-width);
+    min-height: calc(var(--shop-banner-width) / 5);
+    margin-inline: calc((100% - 100cqi) / 2 + var(--ds-space-4));
+  }
+}
+
 .hero-slider--phone-models {
   height: auto;
   aspect-ratio: 4 / 1;
