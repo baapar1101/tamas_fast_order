@@ -230,12 +230,16 @@ export async function queryProducts(q: CatalogQuery): Promise<{
   // Order the complete model set before slicing pages. Sorting only the rows
   // on the current alphabetical page makes price/newest filters misleading.
   const modelPrice = sql`coalesce(min(nullif(${products.price}, 0)), 0)`;
-  const orderings = q.sort === 'price_asc' ? [asc(modelPrice)]
+  const pointOrder = q.campaignPoints ? q.campaignPointOrder : undefined;
+  const modelPoints = sql`max(${products.campaignPoints})`;
+  const orderings = pointOrder === 'asc' ? [asc(modelPoints)]
+    : pointOrder === 'desc' ? [desc(modelPoints)]
+    : q.sort === 'price_asc' ? [asc(modelPrice)]
     : q.sort === 'price_desc' ? [desc(modelPrice)]
     : q.sort === 'newest' ? [desc(sql`max(${products.createdAt})`)]
     : [];
-  const bestSelling = q.sort === 'best_selling' ? await bestSellingPage(where, groupKeyExpr, q.perPage, offsetOf(q)) : undefined;
-  const titleRows = bestSelling ? bestSelling.titles.map((title) => ({ title })) : q.sort === 'featured'
+  const bestSelling = !pointOrder && q.sort === 'best_selling' ? await bestSellingPage(where, groupKeyExpr, q.perPage, offsetOf(q)) : undefined;
+  const titleRows = bestSelling ? bestSelling.titles.map((title) => ({ title })) : !pointOrder && q.sort === 'featured'
     ? await featuredTitles(where, groupKeyExpr, q.perPage, offsetOf(q))
     : await db
       .select({ title: groupKeyExpr })

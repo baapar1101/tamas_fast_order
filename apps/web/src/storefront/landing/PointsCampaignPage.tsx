@@ -158,31 +158,53 @@ function MyStanding({ campaign, onLogin }: { campaign: PointsCampaignShowcase; o
 }
 
 function CampaignProducts({ yalda }: { yalda: boolean }) {
+  const [pointOrder, setPointOrder] = useState<'asc' | 'desc'>();
   const query = useInfiniteQuery({
-    queryKey: ['catalog', 'campaign-products'],
+    queryKey: ['catalog', 'campaign-products', pointOrder],
     initialPageParam: 1,
     queryFn: ({ signal, pageParam }) => api.get<{ groups: ProductGroupDTO[]; total: number; page: number; perPage: number }>(
-      '/catalog/products', { campaignPoints: true, inStock: true, perPage: 24, page: pageParam, sort: 'featured' }, signal,
+      '/catalog/products', { campaignPoints: true, inStock: true, perPage: 24, page: pageParam, campaignPointOrder: pointOrder }, signal,
     ),
     getNextPageParam: (last) => last.page * last.perPage < last.total ? last.page + 1 : undefined,
     staleTime: 60_000,
   });
   const groups = query.data?.pages.flatMap((page) => page.groups) ?? [];
-  if (!groups.length) return <p id="campaign-products" className="mx-auto max-w-7xl px-4 pb-8 text-text-100">
-    {query.isLoading ? 'در حال دریافت کالاها…' : query.isError ? 'دریافت فهرست کالاها انجام نشد.' : 'در حال حاضر کالای امتیازدار موجود نیست.'}
-  </p>;
   return (
     <section id="campaign-products" className="mx-auto max-w-7xl scroll-mt-24 px-4 pb-12" aria-labelledby="campaign-products-title">
-      <h2 id="campaign-products-title" className="mb-4 flex items-center gap-2 text-xl font-black text-title-50"><Star className="size-5 text-violet-500" /> کالاهای امتیازدار</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="campaign-products-title" className="flex items-center gap-2 text-xl font-black text-title-50"><Star className="size-5 text-violet-500" /> کالاهای امتیازدار</h2>
+        {yalda && (
+          <label className="flex flex-wrap items-center gap-2 text-sm text-text-100">
+            ترتیب امتیازها
+            <select
+              className="campaign-panel min-h-11 rounded-xl border px-3 text-sm font-medium text-title-50"
+              value={pointOrder ?? ''}
+              onChange={(event) => {
+                const order = event.target.value;
+                setPointOrder(order === 'asc' || order === 'desc' ? order : undefined);
+              }}
+            >
+              <option value="">پیشنهادی</option>
+              <option value="desc">بیشترین امتیاز</option>
+              <option value="asc">کمترین امتیاز</option>
+            </select>
+          </label>
+        )}
+      </div>
+      {!groups.length && <p role="status" className="text-text-100">
+        {query.isLoading ? 'در حال دریافت کالاها…' : query.isError ? 'دریافت فهرست کالاها انجام نشد.' : 'در حال حاضر کالای امتیازدار موجود نیست.'}
+      </p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 xl:grid-cols-6">
         {groups.map((group) => {
-          const product = group.variants[0]!;
+          const product = yalda ? group.variants.reduce((best, variant) =>
+            (variant.campaignPoints ?? 0) > (best.campaignPoints ?? 0) ? variant : best
+          ) : group.variants[0]!;
           const points = product.campaignPoints ?? 0;
           return (
             <Link key={group.key} to={`/p/${product.productId}`} className={cn('campaign-product group flex flex-col overflow-hidden rounded-2xl border transition hover:-translate-y-1 hover:shadow-xl', !yalda && 'border-base-100 bg-card-background-50 hover:border-violet-400')}>
               <div className="relative m-2 overflow-hidden rounded-xl bg-white">
                 <span className={cn('campaign-product-score absolute start-2 top-2 z-[1] rounded-full px-2.5 py-1 text-xs font-black', !yalda && 'bg-gradient-to-l from-violet-700 to-fuchsia-600 text-amber-100')}>★ {formatNumber(points)} امتیاز</span>
-                <img src={resolveImageUrl(group.imageUrl ?? product.imageUrl)} alt={group.title} loading="lazy" onError={useImageFallback} className="aspect-square w-full object-contain p-4 transition duration-300 group-hover:scale-105" />
+                <img src={resolveImageUrl(product.imageUrl ?? group.imageUrl)} alt={group.title} loading="lazy" onError={useImageFallback} className="aspect-square w-full object-contain p-4 transition duration-300 group-hover:scale-105" />
               </div>
               <h3 className="line-clamp-2 px-4 pb-4 text-sm font-normal leading-6 text-title-50">{group.title}</h3>
             </Link>
