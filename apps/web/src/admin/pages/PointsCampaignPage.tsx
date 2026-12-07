@@ -190,7 +190,7 @@ export function PointsCampaignPage() {
           </label>
           <label className="a-field">
             <span className="a-label">تعداد برندگان قرعه‌کشی</span>
-            <input className="a-input a-ltr" type="number" min={0} max={50} value={config.lotteryWinners} onChange={(e) => setConfig({ ...config, lotteryWinners: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} />
+            <input className="a-input a-ltr" type="number" min={0} max={50} value={config.lotteryWinners} readOnly={config.theme === 'yalda-1405'} onChange={(e) => setConfig({ ...config, lotteryWinners: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} />
           </label>
           <label className="a-field">
             <span className="a-label">تعداد نفرات جدول عمومی</span>

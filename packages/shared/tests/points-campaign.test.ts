@@ -5,6 +5,7 @@ import {
   drawUniform,
   maskPhone,
   parsePointsCampaignConfig,
+  pointsCampaignConfigSchema,
   pointsCampaignPhase,
   publicFirstName,
   yaldaLotteryCredit,
@@ -25,6 +26,14 @@ describe('points campaign', () => {
   it('falls back to the default on broken settings', () => {
     assert.deepEqual(parsePointsCampaignConfig('{'), DEFAULT_POINTS_CAMPAIGN_CONFIG);
     assert.equal(parsePointsCampaignConfig(JSON.stringify(config)).enabled, true);
+  });
+
+  it('requires exactly one lottery winner for Yalda', () => {
+    const yalda = { ...config, theme: 'yalda-1405' };
+    assert.equal(pointsCampaignConfigSchema.safeParse({ ...yalda, lotteryWinners: 1 }).success, true);
+    assert.equal(pointsCampaignConfigSchema.safeParse({ ...yalda, lotteryWinners: 0 }).success, false);
+    assert.equal(pointsCampaignConfigSchema.safeParse({ ...yalda, lotteryWinners: 11 }).success, false);
+    assert.equal(pointsCampaignConfigSchema.safeParse({ ...config, lotteryWinners: 11 }).success, true);
   });
 
   it('shows only a first name and a masked phone', () => {

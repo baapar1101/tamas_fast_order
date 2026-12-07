@@ -273,7 +273,7 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
                 <div className={cn('campaign-panel rounded-3xl border p-5', !yalda && 'border-fuchsia-400/40 bg-fuchsia-500/10')}>
                   <Gift className="size-8 text-fuchsia-500" />
                   <h2 className="mt-2 font-black text-title-50">
-                    قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}
+                    {yalda ? 'قرعه‌کشی با یک برنده' : <>قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}</>}
                   </h2>
                   <p className="mt-1 text-sm leading-7 text-text-100">{campaign.lotteryPrize || 'به‌زودی اعلام می‌شود'}</p>
                   {campaign.lotteryWinners > 0 && <p className="mt-1 text-xs leading-6 text-text-100">{campaign.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE}</p>}

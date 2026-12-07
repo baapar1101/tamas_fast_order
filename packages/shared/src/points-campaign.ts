@@ -52,6 +52,9 @@ export const pointsCampaignConfigSchema = z.object({
 }).refine((config) => !config.startsAt || !config.endsAt || config.endsAt > config.startsAt, {
   message: 'پایان کمپین باید بعد از شروع آن باشد.',
   path: ['endsAt'],
+}).refine((config) => config.theme !== 'yalda-1405' || config.lotteryWinners === 1, {
+  message: 'قرعه‌کشی یلدا دقیقاً یک برنده دارد.',
+  path: ['lotteryWinners'],
 });
 export type PointsCampaignConfig = z.infer<typeof pointsCampaignConfigSchema>;
 
