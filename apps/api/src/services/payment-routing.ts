@@ -13,11 +13,16 @@ export async function getPaymentRoutingConfig(): Promise<PaymentRoutingConfig> {
   return parsePaymentRoutingConfig(await getSetting(PAYMENT_ROUTING_SETTING_KEY));
 }
 
+function withPendingInstructions(plan: PaymentPlanQuote, instructions: string): PaymentPlanQuote {
+  return { ...plan, instructions, requiresPaymentInfo: false,
+    components: plan.components?.map((component) => withPendingInstructions(component, instructions)) };
+}
+
 export function securePaymentPlan(plan: PaymentPlanQuote, config: PaymentRoutingConfig): { plan: PaymentPlanQuote; pending: boolean } {
   if (!requiresManualPaymentInstructions(plan.finalAmount, config)) return { plan, pending: false };
   return {
     pending: true,
-    plan: { ...plan, instructions: config.pendingMessage, requiresPaymentInfo: false },
+    plan: withPendingInstructions(plan, config.pendingMessage),
   };
 }
 

@@ -3,6 +3,7 @@ import {
   PAYMENT_TERMS_SETTING_KEY,
   buildPaymentTermsQuote,
   buildRestrictedPaymentTermsQuote,
+  combineAlignedPaymentPlans,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
   type PaymentPlanQuote,
@@ -11,6 +12,7 @@ import {
 } from '@tamas/shared';
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
+import { yaldaPaymentTerms } from './yalda-payment-terms.js';
 
 export interface PaymentTermsProductLine {
   categoryId: number | null;
@@ -18,6 +20,7 @@ export interface PaymentTermsProductLine {
   qty: number;
   sellType: string | null;
   ribbon?: string | null;
+  yaldaEligible?: boolean;
 }
 
 export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
@@ -28,11 +31,12 @@ export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
   return { ...parsePaymentTermsConfig(raw), festivalActive: festival.festivalPaymentTerms };
 }
 
-export function quotePaymentTerms(
+function quoteForLines(
   lines: PaymentTermsProductLine[],
   config: PaymentTermsConfig,
+  cashOnly = lines.some((line) => line.ribbon === BLACK_FRIDAY_RIBBON),
 ): PaymentTermsQuoteResult {
-  if (lines.some((line) => line.ribbon === BLACK_FRIDAY_RIBBON)) {
+  if (cashOnly) {
     const regular = buildPaymentTermsQuote(
       lines.reduce((sum, line) => sum + line.price * line.qty, 0),
       lines.map((line) => paymentAudienceForCategory(line.categoryId, config)),
@@ -51,6 +55,38 @@ export function quotePaymentTerms(
     audience: paymentAudienceForCategory(line.categoryId, config),
     sellType: line.sellType,
   })), config);
+}
+
+function sameSettlementSchedule(a: PaymentPlanQuote, b: PaymentPlanQuote): boolean {
+  if (a.kind === 'cash' || b.kind === 'cash') return a.kind === b.kind;
+  return a.kind === 'cheque' && b.kind === 'cheque' && !a.components && !b.components
+    && a.termMonths === b.termMonths && (a.termWeeks ?? null) === (b.termWeeks ?? null)
+    && a.installmentIntervalMonths === b.installmentIntervalMonths;
+}
+
+export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig): PaymentTermsQuoteResult {
+  const yalda = lines.filter((line) => line.yaldaEligible && paymentAudienceForCategory(line.categoryId, config) === 'accessory');
+  if (yalda.length === 0) return quoteForLines(lines, config);
+
+  const specialConfig = yaldaPaymentTerms(config);
+  if (yalda.length === lines.length) {
+    const quote = quoteForLines(lines, specialConfig);
+    return { ...quote, plans: quote.plans.map((plan) => plan.components ? { ...plan, id: `yalda-${plan.id}` } : plan) };
+  }
+
+  const regular = quoteForLines(lines, config);
+  if (regular.audience !== 'accessory' || !config.enabled || !config.accessory.enabled) return regular;
+  const standardLines = lines.filter((line) => !line.yaldaEligible);
+  const cashOnly = lines.some((line) => line.ribbon === BLACK_FRIDAY_RIBBON);
+  const standardQuote = quoteForLines(standardLines, config, cashOnly);
+  const specialQuote = quoteForLines(yalda, specialConfig, cashOnly);
+  const plans = specialQuote.plans.flatMap((plan) => {
+    const standardPlan = standardQuote.plans.find((candidate) => sameSettlementSchedule(plan, candidate));
+    return standardPlan ? [combineAlignedPaymentPlans(plan, standardPlan)] : [];
+  });
+  const message = 'برای دسترسی به همهٔ طرح‌های یلدا، کالاهای مشمول را در فاکتور جدا ثبت کنید.';
+  if (!plans.length) return { ...regular, message: [regular.message, message].filter(Boolean).join(' ') };
+  return { ...regular, plans, message: [regular.message, message].filter(Boolean).join(' ') };
 }
 
 export function blackFridayCashSelectionAllowed(

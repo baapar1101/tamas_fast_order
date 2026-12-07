@@ -27,6 +27,7 @@ import { allocateInventory, type InventoryQuantities } from './inventory-policy.
 import { blackFridayCashSelectionAllowed, getPaymentTermsConfig, quotePaymentTerms, selectPaymentPlan } from './payment-terms.js';
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
+import { isYaldaPaymentPlan, yaldaPaymentEligibleProducts } from './yalda-payment-terms.js';
 
 type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
@@ -177,6 +178,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     const placedAt = new Date();
     const { yalda, pointsFor } = checkoutCampaignAt(campaignConfig, placedAt);
     const nonMobile = yalda || walletPayment ? await yaldaNonMobileProducts(tx, byId) : new Set<string>();
+    const yaldaPaymentProducts = yalda ? await yaldaPaymentEligibleProducts(tx, byId, paymentTermsConfig, nonMobile) : undefined;
     let subtotal = 0;
     const toInsert: Array<typeof orderItems.$inferInsert> = [];
     const stockUpdates: Array<{ id: number; warehouse: Warehouse; qty: number }> = [];
@@ -254,7 +256,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     let paymentInstructionsPending = false;
     const paymentLines = lines.map((line) => {
       const product = byId.get(line.productId)!;
-      return { categoryId: product.categoryId, price: unitPrice(product), qty: line.qty, sellType: product.sellType, ribbon: product.ribbon };
+      return { categoryId: product.categoryId, price: unitPrice(product), qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
+        yaldaEligible: yaldaPaymentProducts?.has(product.productId) };
     });
     const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig);
     if (!blackFridayCashSelectionAllowed(paymentLines, paymentQuote, input.paymentPlanId, input.paymentMethod)) {
@@ -517,7 +520,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
   previousTotal: number;
   previousItems: OrderItemRow[];
 }> {
-  const campaignConfig = await getPointsCampaignConfig();
+  const [campaignConfig, paymentTermsConfig] = await Promise.all([getPointsCampaignConfig(), getPaymentTermsConfig()]);
   const result = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
@@ -604,8 +607,11 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       previousQtyByKey.set(key, (previousQtyByKey.get(key) ?? 0) + item.qty);
     }
 
-    const nonMobile = yalda ? await yaldaNonMobileProducts(tx, productById) : new Set<string>();
-    const replacementRows: Array<typeof orderItems.$inferInsert> = [];
+    const originalPlan = order.paymentPlan;
+    const usesYaldaTerms = originalPlan && isYaldaPaymentPlan(originalPlan);
+    const nonMobile = yalda || usesYaldaTerms ? await yaldaNonMobileProducts(tx, productById) : new Set<string>();
+    const yaldaPaymentProducts = usesYaldaTerms ? await yaldaPaymentEligibleProducts(tx, productById, paymentTermsConfig, nonMobile) : undefined;
+    const replacementRows: Array<typeof orderItems.$inferInsert & { qty: number }> = [];
     for (const [key, item] of desired) {
       const product = productById.get(item.productId);
       if (!product) throw badRequest(`محصول «${item.productId}» پیدا نشد.`);
@@ -627,6 +633,14 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
         campaignPoints: previous?.campaignPoints ?? pointsFor(product.campaignPoints),
         yaldaNonMobile: previous?.yaldaNonMobile ?? (yalda && nonMobile.has(product.productId)),
       });
+    }
+    if (yaldaPaymentProducts) {
+      const incompatible = replacementRows.some(({ productId }) => originalPlan?.alignedComponents
+        ? !nonMobile.has(productId) || paymentAudienceForCategory(productById.get(productId)!.categoryId, paymentTermsConfig) !== 'accessory'
+        : !yaldaPaymentProducts.has(productId));
+      if (incompatible || !replacementRows.some(({ productId }) => yaldaPaymentProducts.has(productId))) {
+        throw conflict('اقلام جدید با شرایط پرداخت یلدای این سفارش سازگار نیستند. آن‌ها را در فاکتور جدا ثبت کنید.');
+      }
     }
 
     type Need = { product: typeof products.$inferSelect; kerman: number; tehran: number; site: number };
@@ -735,7 +749,10 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
 
     const subtotal = replacementRows.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
     const discountedSubtotal = Math.max(0, subtotal - order.discountAmount);
-    const paymentPlan = order.paymentPlan ? repricePaymentPlan(order.paymentPlan, discountedSubtotal) : null;
+    const yaldaSubtotal = originalPlan?.alignedComponents ? replacementRows.reduce((sum, item) =>
+      sum + (yaldaPaymentProducts?.has(item.productId) ? Number(item.price) * item.qty : 0), 0) : undefined;
+    const yaldaBase = yaldaSubtotal == null ? undefined : Math.round(discountedSubtotal * yaldaSubtotal / Math.max(1, subtotal));
+    const paymentPlan = originalPlan ? repricePaymentPlan(originalPlan, discountedSubtotal, yaldaBase) : null;
     const total = paymentPlan?.finalAmount ?? discountedSubtotal;
     const quantity = replacementRows.reduce((sum, item) => sum + Number(item.qty), 0);
     if (!Number.isSafeInteger(total) || total < 0) throw badRequest('مبلغ نهایی سفارش معتبر نیست.');

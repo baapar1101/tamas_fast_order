@@ -91,6 +91,8 @@ export interface PaymentPlanQuote {
   termWeeks?: number | null;
   /** Pricing snapshots used when one invoice combines products with different settlement policies. */
   components?: PaymentPlanQuote[];
+  /** Component order is the promotional portion followed by the regular portion, on equivalent schedules. */
+  alignedComponents?: boolean;
 }
 
 export interface PaymentTermsQuoteResult {
@@ -530,6 +532,30 @@ function compositeAccessoryPlan(baseAmount: number, components: PaymentPlanQuote
   };
 }
 
+/** Combine individually priced portions of the same settlement schedule. */
+export function combineAlignedPaymentPlans(primary: PaymentPlanQuote, secondary: PaymentPlanQuote): PaymentPlanQuote {
+  const baseAmount = primary.baseAmount + secondary.baseAmount;
+  const finalAmount = primary.finalAmount + secondary.finalAmount;
+  const upfrontAmount = (primary.upfrontAmount ?? 0) + (secondary.upfrontAmount ?? 0);
+  const scheduledAmount = finalAmount - upfrontAmount;
+  const template = primary.schedule.length >= secondary.schedule.length ? primary.schedule : secondary.schedule;
+  return {
+    ...primary,
+    description: 'شرایط یلدا روی کالاهای مشمول و شرایط عادی روی بقیهٔ کالاها محاسبه شده است.',
+    baseAmount, finalAmount, upfrontAmount,
+    adjustmentAmount: finalAmount - baseAmount,
+    discountPercent: baseAmount ? (primary.baseAmount * primary.discountPercent + secondary.baseAmount * secondary.discountPercent) / baseAmount : 0,
+    serviceFeePercent: baseAmount ? (primary.baseAmount * primary.serviceFeePercent + secondary.baseAmount * secondary.serviceFeePercent) / baseAmount : 0,
+    upfrontPercent: finalAmount ? upfrontAmount * 100 / finalAmount : 0,
+    schedule: template.map((item, index) => {
+      const amount = (primary.schedule[index]?.amount ?? 0) + (secondary.schedule[index]?.amount ?? 0);
+      return { ...item, amount, percent: scheduledAmount ? amount * 100 / finalAmount : 0 };
+    }),
+    components: [primary, secondary],
+    alignedComponents: true,
+  };
+}
+
 /** Quote payment terms while enforcing each product's settlement restriction. */
 export function buildRestrictedPaymentTermsQuote(
   lines: PaymentTermsLineQuote[],
@@ -610,16 +636,27 @@ export function buildRestrictedPaymentTermsQuote(
 }
 
 /** Reprice an already-snapshotted plan after an admin changes order items. */
-export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number): PaymentPlanQuote {
+export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, firstComponentBase?: number): PaymentPlanQuote {
   if (plan.components?.length) {
     let allocated = 0;
     const components = plan.components.map((component, index) => {
       const componentBase = index === plan.components!.length - 1
         ? Math.max(0, baseAmount - allocated)
-        : Math.max(0, Math.round(baseAmount * component.baseAmount / Math.max(1, plan.baseAmount)));
+        : Math.min(baseAmount - allocated, Math.max(0, index === 0 && firstComponentBase != null ? firstComponentBase
+          : Math.round(baseAmount * component.baseAmount / Math.max(1, plan.baseAmount))));
       allocated += componentBase;
       return repricePaymentPlan(component, componentBase);
     });
+    if (plan.alignedComponents && components.length === 2) {
+      const repriced = combineAlignedPaymentPlans(components[0]!, components[1]!);
+      return {
+        ...repriced, instructions: plan.instructions, requiresPaymentInfo: plan.requiresPaymentInfo,
+        schedule: repriced.schedule.map((item, index) => {
+          const original = plan.schedule[index];
+          return original?.dueDate ? { ...item, dueDate: original.dueDate, dueLabel: original.dueLabel } : item;
+        }),
+      };
+    }
     const repriced = compositeAccessoryPlan(baseAmount, components, plan.instructions);
     return { ...repriced, id: plan.id, label: plan.label };
   }

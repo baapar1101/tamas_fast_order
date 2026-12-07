@@ -1,10 +1,13 @@
 import { and, inArray, isNull } from 'drizzle-orm';
-import { paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult } from '@tamas/shared';
+import { flashSalePrice, paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { getPaymentTermsConfig, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
+import { getFlashSaleConfig } from './flash-sale.js';
+import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
+import { yaldaPaymentEligibleProducts } from './yalda-payment-terms.js';
 
 export interface CartQuoteItem {
   productId: string;
@@ -30,6 +33,10 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
   const rows = await db.select({
     productId: products.productId,
     categoryId: products.categoryId,
+    brandId: products.brandId,
+    type: products.type,
+    bundleItems: products.bundleItems,
+    deletedAt: products.deletedAt,
     price: products.price,
     sellType: products.sellType,
     ribbon: products.ribbon,
@@ -38,23 +45,37 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
   if (rows.length !== ids.length || rows.some((row) => row.status !== 'active')) {
     throw badRequest('یکی از کالاهای سبد دیگر قابل سفارش نیست. سبد خرید را تازه‌سازی کنید.');
   }
-  const [config, routing] = await Promise.all([getPaymentTermsConfig(), getPaymentRoutingConfig()]);
-  const quote = quotePaymentTerms(rows.map((row) => ({
+  const [config, routing, campaign, flashSale] = await Promise.all([
+    getPaymentTermsConfig(), getPaymentRoutingConfig(), getPointsCampaignConfig(), getFlashSaleConfig(),
+  ]);
+  const now = new Date();
+  let yaldaEligible: ReadonlySet<string> | undefined;
+  if (checkoutCampaignAt(campaign, now).yalda) {
+    const productMap = new Map(rows.map((row) => [row.productId, row]));
+    const missingParts = [...new Set(rows.flatMap((row) => row.type === 'bundle'
+      ? (row.bundleItems ?? []).map((item) => item.productId) : []))].filter((id) => !productMap.has(id));
+    if (missingParts.length) {
+      const parts = await db.select().from(products).where(inArray(products.productId, missingParts));
+      for (const part of parts) productMap.set(part.productId, part);
+    }
+    yaldaEligible = await yaldaPaymentEligibleProducts(db, productMap, config);
+  }
+  const paymentLines = rows.map((row) => ({
+    productId: row.productId,
     categoryId: row.categoryId,
-    price: row.price,
+    price: flashSalePrice(flashSale, row.productId, row.price, now) ?? row.price,
     qty: quantityByProduct.get(row.productId) ?? 0,
     sellType: row.sellType,
     ribbon: row.ribbon,
-  })), config);
+    yaldaEligible: yaldaEligible?.has(row.productId),
+  }));
+  const quote = quotePaymentTerms(paymentLines, config);
   // Additive metadata for native checkout: mixed carts become separate invoices.
   // The server, not a category-name heuristic on the phone, owns this decision.
   const partitions = (['mobile', 'accessory'] as const).flatMap((audience) => {
-    const partitionRows = rows.filter((row) => paymentAudienceForCategory(row.categoryId, config) === audience);
+    const partitionRows = paymentLines.filter((row) => paymentAudienceForCategory(row.categoryId, config) === audience);
     if (partitionRows.length === 0) return [];
-    const partitionQuote = quotePaymentTerms(partitionRows.map((row) => ({
-      categoryId: row.categoryId, price: row.price,
-      qty: quantityByProduct.get(row.productId) ?? 0, sellType: row.sellType, ribbon: row.ribbon,
-    })), config);
+    const partitionQuote = quotePaymentTerms(partitionRows, config);
     return [{ ...partitionQuote, productIds: partitionRows.map((row) => row.productId),
       plans: partitionQuote.plans.map((plan) => securePaymentPlan(plan, routing).plan) }];
   });

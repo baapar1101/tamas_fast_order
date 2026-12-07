@@ -1,0 +1,67 @@
+import { inArray } from 'drizzle-orm';
+import { paymentAudienceForCategory, type AccessoryPaymentRule, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
+import type { db } from '../db/client.js';
+import { brands, products } from '../db/schema.js';
+import { yaldaNonMobileProducts } from './yalda-reward.js';
+
+type Reader = Pick<typeof db, 'select'>;
+type Product = Pick<typeof products.$inferSelect, 'productId' | 'categoryId' | 'brandId' | 'type' | 'bundleItems' | 'deletedAt'>;
+
+// Yalda's payment instruction workbook, Sheet1: duration, discount, upfront.
+const MONTHLY = [[1, 8, 0], [2, 5, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]] as const;
+const BIMONTHLY = [[2, 2, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]] as const;
+const WEEKLY = [[1, 12, 0], [2, 10, 0], [4, 8, 0], [8, 5, 0], [12, 3, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]] as const;
+
+function chequeRules(group: AccessoryPaymentRule['group'], table: ReadonlyArray<readonly [number, number, number]>): AccessoryPaymentRule[] {
+  const weekly = group === 'weekly';
+  return table.map(([duration, discountPercent, upfrontPercent]) => ({
+    id: `yalda-${group}-${duration}`,
+    label: weekly ? `سررسید هفتگی ${duration} هفته‌ای` : `چک ${duration} ماهه - ${group === 'monthly' ? 'ماه‌به‌ماه' : 'دوماه‌به‌دوماه'}`,
+    enabled: true, group, termMonths: weekly ? 0 : duration, termWeeks: weekly ? duration : undefined,
+    upfrontPercent, discountPercent, installmentProfitPercent: 0,
+  }));
+}
+
+const YALDA_RULES: AccessoryPaymentRule[] = [
+  { id: 'yalda-cash', label: 'نقدی یلدا', enabled: true, group: 'monthly', termMonths: 0, upfrontPercent: 100, discountPercent: 0, installmentProfitPercent: 0 },
+  ...chequeRules('monthly', MONTHLY),
+  ...chequeRules('bimonthly', BIMONTHLY),
+  ...chequeRules('weekly', WEEKLY),
+];
+
+export function yaldaPaymentTerms(config: PaymentTermsConfig): PaymentTermsConfig {
+  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 12, rules: YALDA_RULES } };
+}
+
+export function isYaldaPaymentPlan(plan: PaymentPlanQuote): boolean {
+  return plan.id.startsWith('yalda-');
+}
+
+const EXCLUDED_BRANDS = new Set(['anker', 'qcy', 'انکر', 'آنکر', 'کیوسی', 'کیوسیوای']);
+const brandKey = (value: string) => value.toLowerCase().replace(/[\s\u200c\u200f_-]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+
+export async function yaldaPaymentEligibleProducts(
+  reader: Reader,
+  items: ReadonlyMap<string, Product>,
+  config: PaymentTermsConfig,
+  nonMobile?: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const ids = [...new Set([...items.values()].flatMap((item) => item.brandId == null ? [] : [item.brandId]))];
+  const [nonMobileIds, brandRows] = await Promise.all([
+    nonMobile ?? yaldaNonMobileProducts(reader, items),
+    ids.length ? reader.select({ id: brands.id, name: brands.name, faName: brands.faName })
+      .from(brands).where(inArray(brands.id, ids)) : [],
+  ]);
+  const excluded = new Set(brandRows.filter((brand) =>
+    EXCLUDED_BRANDS.has(brandKey(brand.name)) || EXCLUDED_BRANDS.has(brandKey(brand.faName)),
+  ).map((brand) => brand.id));
+  const eligible = (item: Product) => nonMobileIds.has(item.productId)
+    && paymentAudienceForCategory(item.categoryId, config) === 'accessory'
+    && (item.brandId == null || !excluded.has(item.brandId));
+  return new Set([...items.values()].filter((item) => eligible(item) && (item.type !== 'bundle' ||
+    item.bundleItems?.every(({ productId }) => {
+      const part = items.get(productId);
+      return part != null && eligible(part);
+    })
+  )).map((item) => item.productId));
+}
