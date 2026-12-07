@@ -5,7 +5,9 @@ import {
   DEFAULT_POINTS_CAMPAIGN_CONFIG,
   formatNumber,
   isoToTehranJalali,
+  POINTS_LOTTERY_RULE,
   tehranJalaliToIso,
+  YALDA_LOTTERY_RULE,
   type PointsCampaignConfig,
   type PointsCampaignDraw,
   type PointsCampaignPhase,
@@ -119,6 +121,10 @@ export function PointsCampaignPage() {
   const data = query.data!;
   const phase = PHASE_TEXT[data.phase];
   const savedDraw = data.config.draw;
+  const yalda = data.config.theme === 'yalda-1405';
+  const lotteryRule = yalda && (!savedDraw || savedDraw.lotteryMode === 'weighted-active-customers')
+    ? YALDA_LOTTERY_RULE : savedDraw && !savedDraw.lotteryMode
+      ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE;
 
   return (
     <div className="a-page a-fade">
@@ -127,7 +133,7 @@ export function PointsCampaignPage() {
           <h2 className="a-title">کمپین امتیاز و قرعه‌کشی</h2>
           <p className="a-subtitle">
             هر کالا امتیاز دارد؛ مشتری با سفارش پرداخت‌شده یا تحویل‌شده در بازهٔ کمپین امتیاز می‌گیرد.
-            نفر اول بدون قرعه‌کشی جایزه می‌گیرد. همهٔ مشتریان ثبت‌نام‌شده در قرعه‌کشی شانس برابر دارند.
+            نفر اول بدون قرعه‌کشی جایزه می‌گیرد. {lotteryRule}
           </p>
         </div>
         <div className="a-page-actions">
@@ -186,7 +192,7 @@ export function PointsCampaignPage() {
           </label>
           <label className="a-field">
             <span className="a-label">جایزهٔ قرعه‌کشی</span>
-            <input className="a-input" maxLength={200} value={config.lotteryPrize} onChange={(e) => setConfig({ ...config, lotteryPrize: e.target.value })} placeholder="مثلاً ۵ میلیون تومان اعتبار خرید" />
+            <input className="a-input" maxLength={200} value={config.lotteryPrize} readOnly={yalda} onChange={(e) => setConfig({ ...config, lotteryPrize: e.target.value })} placeholder="مثلاً ۵ میلیون تومان اعتبار خرید" />
           </label>
           <label className="a-field">
             <span className="a-label">تعداد برندگان قرعه‌کشی</span>
@@ -214,7 +220,7 @@ export function PointsCampaignPage() {
               {savedDraw
                 ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} با ${formatNumber(savedDraw.entrants)} شرکت‌کننده در قرعه‌کشی.`
                 : data.phase === 'ended'
-                  ? 'رتبهٔ اول بر اساس امتیاز مشخص می‌شود. همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند در قرعه‌کشی جداگانه شرکت می‌کنند و نتیجه فقط یک بار ثبت می‌شود.'
+                  ? 'رتبهٔ اول بر اساس امتیاز مشخص می‌شود و نتیجهٔ قرعه‌کشی فقط یک‌بار ثبت می‌شود.'
                   : 'بعد از پایان کمپین فعال می‌شود.'}
             </p>
           </div>
@@ -282,7 +288,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. قرعه‌کشی برای ${formatNumber(data.config.lotteryWinners)} جایزه بین ${formatNumber(data.lotteryEntrants)} مشتری با شانس برابر انجام می‌شود. ${data.config.theme === 'yalda-1405' ? 'اعتبار خرید غیرموبایلی با ثبت نتیجه به کیف پول برنده اضافه می‌شود.' : 'نتیجه یک بار منتشر می‌شود.'}`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، اعتبار خرید به کیف پول برنده اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"

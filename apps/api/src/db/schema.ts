@@ -470,6 +470,7 @@ export const users = pgTable(
     fatherName: varchar('father_name', { length: 120 }).notNull().default(''),
     isVerifiedIdentity: boolean('is_verified_identity').notNull().default(false),
     isActive: boolean('is_active').notNull().default(false),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
     role: userRoleEnum('role').notNull().default('customer'),
     accessGroupId: integer('access_group_id').references(() => accessGroups.id, { onDelete: 'set null' }),
     passwordHash: varchar('password_hash', { length: 255 }),

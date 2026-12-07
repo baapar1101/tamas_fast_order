@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_POINTS_CAMPAIGN_CONFIG,
+  POINTS_LOTTERY_RULE,
+  YALDA_LOTTERY_PRIZE,
+  YALDA_LOTTERY_RULE,
   drawUniform,
+  drawYaldaLotteryWinner,
   maskPhone,
   parsePointsCampaignConfig,
   pointsCampaignConfigSchema,
@@ -42,7 +46,7 @@ describe('points campaign', () => {
     assert.equal(publicFirstName(''), 'همکار');
   });
 
-  it('gives zero-point customers and the leader the same chance in the separate draw', () => {
+  it('keeps the generic uniform draw without replacement', () => {
     const people = [{ id: 1, points: 98 }, { id: 2, points: 1 }, { id: 3, points: 0 }];
     assert.deepEqual(people.map((_, index) => drawUniform(people, 1, () => index)[0]!.id), [1, 2, 3]);
     const all = drawUniform(people, 5, (size) => size - 1);
@@ -52,11 +56,30 @@ describe('points campaign', () => {
     assert.deepEqual(drawUniform([], 3, () => { throw new Error('no tickets'); }), []);
   });
 
+  it('counts exactly one ticket per point with one ticket for a zero-point account', () => {
+    const people = [{ id: 1, points: 5 }, { id: 2, points: 2 }, { id: 3, points: 0 }];
+    const winningIds = Array.from({ length: 8 }, (_, ticket) => drawYaldaLotteryWinner(people, (size) => {
+      assert.equal(size, 8n);
+      return BigInt(ticket);
+    })?.id);
+    assert.deepEqual(winningIds, [1, 1, 1, 1, 1, 2, 2, 3]);
+    assert.equal(drawYaldaLotteryWinner([], () => { throw new Error('no tickets'); }), undefined);
+  });
+
+  it('upgrades the upcoming Yalda rules while retaining a historical draw', () => {
+    const old = { ...config, theme: 'yalda-1405', lotteryWinners: 1, lotteryPrize: 'جایزه قبلی', rules: `قانون دیگر\n${POINTS_LOTTERY_RULE}` };
+    const updated = parsePointsCampaignConfig(JSON.stringify(old));
+    assert.equal(updated.lotteryPrize, YALDA_LOTTERY_PRIZE);
+    assert.equal(updated.rules, `قانون دیگر\n${YALDA_LOTTERY_RULE}`);
+    const drawn = { ...old, draw: { drawnAt: config.endsAt, entrants: 1, totalPoints: 10, lotteryMode: 'all-customers', winners: [] } };
+    assert.deepEqual(parsePointsCampaignConfig(JSON.stringify(drawn)), drawn);
+  });
+
   it('calculates the Yalda wallet prize on net non-mobile purchases', () => {
     const netNonMobile = yaldaQualifyingSpend(3_000_000, 4_000_000, 200_000);
     assert.equal(netNonMobile, 2_850_000);
     assert.equal(yaldaLotteryCredit(netNonMobile), 712_500);
-    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 0);
+    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 5_000_000);
     assert.equal(yaldaQualifyingSpend(100, 100, 120), 0);
     assert.equal(yaldaLotteryCredit(11), 2);
   });

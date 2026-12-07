@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Gift, ScrollText, Star, Trophy } from 'lucide-react';
-import { formatNumber, POINTS_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
+import { formatNumber, POINTS_LOTTERY_RULE, YALDA_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { resolveImageUrl, useImageFallback } from '../../lib/images';
 import { useAuth } from '../../store/auth';
@@ -235,6 +235,8 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
   const yalda = yaldaOnly || campaign?.theme === 'yalda-1405';
   const campaignPath = yalda ? YALDA_PATH : POINTS_CAMPAIGN_PATH;
   const running = campaign?.phase === 'running';
+  const lotteryRule = campaign?.lotteryMode === 'weighted-active-customers' ? YALDA_LOTTERY_RULE
+    : campaign?.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE;
   useLivePointsCampaign(campaign?.phase === 'running');
   const [authOpen, setAuthOpen] = useState(false);
 
@@ -298,7 +300,7 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
                     {yalda ? 'قرعه‌کشی با یک برنده' : <>قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}</>}
                   </h2>
                   <p className="mt-1 text-sm leading-7 text-text-100">{campaign.lotteryPrize || 'به‌زودی اعلام می‌شود'}</p>
-                  {campaign.lotteryWinners > 0 && <p className="mt-1 text-xs leading-6 text-text-100">{campaign.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE}</p>}
+                  {campaign.lotteryWinners > 0 && <p className="mt-1 text-xs leading-6 text-text-100">{lotteryRule}</p>}
                 </div>
                 {(!yalda || running) && <MyStanding campaign={campaign} onLogin={() => setAuthOpen(true)} />}
               </section>

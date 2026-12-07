@@ -120,6 +120,7 @@ export async function findOrCreateUser(phone: string): Promise<{ row: UserRow; i
         fatherName: '',
         isVerifiedIdentity: false,
         isActive: true,
+        activatedAt: new Date(),
         role: isAdmin ? 'admin' : 'customer',
         accessGroupId: null,
         passwordHash: null,
