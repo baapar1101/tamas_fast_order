@@ -13,6 +13,7 @@ import { ProductCard } from './ProductCard';
 import { ProductImagePreview } from './ProductImagePreview';
 import { createColorMap } from './productColor';
 import { PRODUCTS_PER_PAGE, useBootstrap, useDebounced, useProducts, type CatalogFilters, type StorefrontSlide } from './hooks';
+import { breadcrumbJsonLd, shopCanonicalPath, SHOP_NAME, useSeo } from '../lib/seo';
 import { Icon } from '../components/Icon';
 import { StorefrontArtwork } from './StorefrontArtwork';
 import { useDarkTheme } from '../components/useDarkTheme';
@@ -216,6 +217,26 @@ export function StorefrontPage() {
 
   /** code/name → hex, so a variant swatch can be resolved without extra requests. */
   const colorMap = useMemo(() => createColorMap(bootstrap.data?.colors), [bootstrap.data?.colors]);
+
+  // One indexed URL per category / brand listing; search results stay out of the index.
+  const seoCanonical = shopCanonicalPath(searchParams);
+  const seoCategory = bootstrap.data?.categories.find((c) => c.name === searchParams.get('cat'));
+  const seoBrand = seoCategory ? undefined : bootstrap.data?.brands.find((b) => b.name === searchParams.get('brand'));
+  const seoHeading = seoCategory
+    ? `خرید عمدهٔ ${seoCategory.faName || seoCategory.name}`
+    : seoBrand ? `محصولات ${seoBrand.faName || seoBrand.name}` : 'فروشگاه لوازم جانبی موبایل';
+  useSeo({
+    title: `${seoHeading} | ${SHOP_NAME}`,
+    description: `${seoHeading} با قیمت همکاری در ${SHOP_NAME}؛ مرجع تخصصی فروش عمدهٔ لوازم جانبی موبایل و کالای دیجیتال.`,
+    canonicalPath: seoCanonical,
+    jsonLd: seoCanonical && seoCanonical !== '/shop'
+      ? [breadcrumbJsonLd([
+          { name: SHOP_NAME, path: '/' },
+          { name: 'فروشگاه', path: '/shop' },
+          { name: seoCategory?.faName || seoBrand?.faName || seoCategory?.name || seoBrand?.name || seoHeading, path: seoCanonical },
+        ])]
+      : undefined,
+  });
 
   /** Brands shown in sidebar narrow to the selected category. */
   const visibleBrands = useMemo(() => {

@@ -17,6 +17,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { ProductCard } from './ProductCard';
 import { ProductImagePreview } from './ProductImagePreview';
 import { createColorMap, resolveProductSwatch, swatchStyle } from './productColor';
+import { breadcrumbJsonLd, productBreadcrumbs, productDescription, productImage, productJsonLd, SHOP_NAME, useSeo } from '../lib/seo';
 import { isPhoneMediaOnlyProduct, isPhoneProduct, phoneDefaultVariantIndex, phoneDisplayVariants, phoneVariantImages } from './productVariants';
 import { StoreFooter } from './StoreFooter';
 import { IncompleteProfilePopup } from './IncompleteProfilePopup';
@@ -113,6 +114,19 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const filteredBundleContents = bundleContents
     .map((item, index) => ({ ...item, position: index + 1 }))
     .filter((item) => !bundleSearchTerm || normalizeBundleSearch(`${item.title} ${item.productId}`).includes(bundleSearchTerm));
+
+  // Variants share their group's page: the group's root is the indexed URL.
+  const seoRoot = main ? ([main, ...variants].find((v) => !v.parentProductId) ?? main) : null;
+  const seoPath = seoRoot ? `/p/${encodeURIComponent(seoRoot.productId)}` : '';
+  useSeo({
+    enabled: !adminPreview && Boolean(seoRoot),
+    title: seoRoot ? `${seoRoot.title} | خرید عمده از ${SHOP_NAME}` : undefined,
+    description: seoRoot ? productDescription(seoRoot) : undefined,
+    canonicalPath: seoPath,
+    image: seoRoot ? productImage(seoRoot) : null,
+    type: 'product',
+    jsonLd: seoRoot ? [productJsonLd(seoRoot, seoPath), breadcrumbJsonLd(productBreadcrumbs(seoRoot, seoPath))] : undefined,
+  });
 
   useEffect(() => {
     if (!adminPreview && selected?.productId) trackFunnel('product_view', { productId: selected.productId });

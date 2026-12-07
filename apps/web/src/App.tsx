@@ -24,6 +24,7 @@ import { DocumentRequestsPage } from './storefront/DocumentRequestsPage';
 import { PaymentResultPage } from './storefront/PaymentResultPage';
 import { PayConnectPage, PayReturnPage, PaySiteGate } from './storefront/PaySitePages';
 import { captureAttribution } from './lib/attribution';
+import { useRouteRobots } from './lib/seo';
 import { TelegramConnectPrompt } from './storefront/TelegramConnectPrompt';
 import { FunnelTracker } from './storefront/FunnelTracker';
 import './storefront/customer-responsive.css';
@@ -51,6 +52,13 @@ function ScrollToTopOnNavigate() {
   useEffect(() => {
     if (navigationType !== 'POP') scrollPageToTop();
   }, [pathname, navigationType]);
+  return null;
+}
+
+/** Robots and canonical tags that depend only on the route (see lib/seo.ts). */
+function RouteSeo() {
+  const { pathname, search } = useLocation();
+  useRouteRobots(pathname, search);
   return null;
 }
 
@@ -85,6 +93,7 @@ export function App() {
     <>
       <SvgSprite />
       <ScrollToTopOnNavigate />
+      <RouteSeo />
       <TableExcelExportManager />
       <TelegramConnectPrompt />
       <FunnelTracker />

@@ -1,0 +1,25 @@
+# Tamas Market: the shop, product and price-list pages are public; the admin
+# panel, the customer's account, the cart/checkout and payment pages are not.
+# /api/catalog stays crawlable so search engines can render product pages.
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /checkout
+Disallow: /payment/
+Disallow: /pay-connect
+Disallow: /pay-return
+Disallow: /orders
+Disallow: /profile/
+Disallow: /wallet
+Disallow: /credit
+Disallow: /api/admin/
+Disallow: /api/auth/
+Disallow: /api/orders
+Disallow: /api/wallet
+Disallow: /api/credit
+Disallow: /*?*tab=
+Disallow: /*?*sort=
+Disallow: /*?*view=
+
+Sitemap: https://tamasmarket.com/sitemap.xml

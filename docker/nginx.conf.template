@@ -55,6 +55,27 @@ server {
         proxy_pass http://${API_UPSTREAM}/health;
     }
 
+    # Search engines: robots.txt is a static file, the sitemap is built by the API
+    # from the live catalogue. Both may sit in the CDN for an hour.
+    location = /robots.txt {
+        default_type text/plain;
+        add_header Cache-Control "public, max-age=3600";
+        try_files $uri =404;
+    }
+
+    location = /sitemap.xml {
+        proxy_pass http://${API_UPSTREAM}/api/seo/sitemap.xml;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    # Search Console HTML verification files (googleXXXXXXXX.html), if one is ever added.
+    location ~ "^/google[0-9a-f]{16}\.html$" {
+        add_header Cache-Control "public, max-age=3600";
+        try_files $uri =404;
+    }
+
     # Android releases, mounted from ./mobile/releases (optional).
     location ~ ^/downloads/(tamas-market-[0-9.]+\.apk)$ {
         alias /usr/share/nginx/apk/$1;

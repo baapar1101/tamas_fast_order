@@ -9,3 +9,6 @@ Disallow: /result
 Disallow: /login
 Disallow: /auth/
 Disallow: /api/
+Allow: /api/catalog/
+
+Sitemap: https://tamaspay.com/sitemap.xml

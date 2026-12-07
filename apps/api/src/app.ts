@@ -46,6 +46,7 @@ import { supplierRoutes } from './routes/admin/suppliers.js';
 import { supplierConfigRoutes } from './routes/admin/supplier-config.js';
 import authRoutes from './routes/auth.js';
 import catalogRoutes from './routes/catalog.js';
+import seoRoutes from './routes/seo.js';
 import orderRoutes from './routes/orders.js';
 import paymentRoutes from './routes/payment.js';
 import walletRoutes from './routes/wallet.js';
@@ -180,6 +181,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(privateFileRoutes);
         await api.register(documentRecoveryRoutes);
         await api.register(catalogRoutes);
+        await api.register(seoRoutes);
         await api.register(authRoutes);
         await api.register(telegramRoutes);
         await api.register(customerTelegramRoutes);
