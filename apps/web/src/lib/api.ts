@@ -47,6 +47,23 @@ export function writeToken(token: string | null): void {
 
 type Query = Record<string, string | number | boolean | string[] | undefined | null>;
 
+/**
+ * The catalogue answers guests without prices and lets the CDN cache that
+ * answer. While someone is signed in, catalogue requests carry `viewer`, so
+ * they never land on the guests' cached URL even if a CDN ignores `Vary`.
+ * The API reads it only to refuse shared caching (price-visibility.ts).
+ */
+let catalogViewer: string | null = null;
+
+export function setCatalogViewer(signedIn: boolean): void {
+  catalogViewer = signedIn ? 'member' : null;
+}
+
+function withCatalogViewer(path: string, query: Query | undefined): Query | undefined {
+  if (!catalogViewer || !path.startsWith('/catalog/products')) return query;
+  return { ...query, viewer: catalogViewer };
+}
+
 function toSearch(query?: Query): string {
   if (!query) return '';
   const params = new URLSearchParams();
@@ -126,7 +143,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
-  get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>(path, { query, signal }),
+  get: <T>(path: string, query?: Query, signal?: AbortSignal) => request<T>(path, { query: withCatalogViewer(path, query), signal }),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),

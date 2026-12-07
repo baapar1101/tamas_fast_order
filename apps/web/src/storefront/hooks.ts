@@ -64,21 +64,25 @@ interface ProductsResponse {
   perPage: number;
 }
 
-/** Drops any variant without price or stock that slipped through (e.g. cached rows). */
+/**
+ * Drops any variant without a price or stock that slipped through (e.g. cached
+ * rows). `priced`, not `price`: guests get the catalogue with prices withheld.
+ */
 function sanitizeProducts(response: ProductsResponse): ProductsResponse {
   const groups = response.groups
     .map((group) => {
       const variants = group.variants.filter(
         (variant) =>
-          variant.price > 0 &&
+          variant.priced &&
           (variant.stock > 0 || variant.kermanStock > 0 || variant.tehranStock > 0),
       );
       if (variants.length === 0) return null;
 
+      const prices = variants.map((variant) => variant.price).filter((price) => price > 0);
       return {
         ...group,
         variants,
-        minPrice: Math.min(...variants.map((variant) => variant.price)),
+        minPrice: prices.length > 0 ? Math.min(...prices) : 0,
         promotion: variants.some((variant) => variant.promotion),
       };
     })

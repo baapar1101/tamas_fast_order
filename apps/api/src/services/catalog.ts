@@ -34,6 +34,7 @@ export function toProductDTO(
     color: row.color ? sanitizeExternalText(row.color) : null,
     colorEn: row.colorEn ? sanitizeExternalText(row.colorEn) : null,
     colorCode: row.colorCode,
+    priced: row.price > 0,
     price: row.price,
     oldPrice: row.oldPrice,
     discount: row.discount,

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { discountCodes, products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
+import { assertCanViewPrices } from '../lib/price-visibility.js';
 import { ensureCustomerDiscount, validateCustomerDiscount } from '../services/discounts.js';
 
 const quoteSchema = z.object({
@@ -29,6 +30,8 @@ const routes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/discounts/quote', { preHandler: app.requireUser }, async (req) => {
+    // The subtotal is the cart's prices: approved partners only.
+    assertCanViewPrices(req);
     const body = quoteSchema.parse(req.body);
     const ids = [...new Set(body.items.map((item) => item.productId))];
     const rows = await db.select({ productId: products.productId, price: products.price }).from(products)

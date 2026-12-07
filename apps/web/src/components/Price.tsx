@@ -10,3 +10,15 @@ export const Price = memo(function Price({ amount, className = '' }: { amount: n
     </span>
   );
 });
+
+/**
+ * A product's price as the viewer may see it: the amount, «قیمت‌گذاری نشده»
+ * when the product has no price, or a placeholder when the API withheld it
+ * (guests and accounts awaiting approval). The placeholder is meant to sit
+ * under the `price-obscured` blur, next to the lock note.
+ */
+export const ProductPrice = memo(function ProductPrice({ product }: { product: { price: number; priced?: boolean } }) {
+  if (product.price > 0) return <Price amount={product.price} />;
+  if (!product.priced) return <>قیمت‌گذاری نشده</>;
+  return <span aria-hidden="true">••••••• تومان</span>;
+});

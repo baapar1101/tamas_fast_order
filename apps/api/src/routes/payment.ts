@@ -11,6 +11,7 @@ import { quoteCartPaymentTerms } from '../services/cart-quote.js';
 import { createGatewayPayment } from '../services/gateway-payment.js';
 import { issueFirstPurchaseReward } from '../services/discounts.js';
 import { paymentReturnUrl } from '../lib/sites.js';
+import { assertCanViewPrices } from '../lib/price-visibility.js';
 import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-reward.js';
 
 const routes: FastifyPluginAsync = async (app) => {
@@ -18,6 +19,8 @@ const routes: FastifyPluginAsync = async (app) => {
     done(null, Object.fromEntries(new URLSearchParams(String(body))));
   });
   app.post('/payment/terms/quote', async (req) => {
+    // The quote's amounts are the cart's prices: approved partners only.
+    assertCanViewPrices(req);
     const body = z.object({
       items: z.array(z.object({
         productId: z.string().trim().min(1).max(80),

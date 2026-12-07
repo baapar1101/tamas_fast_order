@@ -30,6 +30,8 @@ interface CartState {
   remove: (key: string) => void;
   /** Drops lines whose hold ran out and stamps lines saved before holds existed. */
   applyHold: (rules: CartHoldRules, now?: number) => CartLine[];
+  /** Fills in prices (by productId) for lines added while prices were withheld. */
+  fillPrices: (prices: Record<string, number>) => void;
   clear: () => void;
 }
 
@@ -118,6 +120,11 @@ export const useCart = create<CartState>()(
         return expired;
       },
 
+      fillPrices(prices) {
+        const { lines, changed } = fillMissingPrices(get().lines, prices);
+        if (changed) set({ lines });
+      },
+
       clear() {
         set({ lines: [], note: '' });
       },
@@ -125,6 +132,27 @@ export const useCart = create<CartState>()(
     { name: 'tamas_cart_v2' },
   ),
 );
+
+/**
+ * Lines added before the account was approved carry no price (the catalogue
+ * withholds it). Only those take the given prices; a snapshot is display-only
+ * anyway, since checkout re-reads every price on the server.
+ */
+export function fillMissingPrices(lines: CartLine[], prices: Record<string, number>): { lines: CartLine[]; changed: boolean } {
+  let changed = false;
+  const next = lines.map((line) => {
+    const price = prices[line.productId];
+    if (line.price > 0 || !price || price <= 0) return line;
+    changed = true;
+    return { ...line, price };
+  });
+  return { lines: changed ? next : lines, changed };
+}
+
+/** Distinct product ids of lines still waiting for a price. */
+export function productIdsMissingPrice(lines: CartLine[]): string[] {
+  return [...new Set(lines.filter((line) => line.price <= 0).map((line) => line.productId))].sort();
+}
 
 export const cartTotal = (lines: CartLine[]): number => lines.reduce((sum, l) => sum + l.price * l.qty, 0);
 export const cartCount = (lines: CartLine[]): number => lines.reduce((sum, l) => sum + l.qty, 0);

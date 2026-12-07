@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProductDTO, ProductGroupDTO, Warehouse } from '@tamas/shared';
 import { WAREHOUSE_LABELS, formatMoney, formatNumber, hasRealDiscount } from '@tamas/shared';
-import { Price } from '../components/Price';
+import { Price, ProductPrice } from '../components/Price';
 import { Icon } from '../components/Icon';
 import { isProductUnavailable, stockFor } from '../store/cart';
 import { resolveProductSwatch, swatchStyle } from './productColor';
@@ -47,7 +47,7 @@ function sellTypes(raw: string | null): Array<{ label: string; icon: 'cash' | 'c
 const WAREHOUSE_ORDER: Warehouse[] = ['kerman', 'tehran'];
 
 function getWarehouseButtons(product: ProductDTO): Warehouse[] {
-  if (product.price <= 0 || product.status !== 'active') return [];
+  if (!product.priced || product.status !== 'active') return [];
   const hasSplit = product.kermanStock + product.tehranStock > 0;
   if (hasSplit) {
     return WAREHOUSE_ORDER.filter((warehouse) => stockFor(product, warehouse) > 0);
@@ -63,9 +63,9 @@ function productTitleClass(title: string): string {
   return '';
 }
 
-/** «۳۰٪ تخفیف» for the timed-sale badge. */
-function formatPercent(percent: number): string {
-  return `${percent.toLocaleString('fa-IR')}٪ تخفیف`;
+/** «فروش ویژه · ۳۰٪ تخفیف» for the timed-sale badge; the percentage only when the viewer may see prices. */
+function flashSaleLabel(percent: number): string {
+  return percent > 0 ? `فروش ویژه · ${percent.toLocaleString('fa-IR')}٪ تخفیف` : 'فروش ویژه';
 }
 
 export const ProductCard = memo(function ProductCard({ group, colorMap, canViewPrices, viewMode = 'grid', cartLines, onAdd, onUpdateQty, onPreview }: Props) {
@@ -129,7 +129,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                       <span>{v.color || v.colorEn || 'تک‌رنگ'}</span>
                     </div>
                     <div className="sell-types">
-                      {v.flashSale && <span className="sell-badge flash-sale-badge">فروش ویژه · {formatPercent(v.discount)}</span>}
+                      {v.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(v.discount)}</span>}
                       <PointsBadge points={v.campaignPoints} />
                       {types.map((t) => (
                         <span key={t.label} className="sell-badge">
@@ -144,7 +144,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                     {hasRealDiscount(v.price, v.oldPrice) && (
                       <span className="card-old-price"><Price amount={v.oldPrice!} /></span>
                     )}
-                    <div className="card-price">{v.price > 0 ? <Price amount={v.price} /> : 'قیمت‌گذاری نشده'}</div>
+                    <div className="card-price"><ProductPrice product={v} /></div>
                   </div>}
 
                   {whButtonsV.length > 0 && (
@@ -272,7 +272,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             </div>
 
           <div className="sell-types">
-            {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">فروش ویژه · {formatPercent(selectedVariant.discount)}</span>}
+            {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(selectedVariant.discount)}</span>}
             <PointsBadge points={selectedVariant.campaignPoints} />
             {sellTypes(selectedVariant.sellType).map((t) => (
               <span key={t.label} className="sell-badge">
@@ -288,7 +288,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
           {hasRealDiscount(selectedVariant.price, selectedVariant.oldPrice) && (
             <span className="card-old-price"><Price amount={selectedVariant.oldPrice!} /></span>
           )}
-          <div className="card-price">{selectedVariant.price > 0 ? <Price amount={selectedVariant.price} /> : 'قیمت‌گذاری نشده'}</div>
+          <div className="card-price"><ProductPrice product={selectedVariant} /></div>
         </div>}
 
         {whButtons.length > 0 && (

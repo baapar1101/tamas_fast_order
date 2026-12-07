@@ -79,6 +79,13 @@ export interface ProductDTO {
   flashSale?: boolean;
   /** Points campaign: points a customer earns per unit (0 = not in the campaign). */
   campaignPoints: number;
+  /**
+   * The product has a selling price. Stays true when `price` is withheld
+   * from this viewer (guests and accounts not yet approved get `price: 0`,
+   * `oldPrice: null`, `discount: 0`), so «not priced» and «price hidden» differ.
+   */
+  priced: boolean;
+  /** Toman; 0 when unpriced or withheld from this viewer (see `priced`). */
   price: number;
   /** Admin-only latest unit acquisition cost; omitted from public catalogue responses. */
   costPrice?: number;
@@ -129,6 +136,7 @@ export interface ProductGroupDTO {
   title: string;
   imageUrl: string | null;
   promotion: boolean;
+  /** Cheapest variant price; 0 when the viewer may not see prices. */
   minPrice: number;
   variants: ProductDTO[];
 }

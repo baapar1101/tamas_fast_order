@@ -11,7 +11,7 @@ import { trackFunnel } from '../lib/funnel';
 import { cartCount, isProductUnavailable, stockFor, useCart } from '../store/cart';
 import { AuthDialog } from './AuthDialog';
 import { CrmChat } from '../components/CrmChat';
-import { Price } from '../components/Price';
+import { Price, ProductPrice } from '../components/Price';
 import { Icon } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ProductCard } from './ProductCard';
@@ -239,7 +239,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const trackedShareUrl = (source: string) => `${shareUrl}?utm_source=${encodeURIComponent(source)}&utm_medium=share&utm_campaign=product-share`;
 
   function handleAdd(product: ProductDTO, warehouse: Warehouse) {
-    if (adminPreview || product.price <= 0 || product.status !== 'active') return;
+    if (adminPreview || !product.priced || product.status !== 'active') return;
     if (!user) {
       setAuthStep('phone');
       setAuthOpen(true);
@@ -351,7 +351,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const brand = selected.brandFaName || selected.brandName || 'متفرقه';
   const category = selected.categoryFaName || selected.categoryName || '';
   const selectedUnavailable = isProductUnavailable(selected);
-  const whButtons = !adminPreview && selected.status === 'active' && selected.price > 0
+  const whButtons = !adminPreview && selected.status === 'active' && selected.priced
     ? getWarehouseButtons(selected)
     : [];
 
@@ -474,7 +474,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 {hasRealDiscount(selected.price, selected.oldPrice) && (
                   <span className="card-old-price"><Price amount={selected.oldPrice!} /></span>
                 )}
-                <div className="pp-price">{selected.price > 0 ? <Price amount={selected.price} /> : 'قیمت‌گذاری نشده'}</div>
+                <div className="pp-price"><ProductPrice product={selected} /></div>
               </div>
               {selected.discount > 0 && <span className="pp-discount-badge">٪{formatNumber(selected.discount)} تخفیف</span>}
             </div>}
