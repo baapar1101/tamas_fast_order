@@ -325,6 +325,16 @@ export function settlementPolicyFromSellType(sellType: string | null | undefined
 const roundedPercent = (amount: number, percent: number): number => Math.round(amount * percent / 100);
 const roundedChequeAmount = (amount: number): number => Math.max(0, Math.round(amount / 10_000) * 10_000);
 
+function paymentPlanTotal(baseAmount: number, kind: PaymentPlanQuote['kind'], discountPercent: number, serviceFeePercent: number): number {
+  const total = baseAmount - roundedPercent(baseAmount, discountPercent) + roundedPercent(baseAmount, serviceFeePercent);
+  return kind === 'cheque' && total !== baseAmount ? roundedChequeAmount(total) : total;
+}
+
+function chequeUpfrontAmount(total: number, percent: number): number {
+  if (percent === 100) return total;
+  return Math.min(total, roundedChequeAmount(roundedPercent(total, percent)));
+}
+
 /** Distribute rounded currency units without ever creating money by rounding
  * each cheque independently. The final cheque also owns any small remainder. */
 function chequeAmounts(total: number, count: number): number[] {
@@ -373,17 +383,14 @@ export function buildPaymentTermsQuote(
     }).map<PaymentPlanQuote>((rule) => {
       const isWeekly = rule.group === 'weekly';
       const isCash = !isWeekly && rule.termMonths === 0;
+      const kind = isCash ? 'cash' : 'cheque';
       const upfrontPercent = config.festivalActive ? rule.festivalUpfrontPercent ?? rule.upfrontPercent : rule.upfrontPercent;
       const discountPercent = isCash ? cashDiscount : config.festivalActive ? rule.festivalDiscountPercent ?? rule.discountPercent : rule.discountPercent;
       const serviceFeePercent = isCash ? 0 : rule.installmentProfitPercent;
-      const calculatedFinalAmount = Math.max(
-        0,
-        baseAmount - roundedPercent(baseAmount, discountPercent) + roundedPercent(baseAmount, serviceFeePercent),
-      );
-      const finalAmount = isCash ? calculatedFinalAmount : roundedChequeAmount(calculatedFinalAmount);
+      const finalAmount = paymentPlanTotal(baseAmount, kind, discountPercent, serviceFeePercent);
       const upfrontAmount = isCash
         ? roundedPercent(finalAmount, upfrontPercent)
-        : roundedChequeAmount(roundedPercent(finalAmount, upfrontPercent));
+        : chequeUpfrontAmount(finalAmount, upfrontPercent);
       const remainingPercent = Math.max(0, 100 - upfrontPercent);
       const groupLabel = rule.group === 'monthly' ? 'چک ماه‌به‌ماه' : rule.group === 'bimonthly' ? 'چک دوماه‌به‌دوماه' : 'سررسید هفتگی';
       const dueMonths: number[] = [];
@@ -414,7 +421,7 @@ export function buildPaymentTermsQuote(
           ? `پرداخت نقدی با ${discountPercent}٪ تخفیف`
           : `${groupLabel}، پیش‌پرداخت ${upfrontAmount.toLocaleString('fa-IR')} تومان${discountPercent ? `، ${discountPercent}٪ تخفیف شرایط` : ''}${serviceFeePercent ? `، ${serviceFeePercent}٪ سود اقساط` : ''}`,
         audience,
-        kind: isCash ? 'cash' : 'cheque',
+        kind,
         baseAmount,
         finalAmount,
         adjustmentAmount: finalAmount - baseAmount,
@@ -616,14 +623,11 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number): 
     const repriced = compositeAccessoryPlan(baseAmount, components, plan.instructions);
     return { ...repriced, id: plan.id, label: plan.label };
   }
-  const calculatedFinalAmount = baseAmount
-    - roundedPercent(baseAmount, plan.discountPercent)
-    + roundedPercent(baseAmount, plan.serviceFeePercent);
-  const finalAmount = plan.kind === 'cheque' ? roundedChequeAmount(calculatedFinalAmount) : calculatedFinalAmount;
+  const finalAmount = paymentPlanTotal(baseAmount, plan.kind, plan.discountPercent, plan.serviceFeePercent);
   const upfrontAmount = plan.upfrontPercent == null
     ? null
     : plan.kind === 'cheque'
-      ? roundedChequeAmount(roundedPercent(finalAmount, plan.upfrontPercent))
+      ? chequeUpfrontAmount(finalAmount, plan.upfrontPercent)
       : roundedPercent(finalAmount, plan.upfrontPercent);
   const payableBySchedule = Math.max(0, finalAmount - (upfrontAmount ?? 0));
   const payableItems = plan.schedule.filter((item) => item.percent != null);

@@ -22,12 +22,29 @@ test('default config reproduces accessory cash discount and cheque prepayment', 
   assert.equal(fourMonth?.schedule.length, 4);
   assert.equal(fourMonth?.schedule.reduce((sum, item) => sum + (item.amount ?? 0), 0), 700_000);
   assert.ok(fourMonth?.schedule.every((item) => item.amount != null && item.amount % 10_000 === 0));
-  const rounded = buildPaymentTermsQuote(1_003_333, ['accessory'], config).plans.find((plan) => plan.id === 'accessory-monthly-4');
-  assert.equal(rounded?.finalAmount, 1_000_000);
-  assert.equal(rounded?.upfrontAmount, 300_000);
-  assert.ok(rounded?.schedule.every((item) => item.amount != null && item.amount % 10_000 === 0));
   const oneMonth = quote.plans.find((plan) => plan.id === 'accessory-monthly-1');
   assert.equal(repricePaymentPlan(oneMonth!, 2_000_000).finalAmount, 1_900_000);
+});
+
+test('a cheque plan without adjustments keeps the original subtotal, including the cheque remainder', () => {
+  const config = parsePaymentTermsConfig(undefined);
+  for (const baseAmount of [42_000_000, 42_493_000]) {
+    const quote = buildPaymentTermsQuote(baseAmount, ['accessory'], config);
+    const cash = quote.plans.find((plan) => plan.kind === 'cash');
+    const cheque = quote.plans.find((plan) => plan.id === 'accessory-monthly-3');
+    assert.ok(cash);
+    assert.ok(cheque);
+    assert.equal(cash.finalAmount, baseAmount - Math.round(baseAmount / 10));
+    for (const plan of [cheque, repricePaymentPlan(cheque, quote.baseAmount)]) {
+      assert.equal(plan.baseAmount, baseAmount);
+      assert.equal(plan.finalAmount, baseAmount);
+      assert.equal(plan.adjustmentAmount, 0);
+      const amounts = plan.schedule.map((item) => item.amount ?? 0);
+      assert.equal((plan.upfrontAmount ?? 0) + amounts.reduce((sum, amount) => sum + amount, 0), baseAmount);
+      assert.ok(amounts.slice(0, -1).every((amount) => amount % 10_000 === 0));
+      assert.equal(amounts.at(-1)! % 10_000, baseAmount % 10_000);
+    }
+  }
 });
 
 test('cash discount applies only to non-mobile categories and is configurable', () => {
