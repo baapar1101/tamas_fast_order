@@ -216,7 +216,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           costPrice: product.costPrice,
           qty: line.qty,
           warehouse: line.warehouse,
-          campaignPoints: pointsFor(product.campaignPoints),
+          campaignPoints: pointsFor(product.campaignPoints, nonMobile.has(product.productId)),
           yaldaNonMobile: yalda && nonMobile.has(product.productId),
         });
       } else {
@@ -240,7 +240,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           costPrice: product.costPrice,
           qty: line.qty,
           warehouse: line.warehouse,
-          campaignPoints: pointsFor(product.campaignPoints),
+          campaignPoints: pointsFor(product.campaignPoints, nonMobile.has(product.productId)),
           yaldaNonMobile: yalda && nonMobile.has(product.productId),
         });
         stockUpdates.push({ id: product.id, warehouse: line.warehouse, qty: line.qty });
@@ -630,7 +630,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
         costPrice: previous?.costPrice ?? product.costPrice,
         qty: item.qty,
         warehouse: item.warehouse,
-        campaignPoints: previous?.campaignPoints ?? pointsFor(product.campaignPoints),
+        campaignPoints: previous?.campaignPoints ?? pointsFor(product.campaignPoints, nonMobile.has(product.productId)),
         yaldaNonMobile: previous?.yaldaNonMobile ?? (yalda && nonMobile.has(product.productId)),
       });
     }

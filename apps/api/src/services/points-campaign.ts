@@ -65,9 +65,11 @@ export function savePointsCampaignConfig(next: PointsCampaignConfig): Promise<Po
 /** Points per unit to freeze on an order line placed now: the product's points while the campaign runs. */
 export function checkoutCampaignAt(config: PointsCampaignConfig, now: Date) {
   const running = pointsCampaignPhase(config, now) === 'running';
+  const yalda = running && config.theme === 'yalda-1405';
   return {
-    yalda: running && config.theme === 'yalda-1405',
-    pointsFor: (productPoints: number) => running ? Math.max(0, Math.trunc(productPoints)) : 0,
+    yalda,
+    pointsFor: (productPoints: number, nonMobile: boolean) => running && (!yalda || nonMobile)
+      ? Math.max(0, Math.trunc(productPoints)) : 0,
   };
 }
 

@@ -27,17 +27,23 @@ export async function yaldaNonMobileProducts(
     })))).map((item) => item.productId));
 }
 
-export async function yaldaCartCanUseCredit(ids: string[]): Promise<boolean> {
-  const items = await db.select().from(products).where(inArray(products.productId, ids));
-  if (items.length !== ids.length) return false;
+/** Catalog rows might omit bundle components that are on a different page. */
+export async function yaldaNonMobileCatalogProducts(items: readonly RewardProduct[]): Promise<ReadonlySet<string>> {
+  if (!items.length) return new Set();
   const byId = new Map(items.map((item) => [item.productId, item]));
-  const missing = [...new Set(items.flatMap((item) => (item.bundleItems ?? []).map((part) => part.productId)))]
+  const missing = [...new Set(items.flatMap((item) => item.type === 'bundle' ? (item.bundleItems ?? []).map((part) => part.productId) : []))]
     .filter((id) => !byId.has(id));
   if (missing.length > 0) {
     const parts = await db.select().from(products).where(inArray(products.productId, missing));
     for (const part of parts) byId.set(part.productId, part);
   }
-  const eligible = await yaldaNonMobileProducts(db, byId);
+  return yaldaNonMobileProducts(db, byId);
+}
+
+export async function yaldaCartCanUseCredit(ids: string[]): Promise<boolean> {
+  const items = await db.select().from(products).where(inArray(products.productId, ids));
+  if (items.length !== ids.length) return false;
+  const eligible = await yaldaNonMobileCatalogProducts(items);
   return items.length > 0 && items.every((item) => eligible.has(item.productId));
 }
 
