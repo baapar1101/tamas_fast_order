@@ -478,7 +478,7 @@ export function StorefrontPage() {
         </div>
 
         {/* 3-Column Layout Grid */}
-        <div className="layout">
+        <div className={viewMode === 'grid' ? 'layout layout--grid' : 'layout'}>
           {/* Sidebar (Right Column in RTL) */}
           <aside className={`sidebar${filtersOpen ? ' open' : ''}`}>
             <div className="sidebar-body">
