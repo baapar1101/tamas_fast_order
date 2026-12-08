@@ -6,13 +6,14 @@ import {
   combineAlignedPaymentPlans,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
+  type AccessoryPaymentCampaign,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
 } from '@tamas/shared';
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
-import { yaldaPaymentTerms } from './yalda-payment-terms.js';
+import { campaignPaymentTerms } from './campaign-payment-terms.js';
 
 export interface PaymentTermsProductLine {
   categoryId: number | null;
@@ -20,7 +21,7 @@ export interface PaymentTermsProductLine {
   qty: number;
   sellType: string | null;
   ribbon?: string | null;
-  yaldaEligible?: boolean;
+  campaignEligible?: boolean;
 }
 
 export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
@@ -28,7 +29,11 @@ export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
     getSetting(PAYMENT_TERMS_SETTING_KEY),
     getFestivalState(),
   ]);
-  return { ...parsePaymentTermsConfig(raw), festivalActive: festival.festivalPaymentTerms };
+  return {
+    ...parsePaymentTermsConfig(raw),
+    festivalActive: festival.festivalPaymentTerms && !festival.paymentProfile,
+    activeAccessoryFestival: festival.paymentProfile,
+  };
 }
 
 function quoteForLines(
@@ -64,27 +69,28 @@ function sameSettlementSchedule(a: PaymentPlanQuote, b: PaymentPlanQuote): boole
     && a.installmentIntervalMonths === b.installmentIntervalMonths;
 }
 
-export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig): PaymentTermsQuoteResult {
-  const yalda = lines.filter((line) => line.yaldaEligible && paymentAudienceForCategory(line.categoryId, config) === 'accessory');
-  if (yalda.length === 0) return quoteForLines(lines, config);
+export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+  if (!campaign) return quoteForLines(lines, config);
+  const eligible = lines.filter((line) => line.campaignEligible && paymentAudienceForCategory(line.categoryId, config) === 'accessory');
+  if (eligible.length === 0) return quoteForLines(lines, config);
 
-  const specialConfig = yaldaPaymentTerms(config);
-  if (yalda.length === lines.length) {
+  const specialConfig = campaignPaymentTerms(config, campaign);
+  if (eligible.length === lines.length) {
     const quote = quoteForLines(lines, specialConfig);
-    return { ...quote, plans: quote.plans.map((plan) => plan.components ? { ...plan, id: `yalda-${plan.id}` } : plan) };
+    return { ...quote, plans: quote.plans.map((plan) => plan.components ? { ...plan, id: `${campaign}-${plan.id}` } : plan) };
   }
 
   const regular = quoteForLines(lines, config);
   if (regular.audience !== 'accessory' || !config.enabled || !config.accessory.enabled) return regular;
-  const standardLines = lines.filter((line) => !line.yaldaEligible);
+  const standardLines = lines.filter((line) => !line.campaignEligible);
   const cashOnly = lines.some((line) => line.ribbon === BLACK_FRIDAY_RIBBON);
   const standardQuote = quoteForLines(standardLines, config, cashOnly);
-  const specialQuote = quoteForLines(yalda, specialConfig, cashOnly);
+  const specialQuote = quoteForLines(eligible, specialConfig, cashOnly);
   const plans = specialQuote.plans.flatMap((plan) => {
     const standardPlan = standardQuote.plans.find((candidate) => sameSettlementSchedule(plan, candidate));
     return standardPlan ? [combineAlignedPaymentPlans(plan, standardPlan)] : [];
   });
-  const message = 'برای دسترسی به همهٔ طرح‌های یلدا، کالاهای مشمول را در فاکتور جدا ثبت کنید.';
+  const message = 'برای دسترسی به همهٔ طرح‌های جشنواره، کالاهای مشمول را در فاکتور جدا ثبت کنید.';
   if (!plans.length) return { ...regular, message: [regular.message, message].filter(Boolean).join(' ') };
   return { ...regular, plans, message: [regular.message, message].filter(Boolean).join(' ') };
 }

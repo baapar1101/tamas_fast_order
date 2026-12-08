@@ -2,6 +2,7 @@ export const PAYMENT_TERMS_SETTING_KEY = 'PAYMENT_TERMS_CONFIG';
 
 export type PaymentAudience = 'accessory' | 'mobile';
 export type PaymentPlanKind = 'cash' | 'cheque' | 'daily';
+export type AccessoryPaymentCampaign = 'yalda' | 'not-16';
 export type ProductSettlementPolicy = 'cash_only' | 'cheque_2' | 'unrestricted';
 
 export interface AccessoryPaymentRule {
@@ -40,6 +41,8 @@ export interface PaymentTermsConfig {
   enabled: boolean;
   /** Runtime campaign mode, derived by the API rather than edited by admins. */
   festivalActive?: boolean;
+  /** Runtime override selected by the server's festival settings. */
+  activeAccessoryFestival?: 'not-16';
   mobileCategoryIds: number[];
   accessory: {
     enabled: boolean;
@@ -541,7 +544,7 @@ export function combineAlignedPaymentPlans(primary: PaymentPlanQuote, secondary:
   const template = primary.schedule.length >= secondary.schedule.length ? primary.schedule : secondary.schedule;
   return {
     ...primary,
-    description: 'شرایط یلدا روی کالاهای مشمول و شرایط عادی روی بقیهٔ کالاها محاسبه شده است.',
+    description: 'شرایط جشنواره روی کالاهای مشمول و شرایط عادی روی بقیهٔ کالاها محاسبه شده است.',
     baseAmount, finalAmount, upfrontAmount,
     adjustmentAmount: finalAmount - baseAmount,
     discountPercent: baseAmount ? (primary.baseAmount * primary.discountPercent + secondary.baseAmount * secondary.discountPercent) / baseAmount : 0,

@@ -193,6 +193,17 @@ export function FestivalSettings() {
             </label>
           ))}
         </div>
+        {config.effects.festivalPaymentTerms && (
+          <label className="a-field fest-gap-top">
+            <span className="a-label">جدول تسویهٔ جشنواره</span>
+            <select className="a-input" value={config.paymentProfile ?? ''} onChange={(event) => setConfig({
+              ...config, paymentProfile: event.target.value === 'not-16' ? 'not-16' : undefined,
+            })}>
+              <option value="">ستون جشنواره در تنظیمات پرداخت</option>
+              <option value="not-16">هرکی میگه ۱۶ نیست</option>
+            </select>
+          </label>
+        )}
       </section>
 
       {bannersMatter && (

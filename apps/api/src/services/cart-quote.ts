@@ -7,7 +7,7 @@ import { getPaymentTermsConfig, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
-import { yaldaPaymentEligibleProducts } from './yalda-payment-terms.js';
+import { accessoryPaymentCampaign, campaignPaymentEligibleProducts } from './campaign-payment-terms.js';
 
 export interface CartQuoteItem {
   productId: string;
@@ -49,8 +49,9 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     getPaymentTermsConfig(), getPaymentRoutingConfig(), getPointsCampaignConfig(), getFlashSaleConfig(),
   ]);
   const now = new Date();
-  let yaldaEligible: ReadonlySet<string> | undefined;
-  if (checkoutCampaignAt(campaign, now).yalda) {
+  const paymentCampaign = accessoryPaymentCampaign(config, checkoutCampaignAt(campaign, now).yalda);
+  let campaignEligible: ReadonlySet<string> | undefined;
+  if (paymentCampaign) {
     const productMap = new Map(rows.map((row) => [row.productId, row]));
     const missingParts = [...new Set(rows.flatMap((row) => row.type === 'bundle'
       ? (row.bundleItems ?? []).map((item) => item.productId) : []))].filter((id) => !productMap.has(id));
@@ -58,7 +59,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
       const parts = await db.select().from(products).where(inArray(products.productId, missingParts));
       for (const part of parts) productMap.set(part.productId, part);
     }
-    yaldaEligible = await yaldaPaymentEligibleProducts(db, productMap, config);
+    campaignEligible = await campaignPaymentEligibleProducts(db, productMap, config);
   }
   const paymentLines = rows.map((row) => ({
     productId: row.productId,
@@ -67,15 +68,15 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     qty: quantityByProduct.get(row.productId) ?? 0,
     sellType: row.sellType,
     ribbon: row.ribbon,
-    yaldaEligible: yaldaEligible?.has(row.productId),
+    campaignEligible: campaignEligible?.has(row.productId),
   }));
-  const quote = quotePaymentTerms(paymentLines, config);
+  const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);
   // Additive metadata for native checkout: mixed carts become separate invoices.
   // The server, not a category-name heuristic on the phone, owns this decision.
   const partitions = (['mobile', 'accessory'] as const).flatMap((audience) => {
     const partitionRows = paymentLines.filter((row) => paymentAudienceForCategory(row.categoryId, config) === audience);
     if (partitionRows.length === 0) return [];
-    const partitionQuote = quotePaymentTerms(partitionRows, config);
+    const partitionQuote = quotePaymentTerms(partitionRows, config, paymentCampaign);
     return [{ ...partitionQuote, productIds: partitionRows.map((row) => row.productId),
       plans: partitionQuote.plans.map((plan) => securePaymentPlan(plan, routing).plan) }];
   });

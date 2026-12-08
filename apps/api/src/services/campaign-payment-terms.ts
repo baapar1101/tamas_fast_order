@@ -1,5 +1,5 @@
 import { inArray } from 'drizzle-orm';
-import { paymentAudienceForCategory, type AccessoryPaymentRule, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
+import { paymentAudienceForCategory, type AccessoryPaymentCampaign, type AccessoryPaymentRule, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
 import type { db } from '../db/client.js';
 import { brands, products } from '../db/schema.js';
 import { yaldaNonMobileProducts } from './yalda-reward.js';
@@ -7,7 +7,7 @@ import { yaldaNonMobileProducts } from './yalda-reward.js';
 type Reader = Pick<typeof db, 'select'>;
 type Product = Pick<typeof products.$inferSelect, 'productId' | 'categoryId' | 'brandId' | 'type' | 'bundleItems' | 'deletedAt'>;
 
-// Yalda's payment instruction workbook, Sheet1: duration, discount, upfront.
+// The payment instruction workbook, Sheet1: duration, discount, upfront.
 const MONTHLY = [[1, 8, 0], [2, 5, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]] as const;
 const BIMONTHLY = [[2, 2, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]] as const;
 const WEEKLY = [[1, 12, 0], [2, 10, 0], [4, 8, 0], [8, 5, 0], [12, 3, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]] as const;
@@ -22,25 +22,35 @@ function chequeRules(group: AccessoryPaymentRule['group'], table: ReadonlyArray<
   }));
 }
 
-const YALDA_RULES: AccessoryPaymentRule[] = [
+const WORKBOOK_RULES: AccessoryPaymentRule[] = [
   { id: 'yalda-cash', label: 'نقدی یلدا', enabled: true, group: 'monthly', termMonths: 0, upfrontPercent: 100, discountPercent: 0, installmentProfitPercent: 0 },
   ...chequeRules('monthly', MONTHLY),
   ...chequeRules('bimonthly', BIMONTHLY),
   ...chequeRules('weekly', WEEKLY),
 ];
 
-export function yaldaPaymentTerms(config: PaymentTermsConfig): PaymentTermsConfig {
-  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 12, rules: YALDA_RULES } };
+const NOT_16_RULES = WORKBOOK_RULES.map((rule) => ({
+  ...rule,
+  id: rule.id.replace(/^yalda-/, 'not-16-'),
+  label: rule.termMonths === 0 && rule.group !== 'weekly' ? 'نقدی هرکی میگه ۱۶ نیست' : rule.label,
+}));
+
+export function accessoryPaymentCampaign(config: PaymentTermsConfig, yalda: boolean): AccessoryPaymentCampaign | undefined {
+  return config.activeAccessoryFestival ?? (yalda ? 'yalda' : undefined);
 }
 
-export function isYaldaPaymentPlan(plan: PaymentPlanQuote): boolean {
-  return plan.id.startsWith('yalda-');
+export function campaignPaymentTerms(config: PaymentTermsConfig, campaign: AccessoryPaymentCampaign): PaymentTermsConfig {
+  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 12, rules: campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES } };
+}
+
+export function isCampaignPaymentPlan(plan: PaymentPlanQuote): boolean {
+  return /^(?:yalda|not-16)-/.test(plan.id);
 }
 
 const EXCLUDED_BRANDS = new Set(['anker', 'qcy', 'انکر', 'آنکر', 'کیوسی', 'کیوسیوای']);
 const brandKey = (value: string) => value.toLowerCase().replace(/[\s\u200c\u200f_-]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 
-export async function yaldaPaymentEligibleProducts(
+export async function campaignPaymentEligibleProducts(
   reader: Reader,
   items: ReadonlyMap<string, Product>,
   config: PaymentTermsConfig,

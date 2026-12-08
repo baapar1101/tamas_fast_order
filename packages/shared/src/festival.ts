@@ -56,6 +56,7 @@ export const festivalConfigSchema = z.object({
   startsAt: isoDateTime.nullable(),
   endsAt: isoDateTime.nullable(),
   effects: festivalEffectsSchema,
+  paymentProfile: z.literal('not-16').optional(),
   /** Banners (slide ids) that belong to the festival. */
   festivalSlideIds: z.array(z.number().int().positive()).max(FESTIVAL_MAX_SLIDES)
     .refine((ids) => new Set(ids).size === ids.length, 'یک بنر دو بار انتخاب شده است.'),
@@ -130,6 +131,7 @@ export function festivalStatus(config: FestivalConfig, now: Date = new Date()): 
 export interface FestivalState extends FestivalStatus {
   onlyFestivalProducts: boolean;
   festivalPaymentTerms: boolean;
+  paymentProfile?: FestivalConfig['paymentProfile'];
   /** Slides to leave out of the storefront slider at this moment. */
   hiddenSlideIds: number[];
   /** When set, only these slides show (festival running with «hide other banners»). */
@@ -143,6 +145,7 @@ export function festivalState(config: FestivalConfig, now: Date = new Date()): F
     ...status,
     onlyFestivalProducts: status.active && effects.onlyFestivalProducts,
     festivalPaymentTerms: status.active && effects.festivalPaymentTerms,
+    paymentProfile: status.active && effects.festivalPaymentTerms ? config.paymentProfile : undefined,
     hiddenSlideIds: !status.active && effects.festivalBanners ? config.festivalSlideIds : [],
     onlySlideIds: status.active && effects.hideOtherBanners && config.festivalSlideIds.length > 0 ? config.festivalSlideIds : null,
   };

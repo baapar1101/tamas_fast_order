@@ -3,13 +3,14 @@ import test from 'node:test';
 import { parsePaymentRoutingConfig, parsePaymentTermsConfig, planChequeDueDate, repricePaymentPlan } from '@tamas/shared';
 import { quotePaymentTerms, selectPaymentPlan } from '../src/services/payment-terms.js';
 import { securePaymentPlan } from '../src/services/payment-routing.js';
+import { accessoryPaymentCampaign } from '../src/services/campaign-payment-terms.js';
 
 const config = parsePaymentTermsConfig(undefined);
 const accessory = { categoryId: 4, price: 10_000_000, qty: 1, sellType: null };
-const eligible = { ...accessory, yaldaEligible: true };
+const eligible = { ...accessory, campaignEligible: true };
 
 test('Yalda checkout quotes every term from the payment workbook', () => {
-  const quote = quotePaymentTerms([eligible], config);
+  const quote = quotePaymentTerms([eligible], config, 'yalda');
   const terms = (kind: string) => quote.plans.filter((plan) => plan.id.startsWith(`yalda-${kind}-`))
     .map((plan) => [plan.termWeeks ?? plan.termMonths, plan.discountPercent, plan.upfrontPercent]);
   assert.equal(selectPaymentPlan(quote, 'yalda-cash')?.finalAmount, 8_800_000);
@@ -22,16 +23,16 @@ test('Yalda checkout quotes every term from the payment workbook', () => {
 });
 
 test('non-eligible and mobile quotes cannot select a Yalda plan', () => {
-  const normal = quotePaymentTerms([accessory], config);
+  const normal = quotePaymentTerms([accessory], config, 'yalda');
   assert.equal(normal.plans.find((plan) => plan.kind === 'cash')?.finalAmount, 9_000_000);
   assert.equal(selectPaymentPlan(normal, 'yalda-cash'), null);
-  const mobile = quotePaymentTerms([{ ...eligible, categoryId: config.mobileCategoryIds[0]! }], config);
+  const mobile = quotePaymentTerms([{ ...eligible, categoryId: config.mobileCategoryIds[0]! }], config, 'yalda');
   assert.equal(mobile.plans.find((plan) => plan.kind === 'cash')?.finalAmount, 10_000_000);
   assert.equal(selectPaymentPlan(mobile, 'yalda-cash'), null);
 });
 
 test('mixed quotes price each portion independently on common settlement dates', () => {
-  const mixed = quotePaymentTerms([eligible, accessory], config);
+  const mixed = quotePaymentTerms([eligible, accessory], config, 'yalda');
   const cash = selectPaymentPlan(mixed, 'yalda-cash')!;
   assert.equal(cash.finalAmount, 17_800_000);
   assert.equal(repricePaymentPlan(cash, 10_000_000, 2_000_000).finalAmount, 8_960_000);
@@ -49,7 +50,7 @@ test('mixed quotes price each portion independently on common settlement dates',
 });
 
 test('settlement restrictions are respected and delayed bank instructions cover every portion', () => {
-  const quote = quotePaymentTerms([{ ...eligible, sellType: 'فقط نقدی' }, accessory], config);
+  const quote = quotePaymentTerms([{ ...eligible, sellType: 'فقط نقدی' }, accessory], config, 'yalda');
   assert.equal(quote.enforcedSettlement, true);
   assert.deepEqual(quote.plans.map((plan) => plan.id), ['yalda-cash']);
   const cash = quote.plans[0]!;
@@ -57,4 +58,16 @@ test('settlement restrictions are respected and delayed bank instructions cover 
   const secured = securePaymentPlan({ ...cash, finalAmount: 999_000_000 }, routing);
   assert.ok(secured.pending);
   assert.ok(secured.plan.components?.every((plan) => plan.instructions === routing.pendingMessage));
+});
+
+test('the named festival can quote the workbook before Yalda starts', () => {
+  const active = { ...config, activeAccessoryFestival: 'not-16' as const };
+  assert.equal(accessoryPaymentCampaign(config, false), undefined);
+  assert.equal(accessoryPaymentCampaign(active, false), 'not-16');
+  const quote = quotePaymentTerms([eligible], active, accessoryPaymentCampaign(active, false));
+  assert.equal(selectPaymentPlan(quote, 'not-16-cash')?.finalAmount, 8_800_000);
+  assert.equal(selectPaymentPlan(quote, 'not-16-weekly-26')?.schedule.length, 26);
+  assert.equal(selectPaymentPlan(quote, 'yalda-cash'), null);
+  const normal = quotePaymentTerms([accessory], active, 'not-16');
+  assert.equal(normal.plans.find((plan) => plan.kind === 'cash')?.finalAmount, 9_000_000);
 });
