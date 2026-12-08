@@ -3,7 +3,7 @@ import { flashSalePrice, paymentAudienceForCategory, type PaymentPlanQuote, type
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
-import { getPaymentTermsConfig, quotePaymentTerms } from './payment-terms.js';
+import { cashOnlyOriginalPrice, getPaymentTermsConfig, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
@@ -38,6 +38,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     bundleItems: products.bundleItems,
     deletedAt: products.deletedAt,
     price: products.price,
+    oldPrice: products.oldPrice,
     sellType: products.sellType,
     ribbon: products.ribbon,
     status: products.status,
@@ -61,15 +62,19 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     }
     campaignEligible = await campaignPaymentEligibleProducts(db, productMap, config);
   }
-  const paymentLines = rows.map((row) => ({
-    productId: row.productId,
-    categoryId: row.categoryId,
-    price: flashSalePrice(flashSale, row.productId, row.price, now) ?? row.price,
-    qty: quantityByProduct.get(row.productId) ?? 0,
-    sellType: row.sellType,
-    ribbon: row.ribbon,
-    campaignEligible: campaignEligible?.has(row.productId),
-  }));
+  const paymentLines = rows.map((row) => {
+    const price = flashSalePrice(flashSale, row.productId, row.price, now) ?? row.price;
+    return {
+      productId: row.productId,
+      categoryId: row.categoryId,
+      price,
+      originalPrice: cashOnlyOriginalPrice(row, price),
+      qty: quantityByProduct.get(row.productId) ?? 0,
+      sellType: row.sellType,
+      ribbon: row.ribbon,
+      campaignEligible: campaignEligible?.has(row.productId),
+    };
+  });
   const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);
   // Additive metadata for native checkout: mixed carts become separate invoices.
   // The server, not a category-name heuristic on the phone, owns this decision.

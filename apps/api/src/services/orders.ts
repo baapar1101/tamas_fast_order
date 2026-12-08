@@ -24,7 +24,14 @@ import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.j
 import { yaldaNonMobileProducts } from './yalda-reward.js';
 import { flashSalePrice } from '@tamas/shared';
 import { allocateInventory, type InventoryQuantities } from './inventory-policy.js';
-import { blackFridayCashSelectionAllowed, getPaymentTermsConfig, quotePaymentTerms, selectPaymentPlan } from './payment-terms.js';
+import {
+  blackFridayCashSelectionAllowed,
+  cashOnlyDiscountSplit,
+  cashOnlyOriginalPrice,
+  getPaymentTermsConfig,
+  quotePaymentTerms,
+  selectPaymentPlan,
+} from './payment-terms.js';
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts, isCampaignPaymentPlan } from './campaign-payment-terms.js';
@@ -258,7 +265,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     const paymentLines = lines.map((line) => {
       const product = byId.get(line.productId)!;
       return { categoryId: product.categoryId, price: unitPrice(product), qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
-        campaignEligible: campaignPaymentProducts?.has(product.productId) };
+        campaignEligible: campaignPaymentProducts?.has(product.productId),
+        originalPrice: cashOnlyOriginalPrice(product, unitPrice(product)) };
     });
     const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
     if (!blackFridayCashSelectionAllowed(paymentLines, paymentQuote, input.paymentPlanId, input.paymentMethod)) {
@@ -299,13 +307,20 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
         throw badRequest(`سقف خرید اعتباری هفتگی کالاهای جانبی ${paymentTermsConfig.accessory.weeklyCreditLimit.toLocaleString('fa-IR')} تومان است؛ اعتبار باقی‌مانده این هفته ${remaining.toLocaleString('fa-IR')} تومان است.`);
       }
       const dueDate = nextThursdayDueDate(new Date());
+      // Product discounts are cash-only: weekly credit pays their original price.
+      const { discountedBase, originalTotal } = cashOnlyDiscountSplit(paymentLines);
+      const restoredDiscountAmount = Math.max(0, originalTotal - discountedBase);
+      const weeklyTotal = discountedSubtotal + restoredDiscountAmount;
       paymentPlan = {
         id: 'credit_weekly', label: 'اعتباری هفتگی', description: `تسویه کامل در پنجشنبه ${formatPersianDueDate(dueDate)}`,
-        audience: 'accessory', kind: 'daily', baseAmount: discountedSubtotal, finalAmount: discountedSubtotal,
-        adjustmentAmount: 0, discountPercent: 0, serviceFeePercent: 0, upfrontPercent: null, upfrontAmount: null,
-        schedule: [{ dueLabel: formatPersianDueDate(dueDate), dueDate, percent: 100, amount: discountedSubtotal, optional: false }],
+        audience: 'accessory', kind: 'daily', baseAmount: discountedSubtotal, finalAmount: weeklyTotal,
+        adjustmentAmount: restoredDiscountAmount, discountPercent: 0,
+        serviceFeePercent: restoredDiscountAmount && discountedSubtotal ? restoredDiscountAmount * 100 / discountedSubtotal : 0,
+        upfrontPercent: null, upfrontAmount: null,
+        schedule: [{ dueLabel: formatPersianDueDate(dueDate), dueDate, percent: 100, amount: weeklyTotal, optional: false }],
         instructions: paymentTermsConfig.accessory.accountInstructions, requiresPaymentInfo: false,
         termMonths: null, installmentIntervalMonths: null, settlementDays: null,
+        ...(restoredDiscountAmount ? { restoredDiscountAmount } : {}),
       };
       const secured = securePaymentPlan(paymentPlan, paymentRouting);
       paymentPlan = secured.plan;

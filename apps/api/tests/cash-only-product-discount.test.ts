@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parsePaymentTermsConfig, repricePaymentPlan, type PaymentPlanQuote } from '@tamas/shared';
+import { cashOnlyOriginalPrice, quotePaymentTerms } from '../src/services/payment-terms.js';
+
+const config = parsePaymentTermsConfig(undefined);
+// A product listed at 42M with its own discount to 38M (struck-out price 42M).
+const discounted = { categoryId: null, price: 38_000_000, originalPrice: 42_000_000, qty: 1, sellType: null, ribbon: null };
+const regular = { categoryId: null, price: 10_000_000, qty: 1, sellType: null, ribbon: null };
+const nonCash = (plans: PaymentPlanQuote[]) => plans.filter((plan) => plan.kind !== 'cash');
+
+test('the struck-out price applies only when the line is at the discounted price', () => {
+  assert.equal(cashOnlyOriginalPrice({ price: 38_000_000, oldPrice: 42_000_000 }, 38_000_000), 42_000_000);
+  assert.equal(cashOnlyOriginalPrice({ price: 38_000_000, oldPrice: 42_000_000 }, 35_000_000), null); // flash sale price
+  assert.equal(cashOnlyOriginalPrice({ price: 38_000_000, oldPrice: null }, 38_000_000), null);
+  assert.equal(cashOnlyOriginalPrice({ price: 38_000_000, oldPrice: 30_000_000 }, 38_000_000), null);
+});
+
+test('cash keeps the product discount; cheque and weekly plans charge exactly the original 42M', () => {
+  const before = quotePaymentTerms([{ ...discounted, originalPrice: null }], config);
+  const after = quotePaymentTerms([discounted], config);
+  const cashBefore = before.plans.find((plan) => plan.kind === 'cash')!;
+  const cashAfter = after.plans.find((plan) => plan.kind === 'cash')!;
+  assert.equal(cashAfter.finalAmount, cashBefore.finalAmount, 'cash is unchanged');
+  assert.ok(nonCash(after.plans).length > 0);
+  for (const plan of nonCash(after.plans)) {
+    assert.equal(plan.finalAmount, 42_000_000, plan.label);
+    assert.equal(plan.baseAmount, 38_000_000);
+    assert.equal(plan.restoredDiscountAmount, 4_000_000);
+    assert.equal(plan.id, before.plans.find((p) => p.label === plan.label)?.id);
+    const scheduled = (plan.upfrontAmount ?? 0) + plan.schedule.reduce((sum, item) => sum + (item.amount ?? 0), 0);
+    if (plan.kind === 'cheque') assert.equal(scheduled, plan.finalAmount, `${plan.label} schedule adds up`);
+  }
+});
+
+test('in a mixed invoice only the discounted line loses its discount; the rest keeps the plan price', () => {
+  const plain = quotePaymentTerms([regular], config);
+  const mixed = quotePaymentTerms([discounted, regular], config);
+  for (const plan of nonCash(mixed.plans)) {
+    const regularOnly = plain.plans.find((candidate) => candidate.id === plan.id)!;
+    assert.equal(plan.finalAmount, regularOnly.finalAmount + 42_000_000, plan.label);
+    assert.equal(plan.restoredDiscountAmount, 4_000_000);
+    assert.equal(plan.baseAmount, 48_000_000);
+  }
+});
+
+test('repricing a non-cash plan (discount code, admin edit) keeps restoring the discount', () => {
+  const plan = nonCash(quotePaymentTerms([discounted], config).plans)[0]!;
+  assert.equal(repricePaymentPlan(plan, 38_000_000).finalAmount, 42_000_000);
+  const mixedPlan = nonCash(quotePaymentTerms([discounted, regular], config).plans)[0]!;
+  const repriced = repricePaymentPlan(mixedPlan, mixedPlan.baseAmount);
+  assert.equal(repriced.finalAmount, mixedPlan.finalAmount);
+  assert.equal(repriced.id, mixedPlan.id);
+  assert.equal(repriced.restoredDiscountAmount, 4_000_000);
+});
+
+test('invoices without product discounts are priced exactly as before', () => {
+  const quote = quotePaymentTerms([regular], config);
+  assert.ok(quote.plans.every((plan) => plan.restoredDiscountAmount === undefined));
+});

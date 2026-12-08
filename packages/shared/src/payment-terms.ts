@@ -96,6 +96,8 @@ export interface PaymentPlanQuote {
   components?: PaymentPlanQuote[];
   /** Component order is the promotional portion followed by the regular portion, on equivalent schedules. */
   alignedComponents?: boolean;
+  /** Product discounts (struck-out prices) are cash-only: what this non-cash plan adds back for them. */
+  restoredDiscountAmount?: number;
 }
 
 export interface PaymentTermsQuoteResult {
@@ -654,6 +656,12 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
       const repriced = combineAlignedPaymentPlans(components[0]!, components[1]!);
       return {
         ...repriced, instructions: plan.instructions, requiresPaymentInfo: plan.requiresPaymentInfo,
+        ...(plan.restoredDiscountAmount != null
+          ? {
+            id: plan.id, label: plan.label, description: plan.description,
+            restoredDiscountAmount: Math.max(0, components[1]!.finalAmount - components[1]!.baseAmount),
+          }
+          : {}),
         schedule: repriced.schedule.map((item, index) => {
           const original = plan.schedule[index];
           return original?.dueDate ? { ...item, dueDate: original.dueDate, dueLabel: original.dueLabel } : item;

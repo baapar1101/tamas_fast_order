@@ -972,14 +972,23 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
                 <span>کد تخفیف اختصاصی</span><span>-<Price amount={discountQuote!.amount} /></span>
               </div>
             )}
-            {activePaymentPlan.adjustmentAmount !== 0 && (
+            {(activePaymentPlan.restoredDiscountAmount ?? 0) > 0 && (
               <div className="checkout-totals__row checkout-totals__row--adjustment">
-                <span>{activePaymentPlan.adjustmentAmount < 0
-                  ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
-                  : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینه خدمات'}</span>
-                <span>{activePaymentPlan.adjustmentAmount < 0 ? '-' : '+'}<Price amount={Math.abs(activePaymentPlan.adjustmentAmount)} /></span>
+                <span>حذف تخفیف کالا (تخفیف فقط برای پرداخت نقدی است)</span>
+                <span>+<Price amount={activePaymentPlan.restoredDiscountAmount!} /></span>
               </div>
             )}
+            {(() => {
+              const planAdjustment = activePaymentPlan.adjustmentAmount - (activePaymentPlan.restoredDiscountAmount ?? 0);
+              return planAdjustment !== 0 && (
+                <div className="checkout-totals__row checkout-totals__row--adjustment">
+                  <span>{planAdjustment < 0
+                    ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
+                    : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینه خدمات'}</span>
+                  <span>{planAdjustment < 0 ? '-' : '+'}<Price amount={Math.abs(planAdjustment)} /></span>
+                </div>
+              );
+            })()}
             <div className="checkout-totals__final"><span>مبلغ نهایی قابل پرداخت</span><strong><Price amount={activePaymentPlan.finalAmount} /></strong></div>
           </div>
         )}

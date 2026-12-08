@@ -6,6 +6,7 @@ import {
   combineAlignedPaymentPlans,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
+  repricePaymentPlan,
   type AccessoryPaymentCampaign,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
@@ -22,6 +23,78 @@ export interface PaymentTermsProductLine {
   sellType: string | null;
   ribbon?: string | null;
   campaignEligible?: boolean;
+  /**
+   * The product's price before its own discount (its struck-out price). That
+   * discount is for cash only: other plans charge this price for the line.
+   */
+  originalPrice?: number | null;
+}
+
+/** The product's struck-out price when its discount applies to this line's price, else null. */
+export function cashOnlyOriginalPrice(product: { price: number; oldPrice: number | null }, linePrice: number): number | null {
+  return product.oldPrice != null && product.oldPrice > product.price && linePrice === product.price ? product.oldPrice : null;
+}
+
+export interface CashOnlyDiscountSplit {
+  /** Lines without a cash-only product discount, at their price. */
+  regularBase: number;
+  /** Discounted lines at their (discounted) price. */
+  discountedBase: number;
+  /** The same discounted lines at their original price. */
+  originalTotal: number;
+}
+
+export function cashOnlyDiscountSplit(lines: PaymentTermsProductLine[]): CashOnlyDiscountSplit {
+  const split = { regularBase: 0, discountedBase: 0, originalTotal: 0 };
+  for (const line of lines) {
+    const amount = line.price * line.qty;
+    if (line.originalPrice != null && line.originalPrice > line.price) {
+      split.discountedBase += amount;
+      split.originalTotal += line.originalPrice * line.qty;
+    } else {
+      split.regularBase += amount;
+    }
+  }
+  return split;
+}
+
+/**
+ * A product's own discount (struck-out price) is a cash price. On any other
+ * plan — cheque, weekly, daily — those lines simply lose the discount and are
+ * charged their original price, with no plan fee added on top; the rest of
+ * the invoice is priced by the plan as before. Cash plans are unchanged.
+ */
+export function withCashOnlyProductDiscounts(plan: PaymentPlanQuote, split: CashOnlyDiscountSplit): PaymentPlanQuote {
+  if (plan.kind === 'cash' || plan.components?.length) return plan;
+  if (split.discountedBase <= 0 || split.originalTotal <= split.discountedBase) return plan;
+  const restoredDiscountAmount = split.originalTotal - split.discountedBase;
+  // Kept as a percentage so later repricing (discount codes, admin edits) keeps restoring the discount.
+  const restorePercent = (split.originalTotal / split.discountedBase - 1) * 100;
+  const flat = repricePaymentPlan(
+    { ...plan, discountPercent: 0, serviceFeePercent: restorePercent, components: undefined, alignedComponents: undefined },
+    split.discountedBase,
+  );
+  const keep = {
+    id: plan.id,
+    label: plan.label,
+    description: plan.description,
+    instructions: plan.instructions,
+    requiresPaymentInfo: plan.requiresPaymentInfo,
+    restoredDiscountAmount,
+  };
+  if (split.regularBase <= 0) return { ...flat, ...keep };
+  const regular = repricePaymentPlan(plan, split.regularBase);
+  const combined = combineAlignedPaymentPlans(regular, flat);
+  return {
+    ...combined,
+    ...keep,
+    // Optional (unpriced) instalments stay unpriced.
+    schedule: combined.schedule.map((item, index) => (
+      regular.schedule[index]?.amount == null && flat.schedule[index]?.amount == null
+        ? { ...item, amount: null, percent: regular.schedule[index]?.percent ?? null }
+        : item
+    )),
+  };
 }
 
 export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
@@ -70,6 +143,13 @@ function sameSettlementSchedule(a: PaymentPlanQuote, b: PaymentPlanQuote): boole
 }
 
 export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+  const quote = quoteBeforeProductDiscounts(lines, config, campaign);
+  const split = cashOnlyDiscountSplit(lines);
+  if (split.discountedBase <= 0) return quote;
+  return { ...quote, plans: quote.plans.map((plan) => withCashOnlyProductDiscounts(plan, split)) };
+}
+
+function quoteBeforeProductDiscounts(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
   if (!campaign) return quoteForLines(lines, config);
   const eligible = lines.filter((line) => line.campaignEligible && paymentAudienceForCategory(line.categoryId, config) === 'accessory');
   if (eligible.length === 0) return quoteForLines(lines, config);
