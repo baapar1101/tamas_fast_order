@@ -16,95 +16,111 @@
   height: auto;
 }
 
-.pay-checkout-handoff {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-  max-width: 720px;
-  margin: 0 auto;
-  padding: var(--ds-space-6);
-}
+/* Checkout hand-off: the shop's checkout layout (checkout-page.css) in Tamas Pay's navy. */
+.pay-handoff__hero { overflow: hidden; }
 
-.pay-checkout-handoff__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-2);
-}
-
-.pay-checkout-handoff h2 {
-  margin: 0;
-  font-size: var(--ds-text-xl);
-}
-
-.pay-checkout-handoff > p {
-  margin: 0;
-  color: var(--ds-text-muted);
-  line-height: 1.8;
-}
-
-.pay-checkout-handoff__lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-md);
-}
-
-.pay-checkout-handoff__lines li {
-  display: flex;
-  justify-content: space-between;
+.pay-handoff__banner {
+  display: grid;
   gap: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-3);
-}
-
-.pay-checkout-handoff__lines li + li {
-  border-top: 1px solid var(--ds-border);
-}
-
-.pay-checkout-handoff__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pay-checkout-handoff__total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-2);
-  padding: var(--ds-space-3);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-subtle);
-  color: var(--ds-text-muted);
-  font-size: var(--ds-text-sm);
-}
-
-.pay-checkout-handoff__total b {
-  color: var(--ds-text);
-  font-size: var(--ds-text-lg);
-}
-
-.pay-checkout-handoff__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-2);
-}
-
-.btn.primary.pay-checkout-handoff__go {
-  border-color: #142b4f;
-  background: #142b4f;
+  padding: var(--ds-space-6);
+  background:
+    radial-gradient(circle at 12% 0%, rgb(19 166 160 / 38%), transparent 22rem),
+    linear-gradient(135deg, #142b4f, #1c3a66);
   color: var(--ds-on-interactive);
 }
 
-.btn.primary.pay-checkout-handoff__go:hover:not(:disabled) {
-  border-color: #0d1d37;
-  background: #0d1d37;
+.pay-handoff__brand {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-media-surface);
 }
 
-:root[data-theme='dark'] .btn.primary.pay-checkout-handoff__go {
-  border-color: #13a6a0;
-  background: #13a6a0;
-  color: #0d1d37;
+.pay-handoff__banner h2 {
+  margin: 0;
+  font-size: var(--ds-text-xl);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.pay-handoff__banner p {
+  margin: 0;
+  max-width: 38rem;
+  color: rgb(255 255 255 / 78%);
+  font-size: var(--ds-text-sm);
+  line-height: 1.9;
+}
+
+.pay-handoff__methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin: var(--ds-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pay-handoff__methods li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--ds-space-3);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: var(--ds-radius-full);
+  background: rgb(255 255 255 / 8%);
+  font-size: var(--ds-text-caption);
+  font-weight: 700;
+}
+
+.pay-handoff__methods .ic { width: 1rem; height: 1rem; color: #5fd6d0; }
+
+.pay-handoff__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-4);
+  margin: 0;
+  padding: var(--ds-space-5) var(--ds-space-6);
+  list-style: none;
+}
+
+.pay-handoff__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+}
+
+.pay-handoff__steps li > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: rgb(19 166 160 / 14%);
+  color: #0e7f7a;
+  font-weight: 800;
+}
+
+.pay-handoff__steps li > div { display: grid; gap: 2px; }
+.pay-handoff__steps b { font-size: var(--ds-text-sm); }
+.pay-handoff__steps small { color: var(--tamas-muted); font-size: var(--ds-text-caption); line-height: 1.7; }
+
+.pay-handoff .co-cta {
+  background: #142b4f;
+  box-shadow: 0 10px 24px rgb(20 43 79 / 28%);
+}
+
+.pay-handoff .co-cta:not(:disabled):hover { background: #0d1d37; box-shadow: 0 14px 30px rgb(20 43 79 / 34%); }
+
+:root[data-theme='dark'] .pay-handoff .co-cta { background: #13a6a0; color: #0d1d37; }
+:root[data-theme='dark'] .pay-handoff .co-cta:not(:disabled):hover { background: #19bdb6; }
+:root[data-theme='dark'] .pay-handoff__steps li > span { color: #5fd6d0; }
+
+@media (max-width: 700px) {
+  .pay-handoff__banner { padding: var(--ds-space-5) var(--ds-space-4); }
+  .pay-handoff__banner h2 { font-size: var(--ds-text-lg); }
+  .pay-handoff__steps { grid-template-columns: minmax(0, 1fr); padding: var(--ds-space-4); gap: var(--ds-space-3); }
 }

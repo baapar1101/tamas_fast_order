@@ -10,7 +10,7 @@ import { ApiRequestError, api } from "../lib/api";
 import { useAuth } from "../store/auth";
 import { cartTotal, useCart } from "../store/cart";
 import { CartHoldTimer } from "./cartHold";
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
 import { readAttribution } from "../lib/attribution";
 import { scrollIntoViewSoft } from "../lib/scroll";
@@ -23,6 +23,27 @@ interface Props {
   /** Opens the profile step when the server says the account is incomplete. */
   onNeedsProfile: () => void;
 }
+
+interface PayOption {
+  value: string;
+  title: string;
+  desc: string;
+  icon: IconName;
+  amount: number;
+  /** The cheapest of several plans: shown as «از …». */
+  from: boolean;
+  disabled: boolean;
+  note?: string;
+}
+
+const METHOD_ICONS: Record<string, IconName> = {
+  wallet: 'wallet',
+  aqayepardakht: 'card',
+  online: 'bank',
+  credit_weekly: 'calendar',
+  check_2_month: 'doc',
+  check_4_month: 'doc',
+};
 
 interface OrderResponse {
   order: OrderDTO;
@@ -180,6 +201,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   const [discountQuote, setDiscountQuote] = useState<{ amount: number; freeShipping: boolean } | null>(null);
   const [discountBusy, setDiscountBusy] = useState(false);
   const [termsInvalid, setTermsInvalid] = useState(false);
+  const [linesExpanded, setLinesExpanded] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const consentRef = useRef<HTMLLabelElement>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
@@ -684,359 +706,384 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   }
 
   // ── Main checkout form ──────────────────────────────────────────
+  const cashPlan = paymentPlans.find((plan) => plan.kind === 'cash') ?? null;
+  const cheapest = (plans: typeof paymentPlans) => Math.min(...plans.map((plan) => plan.finalAmount));
+  const payOptions: PayOption[] = [
+    ...(cashPlan ? [{
+      value: 'plan:cash', title: 'پرداخت نقدی', icon: 'cash' as const,
+      desc: cashPlan.description || 'پرداخت کامل مبلغ پیش از ارسال',
+      amount: cashPlan.finalAmount, from: false, disabled: false,
+    }] : []),
+    ...(chequePlans.length > 0 ? [{
+      value: 'plan:cheque', title: 'پرداخت با چک', icon: 'doc' as const,
+      desc: chequePlans.length > 1 ? `${formatNumber(chequePlans.length)} برنامهٔ سررسید؛ با چک صیادی` : chequePlans[0]!.description,
+      amount: cheapest(chequePlans), from: chequePlans.length > 1, disabled: false,
+    }] : []),
+    ...(dailyPlans.length > 0 ? [{
+      value: 'plan:daily', title: 'تسویه مدت‌دار', icon: 'calendar' as const,
+      desc: `تسویهٔ کامل ${dailyPlans.map((plan) => formatNumber(plan.settlementDays ?? 0)).join('، ')} روزه پس از ثبت سفارش`,
+      amount: cheapest(dailyPlans), from: dailyPlans.length > 1, disabled: false,
+    }] : []),
+    ...availableMethods.map((method): PayOption => {
+      const disabled = method.id === 'wallet' && !canUseWallet;
+      return {
+        value: `method:${method.id}`, title: method.label, icon: METHOD_ICONS[method.id] ?? 'money',
+        desc: method.id === 'wallet' && walletQuery.data
+          ? `موجودی قابل استفاده: ${formatMoney(walletBalance)}${yaldaWalletAmount ? ' (با اعتبار یلدا)' : ''}`
+          : method.desc,
+        amount: quotedBaseAmount, from: false, disabled,
+        note: disabled ? 'موجودی کافی نیست' : undefined,
+      };
+    }),
+  ];
+  const pricedOptions = payOptions.filter((option) => !option.disabled);
+  const lowestAmount = pricedOptions.length > 1 ? Math.min(...pricedOptions.map((option) => option.amount)) : null;
+  const shownLines = linesExpanded ? lines : lines.slice(0, 6);
+  const unitCount = lines.reduce((sum, line) => sum + line.qty, 0);
+  const deliveryDone = Boolean(deliveryAddress);
+  const paymentDone = Boolean(activePaymentMethod) && !termsLoading;
+  const submitLabel = busy || gatewayBusy || termsLoading
+    ? termsLoading ? 'در حال محاسبهٔ شرایط…' : gatewayBusy ? 'در حال انتقال به درگاه…' : 'در حال ثبت سفارش…'
+    : activePaymentMethod === 'aqayepardakht' ? 'ثبت سفارش و پرداخت آنلاین' : 'ثبت سفارش';
+
   return (
-    <Modal
-      open
-      inline
-      onClose={onCancel}
-      busy={busy}
-      footer={
-        <>
-          <button
-            type="button"
-            className="btn primary"
-            style={{ flex: 1 }}
-            disabled={busy || gatewayBusy || termsLoading || !activePaymentMethod || lines.length === 0}
-            aria-describedby={!agreeTerms ? "checkout-consent-hint" : undefined}
-            onClick={() => void submit()}
-          >
-            {busy || gatewayBusy || termsLoading ? (
-              termsLoading ? "در حال محاسبه شرایط…" : gatewayBusy ? "در حال انتقال به درگاه…" : "در حال ثبت…"
-            ) : (
-              <>
-                ثبت سفارش — <Price amount={payableTotal} />
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={onCancel}
-            disabled={busy}
-          >
-            انصراف
-          </button>
-        </>
-      }
-    >
-      <div className="checkout-flow-grid">
-        {error && <div className="alert error" ref={errorRef} role="alert">{error}</div>}
+    <div className="co">
+      {error && <div className="alert error co-error" ref={errorRef} role="alert">{error}</div>}
 
-        <section className="checkout-flow-fields" aria-labelledby="checkout-details-title">
-          <div className="checkout-section-heading">
-            <span className="checkout-section-heading__icon"><Icon name="pin" /></span>
-            <div>
-              <h2 id="checkout-details-title">اطلاعات تحویل</h2>
-              <p>مشخصات گیرنده و نشانی ارسال سفارش</p>
-            </div>
-          </div>
-
-        <div className="checkout-card checkout-delivery-card">
-
-        {user && (
-          <div className="checkout-customer-card">
-              <span className="checkout-customer-card__avatar"><Icon name="user" /></span>
-              <div className="checkout-customer-card__item">
-                <span>خریدار</span>
-                <b>
-                  {user.name} {user.lastName}
-                  {user.storeName ? ` (${user.storeName})` : ""}
-                </b>
-              </div>
-              <div className="checkout-customer-card__item checkout-customer-card__phone">
-                <span>شماره همراه</span>
-                <b className="ltr-inline">{user.phone}</b>
-              </div>
-          </div>
-        )}
-
-        <div className="field">
-          <label htmlFor="co-address">آدرس تحویل</label>
-          <textarea
-            id="co-address"
-            ref={addressRef}
-            className="textarea"
-            rows={3}
-            maxLength={1000}
-            placeholder="آدرس کامل تحویل سفارش"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-          {!address.trim() && user?.address && (
-            <span className="faint" style={{ fontSize: "var(--ds-text-caption)" }}>
-              خالی بماند، آدرس ثبت‌شده در حساب ({user.address}) استفاده می‌شود.
+      <div className="co-main">
+        <section className="co-section" aria-labelledby="co-delivery-title">
+          <header className="co-section__head">
+            <span className={`co-section__num${deliveryDone ? ' is-done' : ''}`} aria-hidden="true">
+              {deliveryDone ? <Icon name="check" /> : '۱'}
             </span>
-          )}
-          {!deliveryAddress && (
-            <span
-              className="alert warn"
-              style={{
-                fontSize: "var(--ds-text-caption)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "var(--ds-space-1)",
-              }}
-            >
-              <Icon name="warn" /> آدرسی ثبت نشده است.
-            </span>
-          )}
-        </div>
-
-        <div className="field">
-          <label htmlFor="co-note">توضیحات سفارش (اختیاری)</label>
-          <textarea
-            id="co-note"
-            className="textarea"
-            rows={2}
-            maxLength={1000}
-            placeholder="مثلاً زمان مناسب تحویل یا توضیح برای انبار"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
-
-        </div>
-
-        <div className="field checkout-card checkout-payment-card">
-          <div className="checkout-section-heading checkout-section-heading--compact">
-            <span className="checkout-section-heading__icon"><Icon name="card" /></span>
             <div>
-              <h2>روش پرداخت و تسویه حساب</h2>
-              <p>شرایط دلخواه را مرحله‌به‌مرحله انتخاب کنید.</p>
+              <h2 id="co-delivery-title">اطلاعات تحویل</h2>
+              <p>گیرنده و نشانی ارسال سفارش</p>
             </div>
-          </div>
-          <div style={{ display: "grid", gap: "var(--ds-space-2)", marginTop: "var(--ds-space-1)" }}>
-            {termsLoading && <div className="alert">در حال محاسبه شرایط پرداخت…</div>}
-            {termsQuery.isError && <div className="alert warn">محاسبه شرایط پرداخت انجام نشد؛ روش‌های عادی همچنان در دسترس هستند.</div>}
-            {termsQuery.data?.message && <div className="alert warn">{termsQuery.data.message}</div>}
-            {!termsLoading && (
-              <div className="checkout-payment-steps">
-                <div className="field checkout-payment-step">
-                  <label htmlFor="payment-kind-select"><span>۱</span> نوع پرداخت</label>
-                  <select
-                    id="payment-kind-select"
-                    className="input"
-                    value={paymentKindValue}
-                    onChange={(event) => selectPaymentKind(event.target.value)}
-                    style={{ minHeight: 48, fontWeight: 700 }}
-                  >
-                    {paymentPlans.some((plan) => plan.kind === 'cash') && <option value="plan:cash">نقدی</option>}
-                    {chequePlans.length > 0 && <option value="plan:cheque">پرداخت با چک</option>}
-                    {dailyPlans.length > 0 && <option value="plan:daily">تسویه مدت‌دار</option>}
-                    {availableMethods.map((method) => {
-                      const disabled = method.id === 'wallet' && !canUseWallet;
-                      return <option key={method.id} value={`method:${method.id}`} disabled={disabled}>{method.label}{disabled ? ' - موجودی کافی نیست' : ''}</option>;
-                    })}
-                  </select>
+          </header>
+
+          <div className="co-section__body">
+            {user && (
+              <div className="co-buyer">
+                <span className="co-buyer__avatar"><Icon name="user" /></span>
+                <div className="co-buyer__info">
+                  <b>{user.name} {user.lastName}</b>
+                  <span>
+                    {user.storeName && <>{user.storeName} · </>}
+                    <span className="ltr-inline">{user.phone}</span>
+                  </span>
                 </div>
-
-                {activePaymentPlan?.kind === 'cheque' && (
-                  <div className="field checkout-payment-step">
-                    <label htmlFor="payment-cheque-plan-select"><span>۲</span> برنامه سررسید چک‌ها</label>
-                    <select id="payment-cheque-plan-select" className="input" value={activePaymentPlan.id} onChange={(event) => setPaymentMethod(event.target.value)} style={{ minHeight: 48 }}>
-                      {chequePlans.map((plan) => (
-                        <option key={plan.id} value={plan.id}>{plan.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {activePaymentPlan?.kind === 'daily' && (
-                  <div className="field checkout-payment-step">
-                    <label htmlFor="payment-days-select"><span>۲</span> مدت تسویه</label>
-                    <select id="payment-days-select" className="input" value={activePaymentPlan.settlementDays ?? ''} onChange={(event) => {
-                      const plan = dailyPlans.find((item) => item.settlementDays === Number(event.target.value));
-                      if (plan) setPaymentMethod(plan.id);
-                    }} style={{ minHeight: 48 }}>
-                      {dailyPlans.map((plan) => <option key={plan.id} value={plan.settlementDays ?? 0}>{formatNumber(plan.settlementDays ?? 0)} روزه</option>)}
-                    </select>
-                  </div>
-                )}
+                <button type="button" className="co-link" onClick={onNeedsProfile}>ویرایش حساب</button>
               </div>
+            )}
+
+            <div className="co-field">
+              <label htmlFor="co-address"><Icon name="pin" /> آدرس تحویل</label>
+              <textarea
+                id="co-address"
+                ref={addressRef}
+                className="textarea"
+                rows={3}
+                maxLength={1000}
+                placeholder="استان، شهر، خیابان، کوچه، پلاک و واحد"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+              {!address.trim() && user?.address && (
+                <span className="co-hint">خالی بماند، آدرس ثبت‌شده در حساب ({user.address}) استفاده می‌شود.</span>
+              )}
+              {!deliveryAddress && (
+                <span className="co-hint co-hint--warn"><Icon name="warn" /> آدرسی برای ارسال ثبت نشده است.</span>
+              )}
+            </div>
+
+            <div className="co-field">
+              <label htmlFor="co-note"><Icon name="doc" /> توضیحات سفارش <small>(اختیاری)</small></label>
+              <textarea
+                id="co-note"
+                className="textarea"
+                rows={2}
+                maxLength={1000}
+                placeholder="مثلاً زمان مناسب تحویل یا توضیح برای انبار"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="co-section" aria-labelledby="co-pay-title">
+          <header className="co-section__head">
+            <span className={`co-section__num${paymentDone ? ' is-done' : ''}`} aria-hidden="true">
+              {paymentDone ? <Icon name="check" /> : '۲'}
+            </span>
+            <div>
+              <h2 id="co-pay-title">روش پرداخت و تسویه</h2>
+              <p>مبلغ هر روش با شرایط همان روش محاسبه شده است.</p>
+            </div>
+          </header>
+
+          <div className="co-section__body">
+            {termsQuery.isError && <div className="alert warn">محاسبهٔ شرایط پرداخت انجام نشد؛ روش‌های عادی همچنان در دسترس هستند.</div>}
+            {termsQuery.data?.message && <div className="alert warn">{termsQuery.data.message}</div>}
+
+            {termsLoading ? (
+              <div className="co-methods" aria-busy="true" aria-label="در حال محاسبهٔ شرایط پرداخت">
+                {[0, 1, 2].map((key) => <div key={key} className="co-method co-method--skeleton" />)}
+              </div>
+            ) : (
+              <div className="co-methods" role="radiogroup" aria-labelledby="co-pay-title">
+                {payOptions.map((option) => {
+                  const checked = option.value === paymentKindValue;
+                  return (
+                    <label key={option.value} className={`co-method${checked ? ' is-selected' : ''}${option.disabled ? ' is-disabled' : ''}`}>
+                      <input
+                        type="radio"
+                        name="co-pay-kind"
+                        value={option.value}
+                        checked={checked}
+                        disabled={option.disabled}
+                        onChange={() => selectPaymentKind(option.value)}
+                      />
+                      <span className="co-method__icon"><Icon name={option.icon} /></span>
+                      <span className="co-method__text">
+                        <b>{option.title}</b>
+                        <small>{option.note ?? option.desc}</small>
+                      </span>
+                      <span className="co-method__price">
+                        {lowestAmount != null && option.amount === lowestAmount && !option.disabled && <em>کمترین مبلغ</em>}
+                        <span>{option.from && <small>از </small>}<Price amount={option.amount} /></span>
+                      </span>
+                      <span className="co-method__radio" aria-hidden="true" />
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {!termsLoading && activePaymentPlan?.kind === 'cheque' && chequePlans.length > 1 && (
+              <fieldset className="co-subchoice">
+                <legend>برنامهٔ سررسید چک‌ها</legend>
+                <div className="co-subchoice__list">
+                  {chequePlans.map((plan) => (
+                    <label key={plan.id} className={`co-subchoice__row${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
+                      <input type="radio" name="co-cheque-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
+                      <span className="co-subchoice__label">
+                        <b>{plan.label}</b>
+                        {plan.upfrontPercent != null && <small>پیش‌پرداخت {formatNumber(plan.upfrontPercent)}٪</small>}
+                      </span>
+                      <Price amount={plan.finalAmount} />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {!termsLoading && activePaymentPlan?.kind === 'daily' && dailyPlans.length > 1 && (
+              <fieldset className="co-subchoice">
+                <legend>مدت تسویه</legend>
+                <div className="co-chips">
+                  {dailyPlans.map((plan) => (
+                    <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
+                      <input type="radio" name="co-daily-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
+                      <b>{formatNumber(plan.settlementDays ?? 0)} روزه</b>
+                      <small><Price amount={plan.finalAmount} /></small>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             )}
 
             {activePaymentPlan && (
-              <div className="checkout-plan-card">
-                <div className="checkout-plan-card__head">
-                  <StorefrontArtwork name={activePaymentPlan.kind === 'daily' ? 'credit' : activePaymentPlan.kind} size={40} />
-                  <div><span>طرح انتخاب‌شده</span><strong>{activePaymentPlan.label}</strong></div>
-                  <strong className="checkout-plan-card__price"><Price amount={activePaymentPlan.finalAmount} /></strong>
+              <div className="co-plan">
+                <div className="co-plan__head">
+                  <StorefrontArtwork name={activePaymentPlan.kind === 'daily' ? 'credit' : activePaymentPlan.kind} size={44} />
+                  <div>
+                    <span>طرح انتخاب‌شده</span>
+                    <strong>{activePaymentPlan.label}</strong>
+                  </div>
                 </div>
-                <p className="checkout-plan-card__description">{activePaymentPlan.description}</p>
+                {activePaymentPlan.description && activePaymentPlan.kind !== 'cash' && <p className="co-plan__desc">{activePaymentPlan.description}</p>}
                 {paymentSavings > 0 && (
-                  <div className="checkout-plan-card__savings">
+                  <div className="co-plan__savings">
                     <Icon name="tag" />
                     <span>
-                      سود شما از این خرید {activePaymentPlan.kind === 'cash' ? 'در صورت پرداخت نقدی' : `با انتخاب ${activePaymentPlan.label}`}:
-                      {' '}<b><Price amount={paymentSavings} /></b>
+                      سود شما {activePaymentPlan.kind === 'cash' ? 'با پرداخت نقدی' : `با انتخاب ${activePaymentPlan.label}`}:{' '}
+                      <b><Price amount={paymentSavings} /></b>
                     </span>
                   </div>
                 )}
-                {activePaymentPlan.upfrontAmount != null && activePaymentPlan.upfrontPercent != null && activePaymentPlan.kind !== 'cash' && (
-                  <div className="checkout-plan-card__upfront"><span>پیش‌پرداخت</span><b><Price amount={activePaymentPlan.upfrontAmount} /></b></div>
-                )}
                 {activePaymentPlan.schedule.length > 0 && (
-                  <div className="checkout-plan-schedule">
+                  <ol className="co-schedule" aria-label="زمان‌بندی پرداخت">
                     {activePaymentPlan.schedule.map((item, index) => (
-                      <span key={`${item.dueLabel}-${index}`}>
-                        <small>{item.dueLabel}</small><b>{item.optional || item.amount == null ? 'اختیاری' : <Price amount={item.amount} />}</b>
-                      </span>
+                      <li key={`${item.dueLabel}-${index}`}>
+                        <span className="co-schedule__dot" aria-hidden="true">{formatNumber(index + 1)}</span>
+                        <small>{item.dueLabel}</small>
+                        <b>{item.optional || item.amount == null ? 'اختیاری' : <Price amount={item.amount} />}</b>
+                      </li>
                     ))}
-                  </div>
+                  </ol>
                 )}
-                {activePaymentPlan.instructions && <div className="checkout-plan-card__instructions"><Icon name="bank" /><p>{activePaymentPlan.instructions}</p></div>}
+                {activePaymentPlan.instructions && (
+                  <div className="co-plan__note"><Icon name="bank" /><p>{activePaymentPlan.instructions}</p></div>
+                )}
               </div>
             )}
 
-            {activeConfiguredMethod && (
-              <div className="checkout-plan-card checkout-plan-card--simple">
-                <strong>{activeConfiguredMethod.label}</strong>
-                <p className="muted" style={{ fontSize: "var(--ds-text-caption)", margin: '6px 0 0' }}>
-                  {activeConfiguredMethod.id === 'wallet' && walletQuery.data
-                    ? `موجودی قابل استفاده: ${walletBalance.toLocaleString('fa-IR')} تومان${yaldaWalletAmount ? ' (با احتساب اعتبار یلدا)' : ''}`
-                    : activeConfiguredMethod.desc}
-                </p>
-                {activeConfiguredMethod.instructions && <p style={{ fontSize: "var(--ds-text-caption)", margin: "var(--ds-space-2) 0 0", whiteSpace: 'pre-line', lineHeight: 1.7 }}>{activeConfiguredMethod.instructions}</p>}
-              </div>
+            {activeConfiguredMethod?.instructions && (
+              <div className="co-plan__note"><Icon name="help" /><p>{activeConfiguredMethod.instructions}</p></div>
             )}
           </div>
-        </div>
-
         </section>
 
-        <section className="checkout-flow-summary" aria-labelledby="checkout-summary-title">
-          <div className="checkout-section-heading">
-            <span className="checkout-section-heading__icon"><Icon name="receipt" /></span>
+        <section className="co-section" aria-labelledby="co-items-title">
+          <header className="co-section__head">
+            <span className="co-section__num" aria-hidden="true"><Icon name="box" /></span>
             <div>
-              <h2 id="checkout-summary-title">خلاصه سفارش</h2>
-              <p>{formatNumber(lines.length)} ردیف کالا در این سفارش</p>
+              <h2 id="co-items-title">اقلام سفارش</h2>
+              <p>{formatNumber(lines.length)} کالا · {formatNumber(unitCount)} عدد</p>
             </div>
-          </div>
-
-        <div className="checkout-card checkout-summary-card">
-        <div className="field" style={{ marginBottom: "var(--ds-space-4)" }}>
-          <label htmlFor="discount-code">کد تخفیف اختصاصی</label>
-          <div className="row" style={{ gap: "var(--ds-space-2)" }}>
-            <input id="discount-code" className="input" dir="ltr" value={discountCode} onChange={(event) => { setDiscountCode(event.target.value.toUpperCase()); setDiscountQuote(null); }} placeholder="مثال: TAMAS-..." />
-            <button type="button" className="btn" disabled={discountBusy || !discountCode.trim()} onClick={() => void applyDiscount()}>{discountBusy ? 'در حال بررسی…' : 'اعمال'}</button>
-          </div>
-          {discountQuote && <span className="alert" style={{ marginTop: "var(--ds-space-2)" }}>{discountQuote.freeShipping ? 'ارسال رایگان فعال است.' : `${discountQuote.amount.toLocaleString('fa-IR')} تومان تخفیف اعمال می‌شود.`}</span>}
-          {!discountCode && discountsQuery.data?.items[0] && <button type="button" className="btn ghost" style={{ marginTop: "var(--ds-space-2)" }} onClick={() => setDiscountCode(discountsQuery.data!.items[0]!.code)}>استفاده از کد اختصاصی من: <b dir="ltr">{discountsQuery.data.items[0].code}</b></button>}
-        </div>
-        <div className="table-wrap checkout-order-table-wrap">
-          <table className="data checkout-order-table">
-            <thead>
-              <tr>
-                <th>کالا</th>
-                <th>انبار</th>
-                <th>تعداد</th>
-                <th>مبلغ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => (
-                <tr key={l.key}>
-                  <td className="wrap">
-                    {faText(l.title)}
-                    {l.color ? ` — ${l.color}` : ""}
-                    <div><CartHoldTimer line={l} /></div>
-                  </td>
-                  <td>{WAREHOUSE_LABELS[l.warehouse]}</td>
-                  <td>{formatNumber(l.qty)}</td>
-                  <td>
-                    <Price amount={l.price * l.qty} />
-                  </td>
-                </tr>
+          </header>
+          <div className="co-section__body">
+            <ul className="co-lines">
+              {shownLines.map((line) => (
+                <li key={line.key} className="co-line">
+                  <span className="co-line__thumb">
+                    {line.imageUrl ? <img src={line.imageUrl} alt="" loading="lazy" decoding="async" /> : <Icon name="box" />}
+                    <b aria-label={`${formatNumber(line.qty)} عدد`}>{formatNumber(line.qty)}</b>
+                  </span>
+                  <span className="co-line__body">
+                    <span className="co-line__title">{faText(line.title)}</span>
+                    <span className="co-line__meta">
+                      {line.color && <>{line.color} · </>}{WAREHOUSE_LABELS[line.warehouse]}
+                    </span>
+                    <CartHoldTimer line={line} />
+                  </span>
+                  <span className="co-line__price"><Price amount={line.price * line.qty} /></span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-
-        {!activePaymentPlan && lines.length > 0 && (
-          <div className="checkout-totals">
-            <div className="checkout-totals__row"><span>جمع قیمت کالاها</span><Price amount={productBaseAmount} /></div>
-            {(discountQuote?.amount ?? 0) > 0 && (
-              <div className="checkout-totals__row checkout-totals__row--adjustment">
-                <span>کد تخفیف اختصاصی</span><span>-<Price amount={discountQuote!.amount} /></span>
-              </div>
+            </ul>
+            {lines.length > 6 && (
+              <button type="button" className="co-link co-lines-toggle" aria-expanded={linesExpanded} onClick={() => setLinesExpanded((open) => !open)}>
+                {linesExpanded ? 'نمایش کمتر' : `نمایش همهٔ ${formatNumber(lines.length)} ردیف`}
+                <Icon name="chevron" className={linesExpanded ? 'is-open' : undefined} />
+              </button>
             )}
-            <div className="checkout-totals__final"><span>مبلغ نهایی قابل پرداخت</span><strong><Price amount={payableTotal} /></strong></div>
           </div>
-        )}
-
-        {activePaymentPlan && (
-          <div className="checkout-totals">
-            <div className="checkout-totals__row"><span>جمع قیمت کالاها</span><Price amount={productBaseAmount} /></div>
-            {(discountQuote?.amount ?? 0) > 0 && (
-              <div className="checkout-totals__row checkout-totals__row--adjustment">
-                <span>کد تخفیف اختصاصی</span><span>-<Price amount={discountQuote!.amount} /></span>
-              </div>
-            )}
-            {(activePaymentPlan.restoredDiscountAmount ?? 0) > 0 && (
-              <div className="checkout-totals__row checkout-totals__row--adjustment">
-                <span>حذف تخفیف کالا (تخفیف فقط برای پرداخت نقدی است)</span>
-                <span>+<Price amount={activePaymentPlan.restoredDiscountAmount!} /></span>
-              </div>
-            )}
-            {(() => {
-              const planAdjustment = activePaymentPlan.adjustmentAmount - (activePaymentPlan.restoredDiscountAmount ?? 0);
-              return planAdjustment !== 0 && (
-                <div className="checkout-totals__row checkout-totals__row--adjustment">
-                  <span>{planAdjustment < 0
-                    ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
-                    : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینه خدمات'}</span>
-                  <span>{planAdjustment < 0 ? '-' : '+'}<Price amount={Math.abs(planAdjustment)} /></span>
-                </div>
-              );
-            })()}
-            <div className="checkout-totals__final"><span>مبلغ نهایی قابل پرداخت</span><strong><Price amount={activePaymentPlan.finalAmount} /></strong></div>
-          </div>
-        )}
-
-        <label className={`checkout-consent${termsInvalid && !agreeTerms ? " is-invalid" : ""}`} ref={consentRef}>
-          <input
-            type="checkbox"
-            checked={agreeTerms}
-            onChange={(e) => {
-              setAgreeTerms(e.target.checked);
-              if (e.target.checked) setTermsInvalid(false);
-            }}
-          />
-          <span>
-            <b><Icon name="shield" /> تأیید شرایط سفارش</b>
-            با تیک زدن این گزینه، اینجانب تمامی شرایط و مفاد مندرج در این فاکتور
-            (از جمله شرایط حفظ مالکیت کالا و تعهدات بازپرداخت) را مطالعه کرده و
-            به عنوان «امضای دیجیتال» خود تأیید می‌نمایم. من آگاه هستم که این
-            تأییدیه در حکم قرارداد رسمی بوده و برای من لازم‌الاجراست.{" "}
-            <a
-              href="/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                color: "var(--primary)",
-                fontWeight: 700,
-                textDecoration: "underline",
-              }}
-            >
-              (مشاهده کامل شرایط و قوانین)
-            </a>
-          </span>
-        </label>
-
-        {!agreeTerms && (
-          <p id="checkout-consent-hint" className={termsInvalid ? "alert error checkout-inline-error" : "checkout-price-note"} role={termsInvalid ? "alert" : undefined}>
-            {termsInvalid ? "برای ثبت سفارش، ابتدا تیک «تأیید شرایط سفارش» را بزنید." : "پیش از ثبت سفارش، شرایط سفارش را مطالعه و تأیید کنید."}
-          </p>
-        )}
-
-        <p className="checkout-price-note">
-          <Icon name="help" />
-          قیمت‌ها در لحظه ثبت سفارش از سرور خوانده می‌شوند و ممکن است با نمایش
-          فعلی تفاوت جزئی داشته باشند.
-        </p>
-        </div>
         </section>
       </div>
-    </Modal>
+
+      <aside className="co-side" aria-labelledby="co-summary-title">
+        <div className="co-summary">
+          <header className="co-summary__head">
+            <h2 id="co-summary-title">خلاصهٔ سفارش</h2>
+            <span>{formatNumber(lines.length)} کالا · {formatNumber(unitCount)} عدد</span>
+          </header>
+
+          <div className="co-discount">
+            <label htmlFor="discount-code">کد تخفیف</label>
+            <div className="co-discount__row">
+              <input
+                id="discount-code"
+                className="input"
+                dir="ltr"
+                value={discountCode}
+                onChange={(event) => { setDiscountCode(event.target.value.toUpperCase()); setDiscountQuote(null); }}
+                placeholder="TAMAS-..."
+              />
+              <button type="button" className="btn" disabled={discountBusy || !discountCode.trim()} onClick={() => void applyDiscount()}>
+                {discountBusy ? 'بررسی…' : 'اعمال'}
+              </button>
+            </div>
+            {discountQuote && (
+              <span className="co-discount__ok"><Icon name="check" /> {discountQuote.freeShipping ? 'ارسال رایگان فعال است.' : `${discountQuote.amount.toLocaleString('fa-IR')} تومان تخفیف اعمال می‌شود.`}</span>
+            )}
+            {!discountCode && discountsQuery.data?.items[0] && (
+              <button type="button" className="co-mycode" onClick={() => setDiscountCode(discountsQuery.data!.items[0]!.code)}>
+                <Icon name="tag" /> کد اختصاصی شما: <b dir="ltr">{discountsQuery.data.items[0].code}</b>
+              </button>
+            )}
+          </div>
+
+          {lines.length > 0 && (
+            <dl className="co-totals">
+              <div><dt>جمع قیمت کالاها</dt><dd><Price amount={productBaseAmount} /></dd></div>
+              {(discountQuote?.amount ?? 0) > 0 && (
+                <div className="is-minus"><dt>کد تخفیف</dt><dd>−<Price amount={discountQuote!.amount} /></dd></div>
+              )}
+              {activePaymentPlan && (activePaymentPlan.restoredDiscountAmount ?? 0) > 0 && (
+                <div className="is-plus"><dt>حذف تخفیف کالا (فقط برای پرداخت نقدی)</dt><dd>+<Price amount={activePaymentPlan.restoredDiscountAmount!} /></dd></div>
+              )}
+              {activePaymentPlan && (() => {
+                const planAdjustment = activePaymentPlan.adjustmentAmount - (activePaymentPlan.restoredDiscountAmount ?? 0);
+                return planAdjustment !== 0 && (
+                  <div className={planAdjustment < 0 ? 'is-minus' : 'is-plus'}>
+                    <dt>{planAdjustment < 0
+                      ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
+                      : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینهٔ خدمات'}</dt>
+                    <dd>{planAdjustment < 0 ? '−' : '+'}<Price amount={Math.abs(planAdjustment)} /></dd>
+                  </div>
+                );
+              })()}
+              {activePaymentPlan?.upfrontAmount != null && activePaymentPlan.upfrontPercent != null && activePaymentPlan.kind !== 'cash' && (
+                <div><dt>پیش‌پرداخت</dt><dd><Price amount={activePaymentPlan.upfrontAmount} /></dd></div>
+              )}
+            </dl>
+          )}
+
+          <label className={`co-consent${termsInvalid && !agreeTerms ? ' is-invalid' : ''}`} ref={consentRef}>
+            <input
+              type="checkbox"
+              checked={agreeTerms}
+              aria-describedby="co-consent-text"
+              onChange={(e) => {
+                setAgreeTerms(e.target.checked);
+                if (e.target.checked) setTermsInvalid(false);
+              }}
+            />
+            <span>
+              <b>شرایط سفارش را مطالعه کرده و می‌پذیرم</b>
+              <span id="co-consent-text">
+                تمامی شرایط و مفاد این فاکتور (از جمله حفظ مالکیت کالا و تعهدات بازپرداخت) را به‌عنوان «امضای دیجیتال» خود تأیید می‌کنم و می‌دانم این تأییدیه در حکم قرارداد رسمی و برایم لازم‌الاجراست.{' '}
+                <a href="/terms" target="_blank" rel="noopener noreferrer">مشاهدهٔ کامل شرایط و قوانین</a>
+              </span>
+            </span>
+          </label>
+          {termsInvalid && !agreeTerms && (
+            <p id="checkout-consent-hint" className="co-hint co-hint--error" role="alert">برای ثبت سفارش، ابتدا شرایط سفارش را تأیید کنید.</p>
+          )}
+        </div>
+
+        <div className="co-submit">
+          <div className="co-submit__total">
+            <span>مبلغ قابل پرداخت</span>
+            <b><Price amount={payableTotal} /></b>
+          </div>
+          <button
+            type="button"
+            className="co-cta"
+            disabled={busy || gatewayBusy || termsLoading || !activePaymentMethod || lines.length === 0}
+            aria-describedby={termsInvalid && !agreeTerms ? 'checkout-consent-hint' : undefined}
+            onClick={() => void submit()}
+          >
+            {!(busy || gatewayBusy || termsLoading) && <Icon name="shield" />}
+            {submitLabel}
+          </button>
+          <button type="button" className="co-back" onClick={onCancel} disabled={busy}>
+            بازگشت به سبد خرید
+          </button>
+        </div>
+
+        <ul className="co-trust" aria-label="تضمین‌های خرید">
+          <li><Icon name="shield" /> پرداخت امن</li>
+          <li><Icon name="check" /> ضمانت اصالت کالا</li>
+          <li><Icon name="support" /> پشتیبانی فروش</li>
+        </ul>
+        <p className="co-price-note">
+          <Icon name="help" />
+          قیمت‌ها هنگام ثبت سفارش از سرور خوانده می‌شوند و ممکن است با نمایش فعلی تفاوت جزئی داشته باشند.
+        </p>
+      </aside>
+    </div>
   );
 }

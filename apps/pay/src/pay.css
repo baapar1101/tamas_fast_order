@@ -777,6 +777,9 @@ body {
   max-width: none;
 }
 
+/* The checkout's sticky summary sits under this site's 64px header. */
+.pay-checkout .co { --co-sticky-top: calc(64px + var(--ds-space-4)); }
+
 /* The shop's wallet page sits inside the Tamas Pay frame without its own gutters. */
 .pay-page--wallet .wallet-page {
   max-width: none;
@@ -852,4 +855,6 @@ body {
   .pay-tabbar__link .ic { width: 22px; height: 22px; }
   .pay-tabbar__link.is-active { color: var(--pay-teal-ink); }
   .pay-footer { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  /* Keep the checkout's pinned total and order button above the tab bar. */
+  .pay-checkout .co { --co-bar-offset: 60px; }
 }
