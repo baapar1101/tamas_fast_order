@@ -16,7 +16,7 @@ import { enqueueCrmProductSync } from './crm-product-sync.js';
 import { openPrivateFile, putPrivateFile } from './private-storage.js';
 import { extractPriceList, getAiConfig, SupplierAiError, type ExtractedList } from './supplier-ai.js';
 import { bestMatch, supplierMatchKey, type MatchCandidate } from './supplier-matching.js';
-import { compileFormula, consumerPrice, FormulaError, type CompiledFormula, type PriceRule } from './supplier-pricing.js';
+import { compileFormula, consumerPrice, FormulaError, printedMobileCost, toToman, type CompiledFormula, type PriceRule } from './supplier-pricing.js';
 import { isOriginalFileFor, isPriceListPost, telegramChannelReader, type ChannelReader } from './supplier-telegram.js';
 import { applyMobileSupplierPrices, bestMobileSupplierOffers } from './mobile-supplier-prices.js';
 
@@ -51,12 +51,7 @@ export async function readListImage(key: string): Promise<Buffer> {
 
 /* ------------------------------ Extraction ------------------------------ */
 
-/** Supplier number → toman. */
-export function toToman(value: number | null, supplier: Pick<SupplierRow, 'priceMultiplier' | 'priceUnit'>): number | null {
-  if (value === null) return null;
-  const amount = value * Math.max(1, supplier.priceMultiplier);
-  return supplier.priceUnit === 'rial' ? Math.round(amount / 10) : amount;
-}
+export { toToman } from './supplier-pricing.js';
 
 async function matchCandidates(): Promise<MatchCandidate[]> {
   return db.select({ id: products.id, title: products.title, color: products.color, model: products.model })
@@ -302,6 +297,7 @@ export interface ReviewRow {
 export async function reviewList(listId: number): Promise<ReviewRow[]> {
   const rows = await db.select({
     item: supplierPriceItems,
+    priceFormat: { priceUnit: suppliers.priceUnit, priceMultiplier: suppliers.priceMultiplier },
     product: {
       id: products.id, productId: products.productId, title: products.title, color: products.color,
       colorEn: products.colorEn,
@@ -309,6 +305,7 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
     },
     category: { categoryName: categories.name, categoryFaName: categories.faName },
   }).from(supplierPriceItems)
+    .innerJoin(suppliers, eq(suppliers.id, supplierPriceItems.supplierId))
     .leftJoin(products, eq(products.id, supplierPriceItems.productDbId))
     .leftJoin(categories, eq(categories.id, products.categoryId))
     .where(eq(supplierPriceItems.listId, listId))
@@ -316,14 +313,15 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
   const rules = await loadRules();
   const mobileOffers = await bestMobileSupplierOffers(rows.flatMap(({ product, category }) => product && category && isPhoneProduct(category) ? [product] : []));
   const cache = new Map<string, CompiledFormula>();
-  return rows.map(({ item, product, category }) => {
+  return rows.map(({ item, priceFormat, product, category }) => {
     const live = product && !product.deletedAt ? product : null;
     const mobileSupplier = Boolean(live && category && isPhoneProduct(category));
+    const cost = mobileSupplier && item.price !== null ? printedMobileCost(item.priceText, priceFormat) : item.price;
     let newPrice: number | null = null;
     let ruleName: string | null = null;
     let blocked: string | null = null;
     if (!live) blocked = 'به کالای سایت وصل نشده';
-    else if (item.price === null) blocked = 'قیمت ندارد';
+    else if (cost === null) blocked = 'قیمت ندارد یا قالب آن قابل تشخیص نیست';
     else if (!item.inStock) blocked = 'ناموجود در لیست';
     else if (live.ribbon === BLACK_FRIDAY_RIBBON) blocked = 'کالای بلک فرایدی (دست نمی‌خورد)';
     if (live && mobileSupplier) {
@@ -349,7 +347,7 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
       section: item.section,
       title: item.title,
       color: item.color,
-      cost: item.price,
+      cost,
       priceText: item.priceText,
       inStock: item.inStock,
       matchSource: item.matchSource,

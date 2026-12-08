@@ -5,7 +5,7 @@ import { categories, products, productTrackingLinks, supplierPriceChanges, suppl
 import { catalogCache } from '../lib/cache.js';
 import { enqueueCrmProductSync } from './crm-product-sync.js';
 import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
-import { mobileSupplierSellPrice, normaliseText } from './supplier-pricing.js';
+import { mobileSupplierSellPrice, normaliseText, printedMobileCost } from './supplier-pricing.js';
 
 type Phone = { id: number; title: string; color: string | null; colorEn: string | null };
 type Offer = { cost: number; price: number; supplier: string; itemId: number | null };
@@ -23,7 +23,9 @@ export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<D
   const [lists, tracking] = await Promise.all([
     database.selectDistinctOn([supplierPriceItems.productDbId, supplierPriceItems.supplierId], {
       id: supplierPriceItems.productDbId, itemId: supplierPriceItems.id, title: supplierPriceItems.title,
-      color: supplierPriceItems.color, cost: supplierPriceItems.price, inStock: supplierPriceItems.inStock, supplier: suppliers.name,
+      color: supplierPriceItems.color, priced: sql<boolean>`${supplierPriceItems.price} is not null`,
+      priceText: supplierPriceItems.priceText, inStock: supplierPriceItems.inStock, supplier: suppliers.name,
+      priceUnit: suppliers.priceUnit, priceMultiplier: suppliers.priceMultiplier,
     }).from(supplierPriceItems)
       .innerJoin(suppliers, eq(suppliers.id, supplierPriceItems.supplierId))
       .innerJoin(supplierPriceLists, eq(supplierPriceLists.id, supplierPriceItems.listId))
@@ -48,8 +50,8 @@ export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<D
   };
   for (const row of lists) {
     const phone = row.id == null ? undefined : byId.get(row.id);
-    if (phone && row.inStock && sameSupplierColor(row.color, phone) && sameSupplierPhone(row.title, phone.title)) {
-      compare(phone.id, row.cost, row.supplier, row.itemId);
+    if (phone && row.priced && row.inStock && sameSupplierColor(row.color, phone) && sameSupplierPhone(row.title, phone.title)) {
+      compare(phone.id, printedMobileCost(row.priceText, row), row.supplier, row.itemId);
     }
   }
   for (const row of tracking) {

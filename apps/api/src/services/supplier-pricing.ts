@@ -224,6 +224,24 @@ export function normaliseText(value: string): string {
     .trim();
 }
 
+type SupplierPriceUnit = { priceMultiplier: number; priceUnit: string };
+
+export function toToman(value: number | null, supplier: SupplierPriceUnit): number | null {
+  if (value === null) return null;
+  const amount = value * Math.max(1, supplier.priceMultiplier);
+  return supplier.priceUnit === 'rial' ? Math.round(amount / 10) : amount;
+}
+
+// The extracted numeric field can already have an assumed multiplier applied.
+// Use the printed amounts and the supplier's configured unit for mobile offers.
+export function printedMobileCost(priceText: string, supplier: SupplierPriceUnit): number | null {
+  const amounts = normaliseText(priceText).split(/\s*(?:[-–—]|\bto\b|تا)\s*/);
+  if (amounts.length > 2 || !amounts.every((amount) => /^(?:\d+|\d{1,3}(?:[,٬. ]\d{3})+)$/.test(amount))) return null;
+  const lowest = Math.min(...amounts.map((amount) => Number(amount.replace(/[,٬. ]/g, ''))));
+  const cost = toToman(lowest, supplier);
+  return cost !== null && Number.isSafeInteger(cost) && cost > 0 ? cost : null;
+}
+
 export function ruleFits(rule: PriceRule, row: PricedRow): boolean {
   if (!rule.isActive) return false;
   if (rule.supplierId !== null && rule.supplierId !== row.supplierId) return false;

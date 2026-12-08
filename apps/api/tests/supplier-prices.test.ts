@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { compileFormula, consumerPrice, FormulaError, mobileSupplierSellPrice, pickRule, type PriceRule } from '../src/services/supplier-pricing.js';
+import { compileFormula, consumerPrice, FormulaError, mobileSupplierSellPrice, pickRule, printedMobileCost, type PriceRule } from '../src/services/supplier-pricing.js';
 import { bestMatch, matchScore, sameSupplierPhone, supplierMatchKey } from '../src/services/supplier-matching.js';
 import { verifiedPhoneSnapshot } from '../src/services/target-tracking.js';
 import { extractPriceList, parseExtraction, requestFor, responseText, type AiConfig } from '../src/services/supplier-ai.js';
 import { gramProxy, isOriginalFileFor, isPriceListPost, type ChannelPost } from '../src/services/supplier-telegram.js';
 import { toToman } from '../src/services/suppliers.js';
+
+test('mobile price lists use the printed amounts and apply the supplier unit only once', () => {
+  const format = { priceMultiplier: 1000, priceUnit: 'toman' };
+  assert.equal(printedMobileCost('52500-53000', format), 52_500_000);
+  assert.equal(printedMobileCost('۵۳٬۰۰۰ تا ۵۲٬۵۰۰', format), 52_500_000);
+  assert.equal(printedMobileCost('١٩٠٬٠٠٠', format), 190_000_000);
+  assert.equal(printedMobileCost('1,900,000,000', { priceMultiplier: 1, priceUnit: 'rial' }), 190_000_000);
+  assert.equal(printedMobileCost('ناموجود', format), null);
+  assert.equal(printedMobileCost('128/4', format), null);
+  assert.equal(printedMobileCost('52,500-?', format), null);
+});
 
 /* ------------------------------ formulas ------------------------------ */
 
