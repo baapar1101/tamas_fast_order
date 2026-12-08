@@ -12,6 +12,8 @@ import { getFestivalState } from './festival.js';
 import { applyFlashSale, flashSaleCacheTag, getFlashSaleConfig } from './flash-sale.js';
 import { getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileCatalogProducts } from './yalda-reward.js';
+import { campaignPaymentEligibleProducts, matchesFestivalSettlement } from './campaign-payment-terms.js';
+import { getPaymentTermsConfig } from './payment-terms.js';
 
 type ProductRow = typeof products.$inferSelect;
 
@@ -118,6 +120,26 @@ const sellableProduct = () =>
     or(gt(products.stock, 0), gt(products.kermanStock, 0), gt(products.tehranStock, 0)),
   );
 
+async function festivalProductIds(mode: NonNullable<CatalogQuery['festival']>, config: Awaited<ReturnType<typeof getPaymentTermsConfig>>) {
+  if (!config.enabled || !config.accessory.enabled || config.activeAccessoryFestival !== 'not-16') return [];
+  const columns = {
+    productId: products.productId, categoryId: products.categoryId, brandId: products.brandId,
+    type: products.type, deletedAt: products.deletedAt, bundleItems: products.bundleItems,
+    sellType: products.sellType, ribbon: products.ribbon,
+  };
+  const candidates = await db.select(columns).from(products).where(liveProduct());
+  const byId = new Map(candidates.map((product) => [product.productId, product]));
+  const missingParts = [...new Set(candidates.flatMap((product) => product.type === 'bundle'
+    ? (product.bundleItems ?? []).map((item) => item.productId) : []))].filter((id) => !byId.has(id));
+  if (missingParts.length) {
+    const parts = await db.select(columns).from(products).where(inArray(products.productId, missingParts));
+    for (const product of parts) byId.set(product.productId, product);
+  }
+  const eligible = await campaignPaymentEligibleProducts(db, byId, config);
+  return candidates.filter((product) => eligible.has(product.productId) && matchesFestivalSettlement(product, mode))
+    .map((product) => product.productId);
+}
+
 /**
  * The default storefront order. Within each category, models are ranked:
  * with a photo first, real brands before generic «متفرقه», the admin's product
@@ -192,7 +214,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
   const campaignActive = festival.onlyFestivalProducts;
   const yalda = pointsCampaign.enabled && pointsCampaign.theme === 'yalda-1405';
   const saleNow = new Date();
-  const cacheKey = `products:${campaignActive}:${yalda}:${flashSaleCacheTag(flashSale, saleNow)}:${JSON.stringify(q)}`;
+  const cacheKey = `products:${campaignActive}:${yalda}:${festival.paymentProfile ?? ''}:${flashSaleCacheTag(flashSale, saleNow)}:${JSON.stringify(q)}`;
   const cached = catalogCache.get(cacheKey) as
     | { groups: ProductGroupDTO[]; total: number; page: number; perPage: number }
     | undefined;
@@ -200,6 +222,17 @@ export async function queryProducts(q: CatalogQuery): Promise<{
 
   const filters = [q.inStock ? sellableProduct() : liveProduct()];
   if (campaignActive && q.inStock) filters.push(eq(products.promotion, true));
+  const festivalMode = q.festival;
+  if (festivalMode) {
+    if (festival.paymentProfile === 'not-16') {
+      const config = await getPaymentTermsConfig();
+      const idsKey = `festival-ids:${festivalMode}:${config.enabled}:${config.accessory.enabled}:${config.mobileCategoryIds.join(',')}`;
+      const eligible = await catalogCache.wrap(idsKey, () => festivalProductIds(festivalMode, config)) as string[];
+      filters.push(eligible.length ? inArray(products.productId, eligible) : sql`false`);
+    } else {
+      filters.push(sql`false`);
+    }
+  }
   const isBasket = or(eq(categories.name, 'Bondle'), eq(categories.faName, 'سبد ها'))!;
   if (q.promotion && !q.basketOnly) filters.push(and(eq(products.promotion, true), or(isNull(products.categoryId), not(isBasket)))!);
   if (q.blackFriday) filters.push(eq(products.ribbon, BLACK_FRIDAY_RIBBON));

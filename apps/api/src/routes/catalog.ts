@@ -189,7 +189,9 @@ export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): Fasti
       const sites = { shop: shopSiteUrl(), pay: paySiteUrl() };
       // Phones (the payment settings' mobile categories) stay in the cart for a shorter time.
       const cartHold = { mobileCategoryIds: paymentTerms.mobileCategoryIds };
-      return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites, cartHold };
+      const festivalOffer = paymentTerms.enabled && paymentTerms.accessory.enabled && paymentTerms.activeAccessoryFestival === 'not-16'
+        ? { slideIds: festival.activeSlideIds } : null;
+      return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites, cartHold, festivalOffer };
     });
   };
 }

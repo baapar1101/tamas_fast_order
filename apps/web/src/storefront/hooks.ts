@@ -9,6 +9,7 @@ export interface BootstrapData {
   colors: ColorDTO[];
   settings: Record<string, string>;
   slides?: StorefrontSlide[];
+  festivalOffer?: { slideIds: number[] } | null;
   /** Customer sites; `pay` stays null until Tamas Pay has a domain (PAY_SITE_URL). */
   sites?: { shop: string; pay: string | null };
   /** Which categories get the short cart hold (see cart-hold.ts). */
@@ -54,6 +55,7 @@ export interface CatalogFilters {
   brands: string[];
   promotion: boolean;
   basketOnly: boolean;
+  festival?: CatalogQuery['festival'];
   sort: CatalogQuery['sort'];
 }
 
@@ -110,6 +112,7 @@ export function useProducts(filters: CatalogFilters) {
             brands: filters.brands,
             promotion: filters.promotion || undefined,
             basketOnly: filters.basketOnly || undefined,
+            festival: filters.festival,
             inStock: true,
             sort: filters.sort,
             page: pageParam,

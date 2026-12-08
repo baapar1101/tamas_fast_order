@@ -161,6 +161,7 @@ export const catalogQuerySchema = z.object({
     z.enum(['true', 'false']).transform((value) => value === 'true'),
   ]).optional(),
   campaignPointOrder: z.enum(['asc', 'desc']).optional(),
+  festival: z.enum(['all', 'cash', 'cheque', 'weekly']).optional(),
   basketOnly: z.union([
     z.boolean(),
     z.enum(['true', 'false']).transform((value) => value === 'true'),

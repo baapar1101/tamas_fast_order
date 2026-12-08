@@ -1,5 +1,5 @@
 import { inArray } from 'drizzle-orm';
-import { paymentAudienceForCategory, type AccessoryPaymentCampaign, type AccessoryPaymentRule, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, paymentAudienceForCategory, settlementPolicyFromSellType, type AccessoryPaymentCampaign, type AccessoryPaymentRule, type CatalogQuery, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
 import type { db } from '../db/client.js';
 import { brands, products } from '../db/schema.js';
 import { yaldaNonMobileProducts } from './yalda-reward.js';
@@ -45,6 +45,17 @@ export function campaignPaymentTerms(config: PaymentTermsConfig, campaign: Acces
 
 export function isCampaignPaymentPlan(plan: PaymentPlanQuote): boolean {
   return /^(?:yalda|not-16)-/.test(plan.id);
+}
+
+/** The workbook offers all three modes unless the product has a mandatory settlement. */
+export function matchesFestivalSettlement(product: Pick<typeof products.$inferSelect, 'ribbon' | 'sellType'>, filter: NonNullable<CatalogQuery['festival']>): boolean {
+  if (filter === 'all') return true;
+  const policy = product.ribbon === BLACK_FRIDAY_RIBBON ? 'cash_only' : settlementPolicyFromSellType(product.sellType);
+  switch (filter) {
+    case 'cash': return policy !== 'cheque_2';
+    case 'cheque': return policy !== 'cash_only';
+    case 'weekly': return policy === 'unrestricted';
+  }
 }
 
 const EXCLUDED_BRANDS = new Set(['anker', 'qcy', 'انکر', 'آنکر', 'کیوسی', 'کیوسیوای']);

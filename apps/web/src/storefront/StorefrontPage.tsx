@@ -38,6 +38,18 @@ const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
   best_selling: 'پرفروش‌ترین',
 };
 
+const FESTIVAL_FILTERS = [
+  ['all', 'همهٔ کالاهای جشنواره'],
+  ['cash', 'نقدی'],
+  ['cheque', 'چکی'],
+  ['weekly', 'هفتگی'],
+] as const;
+const INITIAL_BRAND_COUNT = 6;
+
+function festivalFilterFromUrl(value: string | null): CatalogFilters['festival'] {
+  return FESTIVAL_FILTERS.find(([key]) => key === value)?.[0];
+}
+
 const FALLBACK_HERO_SLIDES: StorefrontSlide[] = [
   { id: -1, title: 'گوشی‌های اپل', imageUrl: '/assets/slides/slide-01.jpg', mobileImageUrl: null, linkUrl: '/shop?brand=Apple' },
   { id: -2, title: 'گوشی‌های شیائومی', imageUrl: '/assets/slides/slide-02.jpg', mobileImageUrl: null, linkUrl: '/shop?brand=Xiaomi' },
@@ -100,6 +112,7 @@ export function StorefrontPage() {
   const [brands, setBrands] = useState<string[]>(searchParams.get('brand') ? searchParams.get('brand')!.split(',') : []);
   const [promotion, setPromotion] = useState(searchParams.get('promo') === '1');
   const [basketOnly, setBasketOnly] = useState(searchParams.get('basket') === '1' || searchParams.get('credit') === '1');
+  const [festivalFilter, setFestivalFilter] = useState(() => festivalFilterFromUrl(searchParams.get('festival')));
   const [sort, setSort] = useState<CatalogFilters['sort']>((searchParams.get('sort') as CatalogFilters['sort']) || 'featured');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>((searchParams.get('view') as 'list' | 'grid') || 'grid');
   const [mobileTab, setMobileTab] = useState<MobileAppTab>(() => (
@@ -131,6 +144,7 @@ export function StorefrontPage() {
     if (promotion) params.set('promo', '1'); else params.delete('promo');
     params.delete('blackFriday');
     if (basketOnly) params.set('basket', '1'); else params.delete('basket');
+    if (festivalFilter) params.set('festival', festivalFilter); else params.delete('festival');
     params.delete('credit');
     // Legacy links: stock is always enforced and the list loads endlessly.
     params.delete('stock');
@@ -142,7 +156,7 @@ export function StorefrontPage() {
     if (params.toString() !== searchParams.toString()) {
       setSearchParams(params, { replace: true });
     }
-  }, [search, category, brandsStr, promotion, basketOnly, sort, viewMode, mobileTab, searchParams, setSearchParams]);
+  }, [search, category, brandsStr, promotion, basketOnly, festivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (searchParams.toString() === observedUrlRef.current) return;
@@ -163,6 +177,9 @@ export function StorefrontPage() {
 
     const basket = searchParams.get('basket') === '1' || searchParams.get('credit') === '1';
     if (basketOnly !== basket) setBasketOnly(basket);
+
+    const festivalParam = festivalFilterFromUrl(searchParams.get('festival'));
+    if (festivalFilter !== festivalParam) setFestivalFilter(festivalParam);
 
     const s = (searchParams.get('sort') as CatalogFilters['sort']) || 'featured';
     if (sort !== s) setSort(s);
@@ -190,16 +207,19 @@ export function StorefrontPage() {
   const [authStep, setAuthStep] = useState<'phone' | 'profile'>('phone');
   const [preview, setPreview] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const productsTopRef = useRef<HTMLElement>(null);
-  const [brandsCollapsed, setBrandsCollapsed] = useState(true);
+  const festivalFiltersRef = useRef<HTMLDivElement>(null);
+  const [brandsCollapsed, setBrandsCollapsed] = useState(false);
+  const [expandedBrandCategory, setExpandedBrandCategory] = useState<string | null>();
 
   const debouncedSearch = useDebounced(search);
+  const bootstrap = useBootstrap();
+  const festivalOffer = bootstrap.data?.festivalOffer;
+  const effectiveFestivalFilter = festivalOffer === null ? undefined : festivalFilter;
   const filters: CatalogFilters = useMemo(
-    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, sort }),
-    [debouncedSearch, category, brands, promotion, basketOnly, sort],
+    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, festival: effectiveFestivalFilter, sort }),
+    [debouncedSearch, category, brands, promotion, basketOnly, effectiveFestivalFilter, sort],
   );
 
-  const bootstrap = useBootstrap();
   const products = useProducts(filters);
   const heroSlides = useMemo(
     () => visibleCampaignSlides(bootstrap.data?.slides ?? FALLBACK_HERO_SLIDES, campaignExpired ? GOLDEN_CAMPAIGN_END_AT : Date.now()),
@@ -248,6 +268,21 @@ export function StorefrontPage() {
     const narrowed = all.filter((b) => allowed.has(b.faName.toLowerCase()) || allowed.has(b.name.toLowerCase()));
     return narrowed.length > 0 ? narrowed : all;
   }, [bootstrap.data, category]);
+
+  const brandsExpanded = expandedBrandCategory === category;
+  const displayedBrands = brandsExpanded ? visibleBrands : visibleBrands.filter((brand, index) => index < INITIAL_BRAND_COUNT || brands.includes(brand.name));
+  const showBrandMore = visibleBrands.some((brand, index) => index >= INITIAL_BRAND_COUNT && !brands.includes(brand.name));
+  const activeFestivalSlide = festivalOffer?.slideIds.includes(heroSlides[activeSlide]?.id ?? -1);
+
+  function openFestival() {
+    setSearch('');
+    setCategory(null);
+    setBrands([]);
+    setPromotion(false);
+    setBasketOnly(false);
+    setFestivalFilter('all');
+    festivalFiltersRef.current?.scrollIntoView({ block: 'start' });
+  }
 
 
   const setQty = useCart((s) => s.setQty);
@@ -403,9 +438,10 @@ export function StorefrontPage() {
           )}
         </div>
         {/* Hero Carousel Slider */}
-        {heroSlides.length > 0 && <section className={`hero-slider${heroSlides[activeSlide]?.imageUrl === GOLDEN_CAMPAIGN_IMAGE_URL ? ' hero-slider--golden' : ''}${/\/2026-11\/(phone-|festival-)/.test(heroSlides[activeSlide]?.imageUrl ?? '') ? ' hero-slider--phone-models' : ''}`} aria-label="بنرهای فروشگاه" aria-roledescription="carousel">
+        {heroSlides.length > 0 && <section className={`hero-slider${heroSlides[activeSlide]?.imageUrl === GOLDEN_CAMPAIGN_IMAGE_URL ? ' hero-slider--golden' : ''}${/\/2026-11\/(phone-|festival-)/.test(heroSlides[activeSlide]?.imageUrl ?? '') ? ' hero-slider--phone-models' : ''}${activeFestivalSlide ? ' hero-slider--festival' : ''}`} aria-label="بنرهای فروشگاه" aria-roledescription="carousel">
           {heroSlides.map((slide, i) => {
             const isGoldenCampaign = isGoldenCampaignSlide(slide);
+            const isFestivalSlide = festivalOffer?.slideIds.includes(slide.id);
             const imageUrl = isGoldenCampaign && !isDarkTheme ? GOLDEN_CAMPAIGN_LIGHT_IMAGE_URL : slide.imageUrl;
             const mobileImageUrl = isGoldenCampaign ? imageUrl : slide.mobileImageUrl;
             const picture = (
@@ -420,13 +456,15 @@ export function StorefrontPage() {
                 />
               </picture>
             );
-            const linkedPicture = slide.linkUrl
+            const linkedPicture = isFestivalSlide
+              ? <button type="button" className="hero-festival-link" tabIndex={i === activeSlide ? 0 : -1} onClick={openFestival} aria-label="مشاهدهٔ کالاهای جشنواره هرکی میگه ۱۶ نیست">{picture}</button>
+              : slide.linkUrl
               ? /^https?:\/\//i.test(slide.linkUrl)
                 ? <a href={slide.linkUrl} target="_blank" rel="noreferrer" tabIndex={i === activeSlide ? 0 : -1} aria-label={slide.title || 'مشاهده بنر'}>{picture}</a>
                 : <Link to={shopHref(slide.linkUrl)} tabIndex={i === activeSlide ? 0 : -1} aria-label={slide.title || 'مشاهده بنر'}>{picture}</Link>
               : picture;
             return (
-              <div key={slide.id} className={`hero-slide${i === activeSlide ? ' active' : ''}${slide.mobileImageUrl ? ' has-mobile-art' : ''}${isGoldenCampaign ? ' hero-slide--golden' : ''}`} aria-hidden={i !== activeSlide}>
+              <div key={slide.id} className={`hero-slide${i === activeSlide ? ' active' : ''}${slide.mobileImageUrl ? ' has-mobile-art' : ''}${isGoldenCampaign ? ' hero-slide--golden' : ''}${isFestivalSlide ? ' hero-slide--festival' : ''}`} aria-hidden={i !== activeSlide}>
                 {linkedPicture}
                 {isGoldenCampaign && <GoldenCampaignCopy />}
               </div>
@@ -498,6 +536,15 @@ export function StorefrontPage() {
           </div>
         </div>
 
+        {festivalOffer && (
+          <div ref={festivalFiltersRef} className="festival-filters" role="group" aria-label="فیلترهای جشنواره">
+            {FESTIVAL_FILTERS.map(([value, label]) => (
+              <button key={value} type="button" className="festival-filter" aria-pressed={festivalFilter === value}
+                onClick={() => setFestivalFilter(festivalFilter === value ? undefined : value)}>{label}</button>
+            ))}
+          </div>
+        )}
+
         {/* 3-Column Layout Grid */}
         <div className={viewMode === 'grid' ? 'layout layout--grid' : 'layout'}>
           {/* Sidebar (Right Column in RTL) */}
@@ -515,30 +562,37 @@ export function StorefrontPage() {
                 )}
               </div>
               <div id="storefront-brands" inert={brandsCollapsed} className={`brand-icons-wrapper${brandsCollapsed ? ' collapsed' : ''}`}>
-                <div className="brand-icons">
-                  {visibleBrands.map((b) => {
-                    const on = brands.includes(b.name);
-                    const iconSrc = b.iconUrl
-                      ? b.iconUrl.startsWith('http') || b.iconUrl.startsWith('/')
-                        ? b.iconUrl
-                        : b.iconUrl.startsWith('img_')
-                          ? `/uploads/${b.iconUrl}`
-                          : `/assets/brand/${b.iconUrl}`
-                      : null;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        className={`brand-icon-btn${on ? ' active' : ''}`}
-                        onClick={() => {
-                          setBrands(on ? brands.filter((x) => x !== b.name) : [...brands, b.name]);
-                        }}
-                      >
-                        {iconSrc ? <img src={iconSrc} alt={b.faName} loading="lazy" /> : <Icon name="mobile" style={{ fontSize: "var(--ds-text-lg)" }} />}
-                        <span className="brand-name">{b.name}</span>
-                      </button>
-                    );
-                  })}
+                <div className="brand-icons-panel">
+                  <div id="storefront-brand-options" className="brand-icons">
+                    {displayedBrands.map((b) => {
+                      const on = brands.includes(b.name);
+                      const iconSrc = b.iconUrl
+                        ? b.iconUrl.startsWith('http') || b.iconUrl.startsWith('/')
+                          ? b.iconUrl
+                          : b.iconUrl.startsWith('img_')
+                            ? `/uploads/${b.iconUrl}`
+                            : `/assets/brand/${b.iconUrl}`
+                        : null;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          className={`brand-icon-btn${on ? ' active' : ''}`}
+                          aria-pressed={on}
+                          onClick={() => setBrands(on ? brands.filter((x) => x !== b.name) : [...brands, b.name])}
+                        >
+                          {iconSrc ? <img src={iconSrc} alt={b.faName} loading="lazy" /> : <Icon name="mobile" style={{ fontSize: "var(--ds-text-lg)" }} />}
+                          <span className="brand-name">{b.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {showBrandMore && (
+                    <button type="button" className="btn sm brand-more" aria-expanded={brandsExpanded} aria-controls="storefront-brand-options"
+                      onClick={() => setExpandedBrandCategory(brandsExpanded ? undefined : category)}>
+                      {brandsExpanded ? 'نمایش کمتر' : 'مشاهده بیشتر'}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -546,14 +600,14 @@ export function StorefrontPage() {
           </aside>
 
           {/* Main Content (Center Column) */}
-          <section className="main-content" ref={productsTopRef}>
+          <section className="main-content">
             <div className="toolbar" aria-label="کنترل نمایش محصولات">
               <div className="toolbar-head">
                 <div className="toolbar-result">
                   <strong>{formatNumber(total)}</strong>
                   <span>کالا پیدا شد</span>
                 </div>
-                {(brands.length > 0 || category || promotion || basketOnly || search) && (
+                {(brands.length > 0 || category || promotion || basketOnly || effectiveFestivalFilter || search) && (
                   <button
                     type="button"
                     className="btn sm toolbar-reset"
@@ -563,6 +617,7 @@ export function StorefrontPage() {
                       setBrands([]);
                       setPromotion(false);
                       setBasketOnly(false);
+                      setFestivalFilter(undefined);
                     }}
                   >
                     پاک‌کردن فیلترها
