@@ -42,6 +42,16 @@ function imageSrc(raw: string | null | undefined): string | null {
   return raw.startsWith('http') || raw.startsWith('/') ? raw : `/uploads/${raw}`;
 }
 
+/** Imported attributes carry bookkeeping fields (source URLs, empty values) that mean nothing to buyers. */
+const HIDDEN_ATTRIBUTE = /(^|[\s_-])(source|link|url)([\s_-]|$)/i;
+const ATTRIBUTE_LABELS: Record<string, string> = { part_nu: 'پارت‌نامبر', part_number: 'پارت‌نامبر' };
+
+function visibleAttributes(list: ProductDTO['attributes'] | undefined): Array<{ label: string; value: string }> {
+  return (list ?? [])
+    .filter((attr) => attr.value?.trim() && !HIDDEN_ATTRIBUTE.test(attr.key))
+    .map((attr) => ({ label: ATTRIBUTE_LABELS[attr.key.trim().toLowerCase()] ?? attr.key.trim(), value: attr.value.trim() }));
+}
+
 function getWarehouseButtons(product: ProductDTO): Warehouse[] {
   const hasSplit = product.kermanStock + product.tehranStock > 0;
   if (hasSplit) return WAREHOUSE_ORDER.filter((w) => stockFor(product, w) > 0);
@@ -71,7 +81,8 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [relatedPreview, setRelatedPreview] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'desc' | 'specs'>('desc');
+  const [activeImage, setActiveImage] = useState(0);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [bundleSearch, setBundleSearch] = useState('');
   const [authStep, setAuthStep] = useState<'phone' | 'profile'>('phone');
   const [shareOpen, setShareOpen] = useState(false);
@@ -133,9 +144,12 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   }, [adminPreview, selected?.productId]);
 
   useEffect(() => {
-    setActiveTab(main?.type === 'bundle' ? 'specs' : 'desc');
     setBundleSearch('');
-  }, [main?.productId, main?.type]);
+  }, [main?.productId]);
+
+  useEffect(() => {
+    setActiveImage(0);
+  }, [selected?.productId]);
 
   const colorGroups = useMemo(() => {
     if (isPhone) return displayVariants;
@@ -289,6 +303,18 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const tgLink = `https://t.me/share/url?url=${encodeURIComponent(trackedShareUrl('telegram'))}&text=${encodeURIComponent(selected?.title ?? '')}`;
   const eitaaLink = `https://eitaa.com/share/url?url=${encodeURIComponent(trackedShareUrl('eitaa'))}&text=${encodeURIComponent(selected?.title ?? '')}`;
 
+  // Highlight the section-nav item of the section nearest the top of the viewport.
+  useEffect(() => {
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('.pp-section[id]'));
+    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]) setActiveSection(visible[0].target.id);
+    }, { rootMargin: '-200px 0px -55% 0px' });
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [selected?.productId, selected?.description, relatedGroups.length, query.isLoading]);
+
   if (query.isLoading) {
     return (
       <div className="shell">
@@ -354,6 +380,39 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   const whButtons = !adminPreview && selected.status === 'active' && selected.priced
     ? getWarehouseButtons(selected)
     : [];
+  const hasDiscount = hasRealDiscount(selected.price, selected.oldPrice);
+  const saving = hasDiscount ? selected.oldPrice! - selected.price : 0;
+  const shownImage = images[Math.min(activeImage, images.length - 1)] ?? images[0] ?? '/logo.png';
+  const colorName = selected.color || selected.colorEn || '';
+  const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+  const distinctModel = selected.model && !sameText(selected.model, selected.title) ? selected.model : '';
+  const attributes = visibleAttributes(selected.attributes);
+  const facts = [
+    { label: 'برند', value: brand },
+    { label: 'مدل', value: distinctModel },
+    { label: 'دسته‌بندی', value: category },
+    { label: 'گارانتی', value: selected.warranty ?? '' },
+    { label: 'رنگ', value: colorGroups.length > 1 ? `${formatNumber(colorGroups.length)} رنگ` : colorName },
+    { label: 'کد کالا', value: selected.sku ?? '' },
+  ].filter((fact) => fact.value.trim());
+  const attributeLabels = new Set(attributes.map((attr) => attr.label));
+  const specRows = [...facts.filter((fact) => !attributeLabels.has(fact.label)), ...attributes];
+  // Real specs lead the highlights; catalogue facts fill the remaining tiles.
+  const keyFeatures = [...attributes, ...facts.filter((fact) => !attributeLabels.has(fact.label) && !['کد کالا', 'رنگ'].includes(fact.label))].slice(0, 6);
+  const specsTitle = hasBasketContents ? `اقلام داخل ${contentsLabel}` : 'مشخصات فنی';
+  const navSections = [
+    ...(hasBasketContents ? [{ id: 'pp-specs', label: specsTitle }] : []),
+    ...(selected.description ? [{ id: 'pp-intro', label: 'معرفی کالا' }] : []),
+    ...(!hasBasketContents ? [{ id: 'pp-specs', label: specsTitle }] : []),
+    ...(relatedGroups.length > 0 ? [{ id: 'pp-related', label: 'کالاهای مرتبط' }] : []),
+  ];
+  const goToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const openAuth = (step: 'phone' | 'profile') => {
+    setAuthStep(step);
+    setAuthOpen(true);
+  };
 
   return (
     <div className="shell">
@@ -383,114 +442,224 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
         )}
         <nav className="pp-crumbs" aria-label="مسیر">
           <Link to="/">خانه</Link>
-          {category && <><span className="pp-crumb-sep">/</span><Link to={`/shop?cat=${encodeURIComponent(category)}`}>{category}</Link></>}
-          <span className="pp-crumb-sep">/</span>
+          {category && <><span className="pp-crumb-sep" aria-hidden="true">/</span><Link to={`/shop?cat=${encodeURIComponent(category)}`}>{category}</Link></>}
+          <span className="pp-crumb-sep" aria-hidden="true">/</span>
           <span className="pp-crumb-current">{selected.title}</span>
         </nav>
 
         <div className="pp-grid">
-          <div className="pp-gallery">
-            <button
-              type="button"
-              className={isPhone ? 'pp-main-img pp-photo-branded' : 'pp-main-img'}
-              onClick={() => setPreviewIndex(0)}
-              aria-label="بزرگ‌نمایی تصویر"
-            >
-              {selected.ribbon && selected.ribbon !== BLACK_FRIDAY_RIBBON && <div className="pp-ribbon">{selected.ribbon}</div>}
-              <img
-                src={images[0]}
-                alt={selected.title}
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = '/logo.png';
-                }}
-              />
-            </button>
+          {/* ---------- Gallery ---------- */}
+          <section className="pp-gallery" aria-label="تصاویر محصول">
+            <div className="pp-stage">
+              <button
+                type="button"
+                className={isPhone ? 'pp-main-img pp-photo-branded' : 'pp-main-img'}
+                onClick={() => setPreviewIndex(Math.min(activeImage, images.length - 1))}
+                aria-label="بزرگ‌نمایی تصویر"
+              >
+                <img
+                  key={shownImage}
+                  src={shownImage}
+                  alt={selected.title}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = '/logo.png';
+                  }}
+                />
+              </button>
+              {canViewPrices && selected.discount > 0 && (
+                <span className="pp-stage-badge">٪{formatNumber(selected.discount)} تخفیف</span>
+              )}
+              {selected.ribbon && selected.ribbon !== BLACK_FRIDAY_RIBBON && <span className="pp-ribbon">{selected.ribbon}</span>}
+
+              {!adminPreview && (
+                <div className="pp-stage-tools" ref={shareRef}>
+                  <button
+                    type="button"
+                    className="pp-tool-btn"
+                    onClick={() => setShareOpen((o) => !o)}
+                    aria-expanded={shareOpen}
+                    aria-label="اشتراک‌گذاری"
+                    title="اشتراک‌گذاری"
+                  >
+                    <ShareIcon />
+                  </button>
+                  {shareOpen && (
+                    <div className="pp-share-menu">
+                      {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                        <button type="button" className="pp-share-item" onClick={() => void nativeShare()}>
+                          <span className="pp-share-chip pp-share-native"><ShareIcon /></span>
+                          اشتراک‌گذاری سریع
+                        </button>
+                      )}
+                      <a className="pp-share-item" href={waLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
+                        <span className="pp-share-chip pp-share-wa">و</span>
+                        واتس‌اپ
+                      </a>
+                      <a className="pp-share-item" href={tgLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
+                        <span className="pp-share-chip pp-share-tg">✈</span>
+                        تلگرام
+                      </a>
+                      <a className="pp-share-item" href={eitaaLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
+                        <span className="pp-share-chip pp-share-eitaa">ای</span>
+                        ایتا
+                      </a>
+                      <button type="button" className="pp-share-item" onClick={() => void copyLink()}>
+                        <span className="pp-share-chip pp-share-copy"><Icon name="check" /></span>
+                        کپی لینک
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="pp-stage-nav pp-stage-nav--prev"
+                    aria-label="تصویر قبلی"
+                    onClick={() => setActiveImage((i) => (i - 1 + images.length) % images.length)}
+                  >
+                    <Icon name="chevron" />
+                  </button>
+                  <button
+                    type="button"
+                    className="pp-stage-nav pp-stage-nav--next"
+                    aria-label="تصویر بعدی"
+                    onClick={() => setActiveImage((i) => (i + 1) % images.length)}
+                  >
+                    <Icon name="chevron" />
+                  </button>
+                  <span className="pp-stage-count" aria-hidden="true">
+                    {formatNumber(Math.min(activeImage, images.length - 1) + 1)} / {formatNumber(images.length)}
+                  </span>
+                </>
+              )}
+            </div>
             {images.length > 1 && (
               <div className="pp-thumbs">
                 {images.map((src, index) => (
                   <button
                     key={src}
                     type="button"
-                    className={`pp-thumb${src === images[0] ? ' active' : ''}`}
-                    onClick={() => setPreviewIndex(index)}
-                    aria-label={`مشاهده تصویر ${formatNumber(index + 1)} از ${formatNumber(images.length)}`}
+                    className={`pp-thumb${src === shownImage ? ' active' : ''}`}
+                    onClick={() => setActiveImage(index)}
+                    aria-label={`نمایش تصویر ${formatNumber(index + 1)} از ${formatNumber(images.length)}`}
+                    aria-pressed={src === shownImage}
                   >
                     <img src={src} alt="" loading="lazy" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/logo.png'; }} />
                   </button>
                 ))}
               </div>
             )}
-          </div>
+          </section>
 
-          <div className="pp-info">
-            <h1 className="pp-title">
-              {selected.title}
-            </h1>
+          {/* ---------- Info ---------- */}
+          <section className="pp-info" aria-label="مشخصات کالا">
+            <div className="pp-eyebrow">
+              {category ? <Link to={`/shop?cat=${encodeURIComponent(category)}`}>{category}</Link> : <span />}
+              {selected.sku && <span className="pp-sku">کد کالا: <bdi dir="ltr">{selected.sku}</bdi></span>}
+            </div>
+            <h1 className="pp-title">{selected.title}</h1>
+            {distinctModel && <p className="pp-model" dir="ltr">{distinctModel}</p>}
             {selected.subTitle && <p className="pp-subtitle">{selected.subTitle}</p>}
 
             <div className="pp-meta">
-              <span className="pp-meta-item"><b>برند:</b> {brand}</span>
-              {selected.sku && <span className="pp-meta-item"><b>کد کالا:</b> <b className="ltr-inline">{selected.sku}</b></span>}
-              {selected.model && <span className="pp-meta-item"><b>مدل:</b> <b className="ltr-inline">{selected.model}</b></span>}
-              {selected.warranty && <span className="pp-meta-item"><b>گارانتی:</b> {selected.warranty}</span>}
+              <span className="pp-meta-item">برند: <b>{brand}</b></span>
               {selected.rating != null && (
-                <span className="pp-rating" aria-label={`امتیاز ${(selected.rating / 100).toFixed(2)} از ۵`}>
+                <span className="pp-chip pp-rating" aria-label={`امتیاز ${(selected.rating / 100).toFixed(2)} از ۵`}>
                   <span aria-hidden="true">★</span>
                   <b>{(selected.rating / 100).toLocaleString('fa-IR', { maximumFractionDigits: 2 })}</b>
-                  <small>از ۵{selected.ratingCount > 0 ? ` (${formatNumber(selected.ratingCount)} رأی)` : ''}</small>
+                  {selected.ratingCount > 0 && <small>({formatNumber(selected.ratingCount)} رأی)</small>}
                 </span>
               )}
+              {colorGroups.length > 1 && <span className="pp-chip">{formatNumber(colorGroups.length)} رنگ</span>}
             </div>
 
             {colorGroups.length > 1 && (
-              <div className="pp-colors">
-                <span className="pp-label">رنگ:</span>
-                <div className="pp-swatches">
-                  {colorGroups.map((v) => (
-                    <button
-                      key={v.productId}
-                      type="button"
-                      className={`pp-swatch${v.productId === selected.productId ? ' active' : ''}`}
-                      style={swatchStyle(resolveProductSwatch(v, colorMap))}
-                      onClick={() => setSelectedId(v.productId)}
-                      title={`${v.color || v.colorEn || 'رنگ'}`}
-                      aria-label={`انتخاب رنگ ${v.color || v.colorEn}`}
-                    />
-                  ))}
+              <div className="pp-block">
+                <h2 className="pp-block-title">رنگ: <b>{colorName}</b></h2>
+                <div className="pp-swatches" role="radiogroup" aria-label="انتخاب رنگ">
+                  {colorGroups.map((v) => {
+                    const active = v.productId === selected.productId;
+                    return (
+                      <button
+                        key={v.productId}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`pp-swatch${active ? ' active' : ''}`}
+                        onClick={() => setSelectedId(v.productId)}
+                        title={v.color || v.colorEn || 'رنگ'}
+                        aria-label={`رنگ ${v.color || v.colorEn}`}
+                      >
+                        <span className="pp-swatch-dot" style={swatchStyle(resolveProductSwatch(v, colorMap))} />
+                      </button>
+                    );
+                  })}
                 </div>
-                <span className="pp-color-name">{selected.color || selected.colorEn || ''}</span>
               </div>
             )}
 
-            {colorGroups.length > 1 && (
-              <div className="pp-colors">
-                <span className="pp-label">تعداد رنگ:</span>
-                <span className="pp-color-name">{formatNumber(colorGroups.length)}</span>
+            {keyFeatures.length > 0 && (
+              <div className="pp-block">
+                <div className="pp-block-head">
+                  <h2 className="pp-block-title">ویژگی‌های اصلی</h2>
+                  {specRows.length > keyFeatures.length && (
+                    <button type="button" className="pp-link-btn" onClick={() => goToSection('pp-specs')}>
+                      همهٔ مشخصات <Icon name="chevron" />
+                    </button>
+                  )}
+                </div>
+                <dl className="pp-features">
+                  {keyFeatures.map((feature) => (
+                    <div className="pp-feature" key={feature.label}>
+                      <dt>{feature.label}</dt>
+                      <dd>{feature.value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             )}
+          </section>
 
-            {!selectedUnavailable && <div className="pp-price-row">
-              <div className={canViewPrices ? undefined : 'price-obscured'} aria-label={canViewPrices ? undefined : 'قیمت پس از تأیید حساب نمایش داده می‌شود'}>
-                {hasRealDiscount(selected.price, selected.oldPrice) && (
-                  <span className="card-old-price"><Price amount={selected.oldPrice!} /></span>
+          {/* ---------- Buy box ---------- */}
+          <aside className="pp-buybox" aria-label="خرید">
+            <ul className="pp-buy-facts">
+              <li><Icon name="bag" /><span>فروشنده: <b>تماس مارکت</b></span></li>
+              {selected.warranty && <li><Icon name="shield" /><span>{selected.warranty}</span></li>}
+              {whButtons.length > 0 ? (
+                <li className="is-ok">
+                  <Icon name="check" />
+                  <span>
+                    موجود در {whButtons.map((wh) => WAREHOUSE_LABELS[wh]).join(' و ')}
+                  </span>
+                </li>
+              ) : !adminPreview && (
+                <li className="is-off"><Icon name="warn" /><span>{selectedUnavailable ? 'ناموجود' : 'قیمت‌گذاری نشده'}</span></li>
+              )}
+            </ul>
+
+            {!selectedUnavailable && (
+              <div className={`pp-pricebox${canViewPrices ? '' : ' price-obscured'}`} aria-label={canViewPrices ? undefined : 'قیمت پس از تأیید حساب نمایش داده می‌شود'}>
+                {hasDiscount && (
+                  <div className="pp-price-old-row">
+                    {selected.discount > 0 && <span className="pp-discount-badge">٪{formatNumber(selected.discount)}</span>}
+                    <span className="card-old-price"><Price amount={selected.oldPrice!} /></span>
+                  </div>
                 )}
                 <div className="pp-price"><ProductPrice product={selected} /></div>
+                {canViewPrices && saving > 0 && (
+                  <p className="pp-saving">سود شما از این خرید: <Price amount={saving} /></p>
+                )}
               </div>
-              {selected.discount > 0 && <span className="pp-discount-badge">٪{formatNumber(selected.discount)} تخفیف</span>}
-            </div>}
+            )}
 
             {!selectedUnavailable && !canViewPrices && (
               <div className="price-lock-note pp-lock-note">
                 <span>{user ? 'قیمت‌ها پس از تأیید حساب همکاری نمایش داده می‌شوند.' : 'برای مشاهده قیمت‌های عمده وارد حساب همکار شوید.'}</span>
                 {!user && (
-                  <button
-                    type="button"
-                    className="btn-lock-auth"
-                    onClick={() => {
-                      setAuthStep('phone');
-                      setAuthOpen(true);
-                    }}
-                  >
+                  <button type="button" className="btn-lock-auth" onClick={() => openAuth('phone')}>
                     ورود / ثبت‌نام
                   </button>
                 )}
@@ -502,27 +671,25 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 {whButtons.map((wh) => {
                   const n = stockFor(selected, wh);
                   const cartKey = `${selected.productId}::${wh}`;
-                  const line = lines.find((l) => l.key === cartKey);
-                  const qty = line?.qty ?? 0;
+                  const qty = lines.find((l) => l.key === cartKey)?.qty ?? 0;
                   return (
-                    <div key={wh} className="warehouse-row pp-wh-row">
-                      <div className="wh-details">
-                        <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
-                        {n === 1 && (
-                          <span className="wh-count">
-                            <b className="stock-warn">تنها ۱ عدد باقیست!</b>
-                          </span>
-                        )}
-                      </div>
+                    <div key={wh} className="pp-wh">
+                      {whButtons.length > 1 || n === 1 ? (
+                        <div className="pp-wh-head">
+                          <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
+                          {n === 1 && <b className="stock-warn">تنها ۱ عدد باقیست!</b>}
+                        </div>
+                      ) : null}
                       {qty > 0 ? (
-                        <div className="pp-qty-stepper">
-                          <button type="button" className="add-wh-btn" onClick={() => handleUpdateQty(cartKey, qty - 1)}>-</button>
-                          <span>{formatNumber(qty)}</span>
-                          <button type="button" className="add-wh-btn" onClick={() => handleAdd(selected, wh)}>+</button>
+                        <div className="pp-qty">
+                          <button type="button" onClick={() => handleAdd(selected, wh)} aria-label="افزودن یک عدد">+</button>
+                          <span aria-live="polite">{formatNumber(qty)} <small>در سبد</small></span>
+                          <button type="button" onClick={() => handleUpdateQty(cartKey, qty - 1)} aria-label="کم کردن یک عدد">−</button>
                         </div>
                       ) : (
-                        <button type="button" className="btn primary pp-add-btn" onClick={() => handleAdd(selected, wh)}>
-                          افزودن به سبد
+                        <button type="button" className="pp-cta" onClick={() => handleAdd(selected, wh)}>
+                          <Icon name="bag" />
+                          {whButtons.length > 1 ? `افزودن از ${WAREHOUSE_LABELS[wh]}` : 'افزودن به سبد خرید'}
                         </button>
                       )}
                     </div>
@@ -536,180 +703,137 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
               </div>
             )}
             {adminPreview && <div className="pp-out-of-stock">خرید در پیش‌نمایش مدیریت غیرفعال است.</div>}
+          </aside>
+        </div>
 
-            {!adminPreview && <div className="pp-share" ref={shareRef}>
+        <ul className="pp-trust-features">
+          <li className="pp-trust-item">
+            <span className="pp-trust-art"><StorefrontArtwork name="express" size={30} /></span>
+            <span><b>ارسال سریع و مطمئن</b><small>بسته‌بندی ایمن و ارسال از انبار</small></span>
+          </li>
+          <li className="pp-trust-item">
+            <span className="pp-trust-art"><StorefrontArtwork name="shield" size={30} /></span>
+            <span><b>ضمانت اصالت کالا</b><small>تضمین اصالت و سلامت فیزیکی</small></span>
+          </li>
+          <li className="pp-trust-item">
+            <span className="pp-trust-art"><StorefrontArtwork name="support" size={30} /></span>
+            <span><b>پشتیبانی و مشاوره</b><small>همراه شما پیش و پس از خرید</small></span>
+          </li>
+        </ul>
+
+        {navSections.length > 1 && (
+          <nav className="pp-section-nav" aria-label="بخش‌های صفحه">
+            {navSections.map((section) => (
               <button
+                key={section.id}
                 type="button"
-                className="btn pp-share-btn"
-                onClick={() => setShareOpen((o) => !o)}
-                aria-expanded={shareOpen}
+                className={activeSection === section.id ? 'active' : undefined}
+                aria-current={activeSection === section.id ? 'true' : undefined}
+                onClick={() => goToSection(section.id)}
               >
-                <ShareIcon /> اشتراک‌گذاری
+                {section.label}
               </button>
-              {shareOpen && (
-                <div className="pp-share-menu">
-                  {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
-                    <button type="button" className="pp-share-item" onClick={() => void nativeShare()}>
-                      <span className="pp-share-chip pp-share-native"><ShareIcon /></span>
-                      اشتراک‌گذاری سریع
-                    </button>
-                  )}
-                  <a className="pp-share-item" href={waLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
-                    <span className="pp-share-chip pp-share-wa">و</span>
-                    واتس‌اپ
-                  </a>
-                  <a className="pp-share-item" href={tgLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
-                    <span className="pp-share-chip pp-share-tg">✈</span>
-                    تلگرام
-                  </a>
-                  <a className="pp-share-item" href={eitaaLink} target="_blank" rel="noopener noreferrer" onClick={() => setShareOpen(false)}>
-                    <span className="pp-share-chip pp-share-eitaa">ای</span>
-                    ایتا
-                  </a>
-                  <button type="button" className="pp-share-item" onClick={() => void copyLink()}>
-                    <span className="pp-share-chip pp-share-copy"><Icon name="check" /></span>
-                    کپی لینک
-                  </button>
-                </div>
-              )}
-            </div>}
-          </div>
-        </div>
-
-        <div className="pp-trust-features">
-          <div className="pp-trust-item">
-            <StorefrontArtwork name="shield" size={36} />
-            <span>ضمانت اصالت و سلامت فیزیکی</span>
-          </div>
-          <div className="pp-trust-item">
-            <StorefrontArtwork name="support" size={36} />
-            <span>پشتیبانی و مشاوره خرید</span>
-          </div>
-          <div className="pp-trust-item">
-            <StorefrontArtwork name="express" size={36} />
-            <span>ارسال سریع و مطمئن</span>
-          </div>
-        </div>
-
-        <div className="pp-tabs-container">
-          <div className="pp-tabs-header">
-            <button 
-              type="button" 
-              className={`pp-tab-btn ${activeTab === 'desc' ? 'active' : ''}`}
-              onClick={() => setActiveTab('desc')}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-              نقد و بررسی
-            </button>
-            <button 
-              type="button" 
-              className={`pp-tab-btn ${activeTab === 'specs' ? 'active' : ''}`}
-              onClick={() => setActiveTab('specs')}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-              {hasBasketContents ? `اقلام داخل ${contentsLabel}` : 'مشخصات فنی'}
-            </button>
-          </div>
-          <div className="pp-tabs-content">
-            {activeTab === 'desc' && (
-              selected.description ? (
-                <div className="pp-desc">{selected.description}</div>
-              ) : (
-                <div className="pp-empty-state">
-                  <Icon name="box" />
-                  <p>توضیحاتی برای این محصول ثبت نشده است.</p>
-                </div>
-              )
-            )}
-            {activeTab === 'specs' && (
-              hasBasketContents ? (
-                bundleContents.length > 0 ? (
-                  <section className="pp-bundle-contents" aria-label={`اقلام داخل ${contentsLabel}`}>
-                    <div className="pp-bundle-heading">
-                      <div>
-                        <h2>اقلام داخل {contentsLabel}</h2>
-                        <p>{formatNumber(bundleContents.length)} قلم کالا · مجموع {formatNumber(bundleQuantity)} عدد</p>
-                      </div>
-                      {bundleContents.length > 5 && (
-                        <input
-                          className="pp-bundle-search"
-                          type="search"
-                          value={bundleSearch}
-                          onChange={(event) => setBundleSearch(event.target.value)}
-                          placeholder="جستجوی نام یا کد کالا"
-                          aria-label={`جستجو در اقلام ${contentsLabel}`}
-                        />
-                      )}
-                    </div>
-                    <div className="pp-bundle-list" role="list">
-                      {filteredBundleContents.map((item) => (
-                        <div className="pp-bundle-item" role="listitem" key={`${item.productId}-${item.position}`}>
-                          <span className="pp-bundle-item-index" aria-hidden="true">{formatNumber(item.position)}</span>
-                          <div className="pp-bundle-item-media">
-                            <img
-                              src={imageSrc(item.imageUrl) ?? '/logo.png'}
-                              alt={item.title}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(event) => { event.currentTarget.src = '/logo.png'; }}
-                            />
-                          </div>
-                          <div className="pp-bundle-item-details">
-                            <strong>{item.title}</strong>
-                            <span dir="ltr">{item.productId}</span>
-                          </div>
-                          <span className="pp-bundle-item-qty">تعداد: {formatNumber(item.qty)}</span>
-                        </div>
-                      ))}
-                    </div>
-                    {filteredBundleContents.length === 0 && <p className="pp-bundle-no-results">کالایی با این نام یا کد پیدا نشد.</p>}
-                  </section>
-                ) : (
-                  <div className="pp-empty-state"><Icon name="box" /><p>هنوز کالایی برای این {contentsLabel} ثبت نشده است.</p></div>
-                )
-              ) : (selected.attributes ?? []).length > 0 ? (
-                <table className="pp-attrs">
-                  <tbody>
-                    {(selected.attributes ?? []).map((attr) => (
-                      <tr key={attr.key}>
-                        <th>{attr.key}</th>
-                        <td>{attr.value}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <div className="pp-empty-state">
-                  <Icon name="box" />
-                  <p>مشخصات فنی برای این محصول ثبت نشده است.</p>
-                </div>
-              )
-            )}
-          </div>
-        </div>
-
-        {relatedGroups.length > 0 && (
-          <section className="pp-related">
-            <h2 className="pp-related-title">
-              <Icon name="grid" /> کالاهای مرتبط
-            </h2>
-            <div className="products-grid">
-              {relatedGroups.map((g) => (
-                <ProductCard
-                  key={g.key}
-                  group={g}
-                  colorMap={colorMap}
-                  canViewPrices={canViewPrices}
-                  viewMode="grid"
-                  cartLines={lines}
-                  onAdd={handleAdd}
-                  onUpdateQty={handleUpdateQty}
-                  onPreview={setRelatedPreview}
-                />
-              ))}
-            </div>
-          </section>
+            ))}
+          </nav>
         )}
+
+        <div className="pp-sections">
+          {selected.description && (
+            <section className="pp-section" id="pp-intro" style={{ order: hasBasketContents ? 2 : 1 }}>
+              <h2 className="pp-section-title">معرفی کالا</h2>
+              <div className="pp-desc">{selected.description}</div>
+            </section>
+          )}
+
+          <section className="pp-section" id="pp-specs" style={{ order: hasBasketContents ? 1 : 2 }}>
+            {hasBasketContents ? (
+              bundleContents.length > 0 ? (
+                <div className="pp-bundle-contents">
+                  <div className="pp-bundle-heading">
+                    <div>
+                      <h2 className="pp-section-title">{specsTitle}</h2>
+                      <p>{formatNumber(bundleContents.length)} قلم کالا · مجموع {formatNumber(bundleQuantity)} عدد</p>
+                    </div>
+                    {bundleContents.length > 5 && (
+                      <input
+                        className="pp-bundle-search"
+                        type="search"
+                        value={bundleSearch}
+                        onChange={(event) => setBundleSearch(event.target.value)}
+                        placeholder="جستجوی نام یا کد کالا"
+                        aria-label={`جستجو در اقلام ${contentsLabel}`}
+                      />
+                    )}
+                  </div>
+                  <div className="pp-bundle-list" role="list">
+                    {filteredBundleContents.map((item) => (
+                      <div className="pp-bundle-item" role="listitem" key={`${item.productId}-${item.position}`}>
+                        <span className="pp-bundle-item-index" aria-hidden="true">{formatNumber(item.position)}</span>
+                        <div className="pp-bundle-item-media">
+                          <img
+                            src={imageSrc(item.imageUrl) ?? '/logo.png'}
+                            alt={item.title}
+                            loading="lazy"
+                            decoding="async"
+                            onError={(event) => { event.currentTarget.src = '/logo.png'; }}
+                          />
+                        </div>
+                        <div className="pp-bundle-item-details">
+                          <strong>{item.title}</strong>
+                          <span dir="ltr">{item.productId}</span>
+                        </div>
+                        <span className="pp-bundle-item-qty">تعداد: {formatNumber(item.qty)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {filteredBundleContents.length === 0 && <p className="pp-bundle-no-results">کالایی با این نام یا کد پیدا نشد.</p>}
+                </div>
+              ) : (
+                <>
+                  <h2 className="pp-section-title">{specsTitle}</h2>
+                  <p className="pp-section-empty">هنوز کالایی برای این {contentsLabel} ثبت نشده است.</p>
+                </>
+              )
+            ) : (
+              <>
+                <h2 className="pp-section-title">{specsTitle}</h2>
+                {specRows.length > 0 ? (
+                  <dl className="pp-specs">
+                    {specRows.map((row) => (
+                      <div className="pp-spec-row" key={row.label}>
+                        <dt>{row.label}</dt>
+                        <dd>{row.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="pp-section-empty">مشخصات فنی برای این محصول ثبت نشده است.</p>
+                )}
+              </>
+            )}
+          </section>
+
+          {relatedGroups.length > 0 && (
+            <section className="pp-section pp-related" id="pp-related" style={{ order: 3 }}>
+              <h2 className="pp-section-title">کالاهای مرتبط</h2>
+              <div className="products-grid">
+                {relatedGroups.map((g) => (
+                  <ProductCard
+                    key={g.key}
+                    group={g}
+                    colorMap={colorMap}
+                    canViewPrices={canViewPrices}
+                    viewMode="grid"
+                    cartLines={lines}
+                    onAdd={handleAdd}
+                    onUpdateQty={handleUpdateQty}
+                    onPreview={setRelatedPreview}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
 
       </main>
       <StoreFooter />
