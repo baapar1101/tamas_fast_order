@@ -29,6 +29,10 @@ const money = (value: number) => `${formatNumber(value)} تومان`;
 
 export function ProformaDocument({ order }: { order: OrderDTO }) {
   const createdAt = new Date(order.createdAt);
+  const paymentLabel = order.paymentPlan?.label ?? paymentMethodLabel(order.paymentMethod);
+  const displayedPaymentLabel = order.paymentPlan?.kind === 'cash'
+    ? paymentLabel.replace(/\s*\(ماه[‌ ]*به[‌ ]*ماه\)\s*$/, '')
+    : paymentLabel;
 
   return (
     <article className="proforma-sheet" dir="rtl">
@@ -59,7 +63,7 @@ export function ProformaDocument({ order }: { order: OrderDTO }) {
           <p><span>نام خریدار:</span><strong>{order.customerName || 'مشتری تماس مارکت'}</strong></p>
           <p><span>فروشگاه:</span><strong>{order.storeName || '—'}</strong></p>
           <p><span>شماره همراه:</span><strong dir="ltr">{order.phone || '—'}</strong></p>
-          <p><span>روش پرداخت:</span><strong>{order.paymentPlan?.label ?? paymentMethodLabel(order.paymentMethod)}</strong></p>
+          <p><span>روش پرداخت:</span><strong>{displayedPaymentLabel}</strong></p>
           <p className="proforma-party-address"><span>آدرس:</span><strong>{order.address || '—'}</strong></p>
         </div>
       </section>
