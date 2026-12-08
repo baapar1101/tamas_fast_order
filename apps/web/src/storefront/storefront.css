@@ -564,7 +564,7 @@
   top: 90px;
   max-height: calc(100vh - 110px);
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--tamas-border) transparent;
 }

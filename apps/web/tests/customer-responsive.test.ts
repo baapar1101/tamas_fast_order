@@ -21,9 +21,11 @@ test('storefront toolbar follows its own column width', () => {
   assert.match(css, /\.toolbar-controls\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
 });
 
-test('mobile filter card delegates vertical swipes to the page', () => {
+test('the filter card lets vertical scrolling continue in the page', () => {
+  const desktopCss = read('../src/storefront/storefront.css');
   const css = read('../src/storefront/customer-responsive.css');
 
+  assert.match(desktopCss, /^\.sidebar\s*\{[^}]*overscroll-behavior-y:\s*auto;/m);
   assert.match(css, /@media \(max-width:\s*1024px\)[\s\S]*?\.layout\s*>\s*\.sidebar\s*\{[^}]*max-height:\s*none/s);
   assert.match(css, /\.layout\s*>\s*\.sidebar\s*\{[^}]*overflow-y:\s*visible/s);
   assert.match(css, /\.layout\s*>\s*\.sidebar\s*\{[^}]*overscroll-behavior:\s*auto/s);
