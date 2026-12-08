@@ -133,7 +133,7 @@ export function PointsCampaignPage() {
           <h2 className="a-title">کمپین امتیاز و قرعه‌کشی</h2>
           <p className="a-subtitle">
             هر کالا امتیاز دارد؛ مشتری با سفارش پرداخت‌شده یا تحویل‌شده در بازهٔ کمپین امتیاز می‌گیرد.
-            نفر اول بدون قرعه‌کشی جایزه می‌گیرد. {lotteryRule}
+            نفر اول بدون قرعه‌کشی جایزه می‌گیرد.{yalda && ' هر خریدار ۲۵٪ خرید غیرموبایلی‌اش را بدون قرعه‌کشی شارژ کیف پول می‌گیرد.'} {lotteryRule}
           </p>
         </div>
         <div className="a-page-actions">
@@ -218,7 +218,8 @@ export function PointsCampaignPage() {
             <h3 className="a-card-title">قرعه‌کشی</h3>
             <p className="a-card-desc">
               {savedDraw
-                ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} با ${formatNumber(savedDraw.entrants)} شرکت‌کننده در قرعه‌کشی.`
+                ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} با ${formatNumber(savedDraw.entrants)} شرکت‌کننده در قرعه‌کشی.${savedDraw.cashback
+                  ? ` شارژ ۲۵٪: ${formatNumber(savedDraw.cashback.customers)} خریدار، جمعاً ${formatNumber(savedDraw.cashback.total)} تومان.` : ''}`
                 : data.phase === 'ended'
                   ? 'رتبهٔ اول بر اساس امتیاز مشخص می‌شود و نتیجهٔ قرعه‌کشی فقط یک‌بار ثبت می‌شود.'
                   : 'بعد از پایان کمپین فعال می‌شود.'}
@@ -245,7 +246,7 @@ export function PointsCampaignPage() {
                   <tr key={`${winner.kind}-${winner.userId}`}>
                     <td>{winner.kind === 'first' ? data.config.firstPrize || 'نفر اول' : winner.creditAmount == null
                       ? data.config.lotteryPrize || 'قرعه‌کشی'
-                      : `${formatNumber(winner.creditAmount)} تومان اعتبار یلدا`}</td>
+                      : `${formatNumber(winner.creditAmount)} تومان جایزهٔ قرعه‌کشی یلدا`}</td>
                     <td>{winner.name || '—'}</td>
                     <td className="a-ltr">{winner.phone}</td>
                     <td className="a-num">{formatNumber(winner.points)}</td>
@@ -288,7 +289,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، اعتبار خرید به کیف پول برنده اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، ۲۵٪ خرید غیرموبایلی همهٔ خریداران و ۵ میلیون تومان جایزهٔ برنده به کیف پول تماس پی آن‌ها اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"
