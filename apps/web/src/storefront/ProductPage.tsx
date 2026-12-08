@@ -1,4 +1,4 @@
-import { StorefrontArtwork } from './StorefrontArtwork';
+import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -400,11 +400,11 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
   // Real specs lead the highlights; catalogue facts fill the remaining tiles.
   const keyFeatures = [...attributes, ...facts.filter((fact) => !attributeLabels.has(fact.label) && !['کد کالا', 'رنگ'].includes(fact.label))].slice(0, 6);
   const specsTitle = hasBasketContents ? `اقلام داخل ${contentsLabel}` : 'مشخصات فنی';
-  const navSections = [
-    ...(hasBasketContents ? [{ id: 'pp-specs', label: specsTitle }] : []),
+  const navSections: Array<{ id: string; label: string; icon?: StorefrontArtworkName }> = [
+    ...(hasBasketContents ? [{ id: 'pp-specs', label: specsTitle, icon: '3d-specs' as const }] : []),
     ...(selected.description ? [{ id: 'pp-intro', label: 'معرفی کالا' }] : []),
-    ...(!hasBasketContents ? [{ id: 'pp-specs', label: specsTitle }] : []),
-    ...(relatedGroups.length > 0 ? [{ id: 'pp-related', label: 'کالاهای مرتبط' }] : []),
+    ...(!hasBasketContents ? [{ id: 'pp-specs', label: specsTitle, icon: '3d-specs' as const }] : []),
+    ...(relatedGroups.length > 0 ? [{ id: 'pp-related', label: 'کالاهای مرتبط', icon: '3d-grid' as const }] : []),
   ];
   const goToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -731,6 +731,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 aria-current={activeSection === section.id ? 'true' : undefined}
                 onClick={() => goToSection(section.id)}
               >
+                {section.icon && <StorefrontArtwork name={section.icon} size={22} />}
                 {section.label}
               </button>
             ))}
@@ -751,7 +752,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 <div className="pp-bundle-contents">
                   <div className="pp-bundle-heading">
                     <div>
-                      <h2 className="pp-section-title">{specsTitle}</h2>
+                      <h2 className="pp-section-title has-icon"><StorefrontArtwork name="3d-specs" size={32} />{specsTitle}</h2>
                       <p>{formatNumber(bundleContents.length)} قلم کالا · مجموع {formatNumber(bundleQuantity)} عدد</p>
                     </div>
                     {bundleContents.length > 5 && (
@@ -790,13 +791,13 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 </div>
               ) : (
                 <>
-                  <h2 className="pp-section-title">{specsTitle}</h2>
+                  <h2 className="pp-section-title has-icon"><StorefrontArtwork name="3d-specs" size={32} />{specsTitle}</h2>
                   <p className="pp-section-empty">هنوز کالایی برای این {contentsLabel} ثبت نشده است.</p>
                 </>
               )
             ) : (
               <>
-                <h2 className="pp-section-title">{specsTitle}</h2>
+                <h2 className="pp-section-title has-icon"><StorefrontArtwork name="3d-specs" size={32} />{specsTitle}</h2>
                 {specRows.length > 0 ? (
                   <dl className="pp-specs">
                     {specRows.map((row) => (
@@ -815,7 +816,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
 
           {relatedGroups.length > 0 && (
             <section className="pp-section pp-related" id="pp-related" style={{ order: 3 }}>
-              <h2 className="pp-section-title">کالاهای مرتبط</h2>
+              <h2 className="pp-section-title has-icon"><StorefrontArtwork name="3d-grid" size={32} />کالاهای مرتبط</h2>
               <div className="products-grid">
                 {relatedGroups.map((g) => (
                   <ProductCard

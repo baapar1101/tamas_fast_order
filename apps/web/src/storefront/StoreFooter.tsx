@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
+import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
 import { useBootstrap } from './hooks';
 import { ANDROID_APP, isAppleDevice } from './androidApp';
 import './store-footer.css';
 
-const BENEFITS: Array<{ icon: IconName; title: string; text: string }> = [
-  { icon: 'money', title: 'قیمت‌های استثنایی', text: 'دسترسی مستقیم به قیمت‌های عمده و لحظه‌ای' },
-  { icon: 'bolt', title: 'سرعت در سفارش', text: 'ثبت و تأیید سریع، بدون اتلاف وقت' },
-  { icon: 'chart', title: 'پنل کاربری هوشمند', text: 'فاکتورها، موجودی و سفارش‌ها در یک‌جا' },
-  { icon: 'handshake', title: 'پشتیبانی همیشگی', text: 'همراه شما در مسیر رشد کسب‌وکار' },
+const BENEFITS: Array<{ icon: StorefrontArtworkName; title: string; text: string }> = [
+  { icon: '3d-money', title: 'قیمت‌های استثنایی', text: 'دسترسی مستقیم به قیمت‌های عمده و لحظه‌ای' },
+  { icon: '3d-bolt', title: 'سرعت در سفارش', text: 'ثبت و تأیید سریع، بدون اتلاف وقت' },
+  { icon: '3d-chart', title: 'پنل کاربری هوشمند', text: 'فاکتورها، موجودی و سفارش‌ها در یک‌جا' },
+  { icon: '3d-support', title: 'پشتیبانی همیشگی', text: 'همراه شما در مسیر رشد کسب‌وکار' },
 ];
 
 const QUICK_LINKS: Array<{ to: string; label: string }> = [
@@ -73,7 +74,7 @@ export function StoreFooter() {
         <ul className="sfoot-benefits" aria-label="چرا همکاری با تماس مارکت">
           {BENEFITS.map((benefit) => (
             <li key={benefit.title} className="sfoot-benefit">
-              <span className="sfoot-benefit-icon"><Icon name={benefit.icon} /></span>
+              <span className="sfoot-benefit-icon"><StorefrontArtwork name={benefit.icon} size={32} /></span>
               <span>
                 <b>{benefit.title}</b>
                 <small>{benefit.text}</small>
@@ -145,16 +146,16 @@ export function StoreFooter() {
           <section className="sfoot-col sfoot-contact" aria-labelledby="sfoot-contact-title">
             <h3 id="sfoot-contact-title" className="sfoot-title">ارتباط با ما</h3>
             <a className="sfoot-phone" href={`tel:${phone}`}>
-              <span className="sfoot-phone-icon"><Icon name="phone" /></span>
+              <span className="sfoot-phone-icon"><StorefrontArtwork name="3d-phone" size={28} /></span>
               <span>
                 <small>تماس با پشتیبانی فروش</small>
                 <b dir="ltr">{phoneLabel}</b>
               </span>
             </a>
             <ul className="sfoot-facts">
-              <li><Icon name="pin" /><span>{address}</span></li>
-              <li><Icon name="mail" /><span>کد پستی: ۷۶۱۹۷۴۴۵۶۸</span></li>
-              <li><Icon name="clock" /><span>شنبه تا پنجشنبه، ۹:۰۰ تا ۲۱:۰۰</span></li>
+              <li><StorefrontArtwork name="3d-pin" size={22} className="sfoot-fact-icon" /><span>{address}</span></li>
+              <li><StorefrontArtwork name="3d-mail" size={22} className="sfoot-fact-icon" /><span>کد پستی: ۷۶۱۹۷۴۴۵۶۸</span></li>
+              <li><StorefrontArtwork name="3d-clock" size={22} className="sfoot-fact-icon" /><span>شنبه تا پنجشنبه، ۹:۰۰ تا ۲۱:۰۰</span></li>
             </ul>
           </section>
         </div>
@@ -197,7 +198,7 @@ export function StoreFooter() {
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
             بازگشت به بالا
-            <Icon name="chevron" />
+            <StorefrontArtwork name="3d-up" size={20} />
           </button>
         </div>
       </div>
