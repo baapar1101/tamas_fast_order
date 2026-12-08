@@ -1,14 +1,14 @@
 import { StorefrontArtwork } from './StorefrontArtwork';
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { OrderDTO, PaymentTermsQuoteResult } from "@tamas/shared";
+import type { OrderDTO, PaymentAudience, PaymentPlanQuote, PaymentTermsQuoteResult } from "@tamas/shared";
 import { WAREHOUSE_LABELS, formatMoney, formatNumber, parsePaymentMethods, repricePaymentPlan } from "@tamas/shared";
 import { Price } from "../components/Price";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { ApiRequestError, api } from "../lib/api";
 import { useAuth } from "../store/auth";
-import { cartTotal, useCart } from "../store/cart";
+import { cartTotal, useCart, type CartLine } from "../store/cart";
 import { CartHoldTimer } from "./cartHold";
 import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
@@ -49,6 +49,43 @@ interface OrderResponse {
   order: OrderDTO;
   message: string;
 }
+
+type QuoteResponse = PaymentTermsQuoteResult & {
+  yaldaCreditEligible?: boolean;
+  /** Mixed carts: which products belong to the mobile and the accessory invoice. */
+  partitions?: Array<{ audience: PaymentAudience | 'mixed' | null; productIds: string[] }>;
+};
+
+interface Invoice {
+  title: string;
+  lines: CartLine[];
+}
+
+/**
+ * Phones and accessories have different settlement terms, so a cart with both
+ * is settled as two invoices, one after the other. The server decides which
+ * product belongs where.
+ */
+function splitInvoices(lines: CartLine[], quote: QuoteResponse | undefined): Invoice[] | null {
+  if (quote?.audience !== 'mixed' || !quote.partitions) return null;
+  const invoices = quote.partitions.map((partition) => {
+    const ids = new Set(partition.productIds);
+    return {
+      title: partition.audience === 'mobile' ? 'گوشی موبایل' : 'لوازم جانبی',
+      lines: lines.filter((line) => ids.has(line.productId)),
+    };
+  }).filter((invoice) => invoice.lines.length > 0);
+  return invoices.length > 1 ? invoices : null;
+}
+
+/** Weekly-due plans are cheques too, but customers choose them as their own payment type. */
+type PlanFamily = 'cash' | 'cheque' | 'weekly' | 'daily';
+function planFamily(plan: PaymentPlanQuote): PlanFamily {
+  return plan.kind === 'cheque' && plan.termWeeks ? 'weekly' : plan.kind;
+}
+
+const chequeInterval = (plan: PaymentPlanQuote) => plan.installmentIntervalMonths === 2 ? 2 : plan.installmentIntervalMonths === 1 ? 1 : 0;
+const CHEQUE_INTERVAL_LABELS: Record<number, string> = { 1: 'ماه‌به‌ماه', 2: 'دوماه‌به‌دوماه', 0: 'سایر طرح‌ها' };
 
 /** Payment method definitions */
 const PAYMENT_METHODS = [
@@ -184,8 +221,9 @@ const SECONDARY_INFO: Record<
 export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   const toast = useToast();
   const user = useAuth((s) => s.user);
-  const lines = useCart((s) => s.lines);
+  const cartLines = useCart((s) => s.lines);
   const clear = useCart((s) => s.clear);
+  const removeLine = useCart((s) => s.remove);
 
   // Prefill the account address as an editable value instead of a grey
   // placeholder that looked filled in but was not.
@@ -215,11 +253,36 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
 
   // Secondary form state (post-order)
   const [completedOrder, setCompletedOrder] = useState<OrderDTO | null>(null);
+  // Mixed carts: invoices already placed, and one placed for the gateway whose
+  // online payment waits until the last invoice is placed.
+  const [placedInvoices, setPlacedInvoices] = useState(0);
+  const [deferredGateway, setDeferredGateway] = useState<OrderDTO | null>(null);
   const [completedMethod, setCompletedMethod] = useState("");
   const [secondaryData, setSecondaryData] = useState<Record<string, string>>({});
   const [secondaryBusy, setSecondaryBusy] = useState(false);
 
   const bootstrap = useBootstrap();
+  const cartQuoteQuery = useQuery({
+    queryKey: ['payment-terms', 'quote', user?.id ?? null, cartLines.map((line) => [line.productId, line.qty])],
+    queryFn: () => api.post<QuoteResponse>('/payment/terms/quote', {
+      items: cartLines.map((line) => ({ productId: line.productId, qty: line.qty })),
+    }),
+    enabled: cartLines.length > 0,
+  });
+  const invoices = splitInvoices(cartLines, cartQuoteQuery.data);
+  const lines = invoices ? invoices[0]!.lines : cartLines;
+  const invoiceQuery = useQuery({
+    queryKey: ['payment-terms', 'quote', user?.id ?? null, lines.map((line) => [line.productId, line.qty])],
+    queryFn: () => api.post<QuoteResponse>('/payment/terms/quote', {
+      items: lines.map((line) => ({ productId: line.productId, qty: line.qty })),
+    }),
+    enabled: Boolean(invoices) && lines.length > 0,
+  });
+  const termsQuery = invoices ? invoiceQuery : cartQuoteQuery;
+  const invoiceCount = placedInvoices + (invoices?.length ?? 1);
+  const lastAudience = placedInvoices > 0 ? termsQuery.data?.audience : null;
+  const invoiceTitle = invoices?.[0]?.title
+    ?? (lastAudience === 'mobile' ? 'گوشی موبایل' : lastAudience === 'accessory' ? 'لوازم جانبی' : undefined);
   const total = cartTotal(lines);
   const walletQuery = useQuery({
     queryKey: ['wallet', 'checkout', user?.id ?? null],
@@ -231,17 +294,9 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
     queryFn: () => api.get<{ items: Array<{ code: string; kind: 'percent' | 'fixed' | 'free_shipping'; value: number; remainingUses: number }> }>('/discounts/my'),
     enabled: Boolean(user),
   });
-  const termsQuery = useQuery({
-    queryKey: ['payment-terms', 'quote', user?.id ?? null, lines.map((line) => [line.productId, line.qty])],
-    queryFn: () => api.post<PaymentTermsQuoteResult & { yaldaCreditEligible?: boolean }>('/payment/terms/quote', {
-      items: lines.map((line) => ({ productId: line.productId, qty: line.qty })),
-    }),
-    enabled: lines.length > 0,
-  });
-
   // isPending stays true forever for a disabled query (empty cart after an
   // order); only treat it as loading while a request is actually running.
-  const termsLoading = termsQuery.isLoading;
+  const termsLoading = cartQuoteQuery.isLoading || termsQuery.isLoading;
   const configuredMethods = parsePaymentMethods(bootstrap.data?.settings.payment_methods);
   const productBaseAmount = termsQuery.data?.baseAmount ?? total;
   const quotedBaseAmount = Math.max(0, productBaseAmount - (discountQuote?.amount ?? 0));
@@ -272,11 +327,12 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   const activePaymentPlan = paymentPlans.find((plan) => plan.id === activePaymentMethod) ?? null;
   const activeConfiguredMethod = availableMethods.find((method) => method.id === activePaymentMethod) ?? null;
   const paymentKindValue = activePaymentPlan
-    ? `plan:${activePaymentPlan.kind}`
+    ? `plan:${planFamily(activePaymentPlan)}`
     : activeConfiguredMethod
       ? `method:${activeConfiguredMethod.id}`
       : '';
-  const chequePlans = paymentPlans.filter((plan) => plan.kind === 'cheque');
+  const chequePlans = paymentPlans.filter((plan) => planFamily(plan) === 'cheque');
+  const weeklyPlans = paymentPlans.filter((plan) => planFamily(plan) === 'weekly');
   const dailyPlans = paymentPlans.filter((plan) => plan.kind === 'daily');
   const payableTotal = activePaymentPlan?.finalAmount ?? quotedBaseAmount;
   const paymentSavings = activePaymentPlan ? Math.max(0, activePaymentPlan.baseAmount - activePaymentPlan.finalAmount) : 0;
@@ -287,8 +343,16 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
       return;
     }
     const kind = value.slice('plan:'.length);
-    const plan = paymentPlans.find((item) => item.kind === kind);
+    const plan = paymentPlans.find((item) => planFamily(item) === kind);
     if (plan) setPaymentMethod(plan.id);
+  }
+
+  /** Switching between monthly and bimonthly cheques keeps the term when the other interval offers it. */
+  function selectChequeInterval(interval: number) {
+    const options = chequePlans.filter((plan) => chequeInterval(plan) === interval);
+    const sameTerm = options.find((plan) => plan.termMonths === activePaymentPlan?.termMonths);
+    const next = sameTerm ?? options[0];
+    if (next) setPaymentMethod(next.id);
   }
 
   const deliveryAddress = address.trim() || user?.address || "";
@@ -317,11 +381,26 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
     return false;
   }
 
+  /** Next invoice of a mixed cart, then any online payment that waited for it, then done. */
+  function afterInvoice() {
+    if (useCart.getState().lines.length > 0) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (deferredGateway) {
+      const order = deferredGateway;
+      setDeferredGateway(null);
+      void startGatewayPayment(order);
+      return;
+    }
+    onFinished();
+  }
+
   function handleClose() {
     setCompletedOrder(null);
     setCompletedMethod("");
     setSecondaryData({});
-    onFinished();
+    afterInvoice();
   }
 
   async function submit() {
@@ -361,12 +440,31 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
         discountCode: discountQuote ? discountCode.trim() : undefined,
         attribution: readAttribution(),
       });
-      clear();
+      // A mixed cart keeps the other invoice's items for the next step.
+      const moreInvoices = Boolean(invoices);
+      if (moreInvoices) {
+        for (const line of lines) removeLine(line.key);
+        setPlacedInvoices((count) => count + 1);
+        setPaymentMethod('');
+      } else {
+        clear();
+      }
       setAgreeTerms(false);
       setDiscountCode('');
       setDiscountQuote(null);
 
       if (activePaymentMethod === "aqayepardakht") {
+        if (moreInvoices) {
+          // Paying now would leave the site before the next invoice is placed.
+          setDeferredGateway(res.order);
+          toast.ok(`فاکتور ${invoiceTitle ?? ''} ثبت شد. پرداخت آنلاین آن بعد از ثبت فاکتور بعدی انجام می‌شود.`);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (deferredGateway) {
+          toast.ok(`پرداخت آنلاین سفارش ${deferredGateway.orderCode} را بعد از این پرداخت از «سفارش‌های من» انجام دهید.`);
+          setDeferredGateway(null);
+        }
         // A failed gateway call shows the recovery panel; on success the page
         // is already navigating away.
         await startGatewayPayment(res.order);
@@ -384,7 +482,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
       }
 
       toast.ok(res.message);
-      onFinished();
+      afterInvoice();
     } catch (err) {
       if (err instanceof ApiRequestError && err.code === "profile_incomplete") {
         onNeedsProfile();
@@ -716,8 +814,17 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
     }] : []),
     ...(chequePlans.length > 0 ? [{
       value: 'plan:cheque', title: 'پرداخت با چک', icon: 'doc' as const,
-      desc: chequePlans.length > 1 ? `${formatNumber(chequePlans.length)} برنامهٔ سررسید؛ با چک صیادی` : chequePlans[0]!.description,
+      desc: chequePlans.length > 1
+        ? `چک صیادی ${[...new Set(chequePlans.map(chequeInterval))].map((interval) => CHEQUE_INTERVAL_LABELS[interval]).join(' یا ')}`
+        : chequePlans[0]!.description,
       amount: cheapest(chequePlans), from: chequePlans.length > 1, disabled: false,
+    }] : []),
+    ...(weeklyPlans.length > 0 ? [{
+      value: 'plan:weekly', title: 'سررسید هفتگی', icon: 'calendar' as const,
+      desc: weeklyPlans.length > 1
+        ? `${weeklyPlans.map((plan) => formatNumber(plan.termWeeks ?? 0)).join('، ')} هفته‌ای`
+        : weeklyPlans[0]!.description,
+      amount: cheapest(weeklyPlans), from: weeklyPlans.length > 1, disabled: false,
     }] : []),
     ...(dailyPlans.length > 0 ? [{
       value: 'plan:daily', title: 'تسویه مدت‌دار', icon: 'calendar' as const,
@@ -824,6 +931,16 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
           </header>
 
           <div className="co-section__body">
+            {invoiceCount > 1 && (
+              <div className="co-invoice" role="status">
+                <b>فاکتور {formatNumber(placedInvoices + 1)} از {formatNumber(invoiceCount)}{invoiceTitle ? ` — ${invoiceTitle}` : ''}</b>
+                <span>
+                  {invoices
+                    ? 'گوشی موبایل و لوازم جانبی شرایط تسویهٔ جدا دارند؛ سیستم سبد را به دو فاکتور تفکیک کرده است. روش پرداخت این فاکتور را انتخاب و ثبت کنید، سپس فاکتور بعدی نمایش داده می‌شود.'
+                    : 'فاکتور قبلی ثبت شد. روش پرداخت این فاکتور را انتخاب و ثبت کنید.'}
+                </span>
+              </div>
+            )}
             {termsQuery.isError && <div className="alert warn">محاسبهٔ شرایط پرداخت انجام نشد؛ روش‌های عادی همچنان در دسترس هستند.</div>}
             {termsQuery.data?.message && <div className="alert warn">{termsQuery.data.message}</div>}
 
@@ -861,18 +978,53 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
               </div>
             )}
 
-            {!termsLoading && activePaymentPlan?.kind === 'cheque' && chequePlans.length > 1 && (
+            {!termsLoading && activePaymentPlan && planFamily(activePaymentPlan) === 'cheque' && chequePlans.length > 1 && (() => {
+              const intervals = [...new Set(chequePlans.map(chequeInterval))];
+              const interval = chequeInterval(activePaymentPlan);
+              const terms = chequePlans.filter((plan) => chequeInterval(plan) === interval);
+              return (
+                <>
+                  {intervals.length > 1 && (
+                    <fieldset className="co-subchoice">
+                      <legend>فاصلهٔ سررسید چک‌ها</legend>
+                      <div className="co-chips">
+                        {intervals.map((option) => (
+                          <label key={option} className={`co-chip${option === interval ? ' is-selected' : ''}`}>
+                            <input type="radio" name="co-cheque-interval" value={option} checked={option === interval} onChange={() => selectChequeInterval(option)} />
+                            <b>{CHEQUE_INTERVAL_LABELS[option]}</b>
+                            <small>از <Price amount={cheapest(chequePlans.filter((plan) => chequeInterval(plan) === option))} /></small>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                  {terms.length > 1 && (
+                    <fieldset className="co-subchoice">
+                      <legend>مدت بازپرداخت</legend>
+                      <div className="co-chips">
+                        {terms.map((plan) => (
+                          <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
+                            <input type="radio" name="co-cheque-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
+                            <b>{plan.termMonths ? `${formatNumber(plan.termMonths)} ماهه` : plan.label}</b>
+                            <small><Price amount={plan.finalAmount} /></small>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                </>
+              );
+            })()}
+
+            {!termsLoading && activePaymentPlan && planFamily(activePaymentPlan) === 'weekly' && weeklyPlans.length > 1 && (
               <fieldset className="co-subchoice">
-                <legend>برنامهٔ سررسید چک‌ها</legend>
-                <div className="co-subchoice__list">
-                  {chequePlans.map((plan) => (
-                    <label key={plan.id} className={`co-subchoice__row${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
-                      <input type="radio" name="co-cheque-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
-                      <span className="co-subchoice__label">
-                        <b>{plan.label}</b>
-                        {plan.upfrontPercent != null && <small>پیش‌پرداخت {formatNumber(plan.upfrontPercent)}٪</small>}
-                      </span>
-                      <Price amount={plan.finalAmount} />
+                <legend>تعداد هفته‌ها</legend>
+                <div className="co-chips">
+                  {weeklyPlans.map((plan) => (
+                    <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
+                      <input type="radio" name="co-weekly-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
+                      <b>{formatNumber(plan.termWeeks ?? 0)} هفته</b>
+                      <small><Price amount={plan.finalAmount} /></small>
                     </label>
                   ))}
                 </div>

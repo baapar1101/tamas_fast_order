@@ -533,6 +533,19 @@
   to { background-position: -100% 0; }
 }
 
+/* Mixed carts: which of the separate invoices is being settled */
+.co-invoice {
+  display: grid;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border: 1.5px solid var(--tamas-accent);
+  border-radius: var(--ds-radius-lg, 12px);
+  background: color-mix(in srgb, var(--tamas-accent) 7%, var(--tamas-surface));
+}
+
+.co-invoice b { color: var(--tamas-accent-deep); font-size: var(--ds-text-md); }
+.co-invoice span { color: var(--tamas-muted); font-size: var(--ds-text-sm); line-height: 1.8; }
+
 /* Second step: cheque schedule or settlement days */
 .co-subchoice {
   display: grid;
