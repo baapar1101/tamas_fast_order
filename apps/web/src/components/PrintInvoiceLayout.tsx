@@ -25,9 +25,12 @@ interface Props {
   date?: string;
   active?: boolean;
   showStamp?: boolean;
+  /** The settlement the customer chose: upfront payment and each due amount (null = optional). */
+  paymentUpfront?: number;
+  paymentSchedule?: Array<{ label: string; amount: number | null }>;
 }
 
-export function PrintInvoiceLayout({ title, items, total, subtotal, paymentLabel, paymentSavings = 0, paymentSavingsLabel, customerName, customerPhone, orderId, date, active = true, showStamp = true }: Props) {
+export function PrintInvoiceLayout({ title, items, total, subtotal, paymentLabel, paymentSavings = 0, paymentSavingsLabel, customerName, customerPhone, orderId, date, active = true, showStamp = true, paymentUpfront, paymentSchedule }: Props) {
   return createPortal(
     <div className={`print-invoice-layout${active ? ' is-print-target' : ''}`}>
       <div className="invoice-header">
@@ -83,6 +86,25 @@ export function PrintInvoiceLayout({ title, items, total, subtotal, paymentLabel
           <strong><Price amount={total} /></strong>
         </div>
       </div>
+
+      {(paymentUpfront != null || (paymentSchedule?.length ?? 0) > 0) && (
+        <table className="invoice-table invoice-schedule">
+          <thead>
+            <tr><th colSpan={2}>برنامهٔ تسویه{paymentLabel ? ` — ${paymentLabel}` : ''}</th></tr>
+          </thead>
+          <tbody>
+            {paymentUpfront != null && paymentUpfront > 0 && (
+              <tr><td>پیش‌پرداخت</td><td><Price amount={paymentUpfront} /></td></tr>
+            )}
+            {paymentSchedule?.map((item, index) => (
+              <tr key={`${item.label}-${index}`}>
+                <td>{item.label}</td>
+                <td>{item.amount == null ? 'اختیاری' : <Price amount={item.amount} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <div className="invoice-footer">
         <div className="invoice-terms">

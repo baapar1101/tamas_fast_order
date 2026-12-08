@@ -222,6 +222,14 @@
   gap: 6px;
 }
 
+.ord-print:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.ord-wait-note {
+  background: var(--surface-2, #f3f4f6);
+  color: var(--muted, #6b7280);
+  white-space: normal;
+}
+
 .ord-state {
   display: flex;
   flex-direction: column;

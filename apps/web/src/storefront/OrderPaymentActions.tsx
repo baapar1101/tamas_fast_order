@@ -9,8 +9,18 @@ const PAYMENT_STATUS: Record<OrderDTO['paymentStatus'], { label: string; tone: s
   unpaid: { label: 'پرداخت‌نشده', tone: 'danger' },
 };
 
+/**
+ * Tamas Market confirms an order (stock and settlement) before the customer
+ * pays, sends payment proof or prints the stamped invoice.
+ */
+export function orderConfirmed(order: Pick<OrderDTO, 'status'>): boolean {
+  return order.status === 'confirmed' || order.status === 'preparing' || order.status === 'shipped' || order.status === 'delivered';
+}
+
 export function PaymentStatusBadge({ order }: { order: OrderDTO }) {
   if (order.status === 'cancelled') return null;
+  // Nothing is owed until the order is confirmed.
+  if (!orderConfirmed(order) && order.paymentStatus === 'unpaid') return null;
   const info = PAYMENT_STATUS[order.paymentStatus] ?? PAYMENT_STATUS.unpaid;
   return <span className={`badge ${info.tone} ord-pay-badge`}>{info.label}</span>;
 }
@@ -40,6 +50,11 @@ export function OrderPaymentActions({ order }: { order: OrderDTO }) {
   const infoKind = acceptsPaymentInfo(order);
   const canPayOnline = needsPayment(order) && order.paymentMethod === 'aqayepardakht';
 
+  // A gateway order that failed at checkout can still be paid online; every
+  // other payment step waits for Tamas Market to confirm the order.
+  if (!canPayOnline && needsPayment(order) && !orderConfirmed(order)) {
+    return <span className="badge ord-wait-note">پرداخت و فاکتور پس از تأیید سفارش فعال می‌شود</span>;
+  }
   const awaitingInstructions = !canPayOnline && needsPayment(order) && order.paymentInstructions?.status === 'pending';
   if (awaitingInstructions) {
     return <span className="badge warn">اطلاعات پرداخت به‌زودی برای شما ارسال می‌شود</span>;

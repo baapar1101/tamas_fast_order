@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { faText } from '../lib/text';
-import { OrderPaymentActions, PaymentStatusBadge } from './OrderPaymentActions';
+import { OrderPaymentActions, PaymentStatusBadge, orderConfirmed } from './OrderPaymentActions';
 import './storefront.css';
 import './shopping-flow.css';
 import './orders-page.css';
@@ -75,6 +75,8 @@ export function OrdersPage() {
                 qty: i.qty,
                 price: i.price,
               }));
+              const confirmed = orderConfirmed(order);
+              const plan = order.paymentPlan;
               return (
                 <section className="card ord-card" key={order.id}>
                   <header className="ord-head">
@@ -134,12 +136,18 @@ export function OrdersPage() {
 
                   <footer className="ord-foot">
                     <OrderPaymentActions order={order} />
-                    <button type="button" className="btn ghost sm ord-print" onClick={() => printOrder(order.id)}>
-                      <Icon name="printer" /> چاپ فاکتور
+                    <button
+                      type="button"
+                      className="btn ghost sm ord-print"
+                      disabled={!confirmed}
+                      title={confirmed ? undefined : 'فاکتور مهرشده پس از تأیید سفارش توسط تماس مارکت در دسترس است.'}
+                      onClick={() => printOrder(order.id)}
+                    >
+                      <Icon name="printer" /> {confirmed ? 'چاپ فاکتور مهرشده' : 'فاکتور پس از تأیید'}
                     </button>
                   </footer>
 
-                  <PrintInvoiceLayout
+                  {confirmed && <PrintInvoiceLayout
                     title="فاکتور فروش"
                     active={printOrderId === order.id}
                     orderId={order.orderCode}
@@ -148,12 +156,14 @@ export function OrdersPage() {
                     customerPhone={user?.phone}
                     total={order.total}
                     subtotal={order.subtotal}
-                    paymentLabel={order.paymentPlan?.label}
-                    paymentSavings={order.paymentPlan ? Math.max(0, order.paymentPlan.baseAmount - order.paymentPlan.finalAmount) : 0}
-                    paymentSavingsLabel={order.paymentPlan?.kind === 'cash' ? 'سود شما از پرداخت نقدی' : 'سود شما از شرایط پرداخت'}
+                    paymentLabel={plan?.label}
+                    paymentSavings={plan ? Math.max(0, plan.baseAmount - plan.finalAmount) : 0}
+                    paymentSavingsLabel={plan?.kind === 'cash' ? 'سود شما از پرداخت نقدی' : 'سود شما از شرایط پرداخت'}
+                    paymentUpfront={plan && plan.kind !== 'cash' ? plan.upfrontAmount ?? undefined : undefined}
+                    paymentSchedule={plan?.schedule.map((item) => ({ label: item.dueLabel, amount: item.optional ? null : item.amount }))}
                     items={items}
-                    showStamp={order.status !== 'cancelled'}
-                  />
+                    showStamp
+                  />}
                 </section>
               );
             })}
