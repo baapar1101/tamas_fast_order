@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { WAREHOUSE_LABELS, formatMoney, formatNumber } from '@tamas/shared';
 import { Price } from '../components/Price';
 import { PrintInvoiceLayout, type PrintInvoiceItem } from '../components/PrintInvoiceLayout';
@@ -7,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { faText } from '../lib/text';
 import { resolveImageUrl } from '../lib/images';
 import './shopping-flow.css';
+import './cart-panel.css';
 
 interface Props {
   onCheckout: () => void;
@@ -16,37 +18,65 @@ interface Props {
   onBrowse?: () => void;
 }
 
+const WHOLESALE_THRESHOLD = 5_000_000;
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="cp-svg">
+      <path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7M6.6 7l.8 11.6c.1 1 .9 1.8 1.9 1.8h5.4c1 0 1.8-.8 1.9-1.8L17.4 7M10.2 11v5.5M13.8 11v5.5" />
+    </svg>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="cp-svg">
+      <path d="M12 3.2a8.8 8.8 0 0 0-7.6 13.2L3.2 20.8l4.5-1.2A8.8 8.8 0 1 0 12 3.2Z" />
+      <path className="cp-svg-fill" d="M9 8.4c.3-.6.6-.6.9-.6h.5c.2 0 .4 0 .5.4l.7 1.7c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.3.6.8 1.2 1.3 1.6.6.5 1.1.8 1.6 1 .2.1.4 0 .5-.1l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.5.4-1.3.6-2.3.3a8.6 8.6 0 0 1-5.1-4.6c-.5-1.1-.4-2.4.4-3.3Z" />
+    </svg>
+  );
+}
+
 export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse }: Props) {
   const lines = useCart((s) => s.lines);
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
   const clear = useCart((s) => s.clear);
-
-  const total = cartTotal(lines);
-  const count = cartCount(lines);
   const notes = useCart((s) => s.note);
   const setNotes = useCart((s) => s.setNote);
 
-  const WHOLESALE_THRESHOLD = 5_000_000;
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(Boolean(notes));
+
+  const total = cartTotal(lines);
+  const count = cartCount(lines);
   const progressPercent = Math.min(100, Math.floor((total / WHOLESALE_THRESHOLD) * 100));
   const remainingToThreshold = Math.max(0, WHOLESALE_THRESHOLD - total);
+  const reachedThreshold = remainingToThreshold === 0;
 
-  const handlePrint = () => {
-    window.print();
-  };
+  // A pending «empty the cart?» question expires on its own.
+  useEffect(() => {
+    if (!confirmClear) return;
+    const timer = window.setTimeout(() => setConfirmClear(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmClear]);
 
-  const printItems: PrintInvoiceItem[] = lines.map(l => ({
+  useEffect(() => {
+    if (notes) setNoteOpen(true);
+  }, [notes]);
+
+  const printItems: PrintInvoiceItem[] = lines.map((l) => ({
     key: l.key,
     title: l.title,
     color: l.color,
     warehouse: l.warehouse,
     qty: l.qty,
-    price: l.price
+    price: l.price,
   }));
 
   const handleWhatsApp = () => {
     let text = `سلام، درخواست ثبت سفارش دارم:\n\n`;
-    lines.forEach(l => {
+    lines.forEach((l) => {
       text += `- ${l.title} (${l.color || 'بدون رنگ'} - ${WAREHOUSE_LABELS[l.warehouse]}): ${l.qty} عدد\n`;
     });
     if (canViewPrices) text += `\nجمع کل: ${formatMoney(total)}\n`;
@@ -55,103 +85,161 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
     window.open(`https://wa.me/989135006644?text=${encodeURIComponent(text)}`, '_blank');
   };
 
+  const priceClass = (base: string) => (canViewPrices ? base : `${base} price-obscured`);
+
   return (
-    <aside className="cart" id="cart">
-      <div className="cart-title">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Icon name="bag" /> سبد خرید
-        </span>
-        {count > 0 && <span className="badge brand">{formatNumber(count)} عدد</span>}
+    <aside className="cart cp" id="cart" aria-label="سبد خرید">
+      <header className="cp-head">
+        <span className="cp-head-icon"><Icon name="bag" /></span>
+        <div className="cp-head-text">
+          <h2>سبد خرید</h2>
+          <p>{lines.length > 0 ? `${formatNumber(lines.length)} کالا · ${formatNumber(count)} عدد` : 'هنوز کالایی اضافه نشده'}</p>
+        </div>
         {lines.length > 0 && (
-          <button type="button" className="btn ghost sm" onClick={clear}>
-            خالی کردن
-          </button>
+          confirmClear ? (
+            <div className="cp-clear-confirm" role="group" aria-label="تأیید خالی کردن سبد">
+              <span>خالی شود؟</span>
+              <button type="button" className="cp-clear-yes" onClick={() => { clear(); setConfirmClear(false); }}>بله</button>
+              <button type="button" className="cp-clear-no" onClick={() => setConfirmClear(false)}>خیر</button>
+            </div>
+          ) : (
+            <button type="button" className="cp-clear" onClick={() => setConfirmClear(true)}>
+              <TrashIcon /> خالی کردن
+            </button>
+          )
         )}
-      </div>
+      </header>
 
       {lines.length === 0 ? (
-        <div className="cart-empty">
-          <Icon name="bag" />
-          <p>سبد خرید شما خالی است</p>
-          <span>کالاهای موردنظر را با دکمهٔ «+» روی هر کالا به سبد اضافه کنید.</span>
+        <div className="cp-empty">
+          <span className="cp-empty-art" aria-hidden="true"><Icon name="bag" /></span>
+          <p className="cp-empty-title">سبد خرید شما خالی است</p>
+          <p className="cp-empty-text">کالاهای موردنظر را با دکمهٔ «+» روی هر کالا به سبد اضافه کنید.</p>
           {onBrowse && (
-            <button type="button" className="btn primary sm" onClick={onBrowse}>
+            <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={onBrowse}>
               مشاهده کالاها
             </button>
           )}
         </div>
       ) : (
         <>
-          <div className="wholesale-progress" style={{ margin: "var(--ds-space-3) 0 14px", padding: "var(--ds-space-4)", backgroundColor: 'var(--card)', borderRadius: '12px', border: '1px solid var(--tamas-border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: "var(--ds-space-2)", fontSize: "var(--ds-text-sm)", fontWeight: 700, color: 'var(--tamas-fg)' }}>
-              <span>حد نصاب سفارش عمده</span>
-              <span>{progressPercent}%</span>
+          <div className={`cp-goal${reachedThreshold ? ' is-done' : ''}`}>
+            <div className="cp-goal-row">
+              <span className="cp-goal-label">
+                {reachedThreshold && <Icon name="check" />}
+                {reachedThreshold ? 'به حد نصاب خرید عمده رسیدید' : 'حد نصاب سفارش عمده'}
+              </span>
+              <span className="cp-goal-pct">{formatNumber(progressPercent)}٪</span>
             </div>
-            <div style={{ height: '6px', backgroundColor: 'var(--tamas-border)', borderRadius: '3px', overflow: 'hidden', marginBottom: "var(--ds-space-2)" }}>
-              <div style={{ width: `${progressPercent}%`, height: '100%', backgroundColor: progressPercent >= 100 ? '#10b981' : '#0ea5e9', transition: 'width 0.3s ease' }} />
+            <div
+              className="cp-goal-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPercent}
+              aria-label="پیشرفت تا حد نصاب سفارش عمده"
+            >
+              <span style={{ width: `${progressPercent}%` }} />
             </div>
-            <div style={{ fontSize: "var(--ds-text-xs)", color: 'var(--tamas-muted)', textAlign: 'center' }}>
-              {remainingToThreshold === 0
-                ? 'سفارش شما به حد نصاب خرید عمده رسیده است.'
-                : canViewPrices
-                  ? <>تا حد نصاب عمده: <Price amount={remainingToThreshold} /></>
+            {!reachedThreshold && (
+              <p className="cp-goal-hint">
+                {canViewPrices
+                  ? <>فقط <Price amount={remainingToThreshold} /> تا حد نصاب عمده</>
                   : <>حد نصاب خرید عمده: <Price amount={WHOLESALE_THRESHOLD} /></>}
-            </div>
+              </p>
+            )}
           </div>
 
-          <CartHoldNote />
-          <div className="cart-items">
-            {lines.map((line) => (
-              <div className="cart-item" key={line.key}>
-                <div className="cart-item-head">
-                  {line.imageUrl && <img className="cart-item-thumb" src={resolveImageUrl(line.imageUrl)} alt="" loading="lazy" />}
-                  <div className="cart-item-title">{faText(line.title)}</div>
-                </div>
-                <div className="cart-item-meta">
-                  <span>{line.color || 'بدون رنگ'}</span>
-                  <span>{WAREHOUSE_LABELS[line.warehouse]}</span>
-                  <CartHoldTimer line={line} />
-                </div>
-                <div className="qty">
-                  <button type="button" onClick={() => setQty(line.key, line.qty + 1)} disabled={line.qty >= line.maxStock} aria-label="افزایش">
-                    +
-                  </button>
-                  <span>{formatNumber(line.qty)}</span>
-                  <button type="button" onClick={() => setQty(line.key, line.qty - 1)} aria-label={line.qty <= 1 ? 'حذف از سبد' : 'کاهش'}>
-                    −
-                  </button>
-                  <span className={canViewPrices ? undefined : 'price-obscured'} style={{ marginInlineStart: 'auto', fontWeight: 800, color: 'var(--tamas-accent)' }}><Price amount={line.price * line.qty} /></span>
-                  <button type="button" className="btn ghost sm" style={{ color: 'var(--danger)' }} onClick={() => remove(line.key)} aria-label="حذف">
-                    ✕
-                  </button>
-                </div>
+          <ul className="cp-items">
+            {lines.map((line) => {
+              const atMax = line.qty >= line.maxStock;
+              return (
+                <li className="cp-item" key={line.key}>
+                  <div className="cp-thumb">
+                    {line.imageUrl
+                      ? <img src={resolveImageUrl(line.imageUrl)} alt="" loading="lazy" />
+                      : <Icon name="box" />}
+                  </div>
+                  <div className="cp-item-body">
+                    <div className="cp-item-top">
+                      <p className="cp-item-title">{faText(line.title)}</p>
+                      <button type="button" className="cp-remove" onClick={() => remove(line.key)} aria-label={`حذف ${faText(line.title)} از سبد`} title="حذف از سبد">
+                        <TrashIcon />
+                      </button>
+                    </div>
+                    <div className="cp-item-meta">
+                      <span className="cp-tag">{line.color || 'بدون رنگ'}</span>
+                      <span className="cp-tag">{WAREHOUSE_LABELS[line.warehouse]}</span>
+                      <CartHoldTimer line={line} />
+                    </div>
+                    <div className="cp-item-foot">
+                      <div className="cp-stepper">
+                        <button type="button" onClick={() => setQty(line.key, line.qty + 1)} disabled={atMax} aria-label="افزایش تعداد" title={atMax ? 'بیشتر از این موجود نیست' : undefined}>+</button>
+                        <span aria-live="polite">{formatNumber(line.qty)}</span>
+                        <button type="button" onClick={() => setQty(line.key, line.qty - 1)} aria-label={line.qty <= 1 ? 'حذف از سبد' : 'کاهش تعداد'}>
+                          {line.qty <= 1 ? <TrashIcon /> : '−'}
+                        </button>
+                      </div>
+                      <div className="cp-item-price">
+                        <span className={priceClass('cp-line-total')}><Price amount={line.price * line.qty} /></span>
+                        {line.qty > 1 && canViewPrices && (
+                          <span className="cp-unit">هر عدد <Price amount={line.price} /></span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <CartHoldNote className="cp-hold-note" />
+
+          <div className="cp-summary">
+            <dl className="cp-totals">
+              <div>
+                <dt>تعداد اقلام</dt>
+                <dd>{formatNumber(lines.length)} کالا · {formatNumber(count)} عدد</dd>
               </div>
-            ))}
-          </div>
+            </dl>
 
-          <div className="total" style={{ borderTop: '2px dashed var(--tamas-border)', paddingTop: "var(--ds-space-4)", marginTop: "var(--ds-space-2)" }}>
-            <span style={{ fontWeight: 800, fontSize: "var(--ds-text-lg)" }}>مجموع فاکتور</span>
-            <span className={canViewPrices ? undefined : 'price-obscured'} style={{ color: 'var(--tamas-accent)', fontWeight: 900, fontSize: "var(--ds-text-lead)" }}><Price amount={total} /></span>
-          </div>
+            {noteOpen ? (
+              <label className="cp-note">
+                <span>توضیحات سفارش</span>
+                <textarea
+                  maxLength={1000}
+                  placeholder="اختیاری — همراه سفارش ثبت می‌شود"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </label>
+            ) : (
+              <button type="button" className="cp-note-toggle" onClick={() => setNoteOpen(true)}>
+                + افزودن توضیحات سفارش
+              </button>
+            )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: "var(--ds-space-2)", marginTop: "var(--ds-space-4)" }}>
-            <textarea
-              aria-label="توضیحات سفارش"
-              maxLength={1000}
-              placeholder="توضیحات سفارش (اختیاری) — همراه سفارش ثبت می‌شود" 
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              style={{ width: '100%', padding: "var(--ds-space-3)", borderRadius: '8px', border: '1px solid var(--tamas-border)', fontSize: "var(--ds-text-sm)", resize: 'vertical', minHeight: '60px', fontFamily: 'inherit', background: 'var(--tamas-surface)', color: 'var(--tamas-fg)' }}
-            />
-            <button type="button" className="btn primary checkout" onClick={onCheckout} style={{ padding: "var(--ds-space-3)", fontSize: "var(--ds-text-md)", borderRadius: '8px' }}>
-              ادامه و تکمیل خرید
-            </button>
-            <button type="button" className="btn" onClick={handleWhatsApp} style={{ backgroundColor: '#10b981', color: 'white', padding: "var(--ds-space-3)", fontSize: "var(--ds-text-md)", borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: "var(--ds-space-2)", border: 'none' }}>
-              ارسال سفارش در واتساپ
-            </button>
-            <button type="button" className="btn ghost" onClick={handlePrint} style={{ padding: '10px', fontSize: "var(--ds-text-sm)", borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: "var(--ds-space-2)", border: '1px solid var(--tamas-border)', color: 'var(--tamas-fg)' }}>
-              پیش‌فاکتور چاپی
-            </button>
+            <div className="cp-secondary">
+              <button type="button" className="cp-btn cp-btn--wa" onClick={handleWhatsApp} aria-label="ارسال سفارش در واتس‌اپ" title="ارسال سفارش در واتس‌اپ">
+                <WhatsAppIcon /> واتس‌اپ
+              </button>
+              <button type="button" className="cp-btn cp-btn--ghost" onClick={() => window.print()} aria-label="چاپ پیش‌فاکتور" title="چاپ پیش‌فاکتور">
+                <Icon name="printer" /> پیش‌فاکتور
+              </button>
+            </div>
+
+            {/* Desktop: the last block of the column. Mobile: a bar pinned above the tab bar. */}
+            <div className="cp-checkout-bar">
+              <div className="cp-grand">
+                <span>مجموع فاکتور</span>
+                <b className={priceClass('cp-grand-value')}><Price amount={total} /></b>
+              </div>
+              <button type="button" className="cp-btn cp-btn--primary cp-checkout" onClick={onCheckout}>
+                ادامه و تکمیل خرید
+                <Icon name="chevron" />
+              </button>
+            </div>
           </div>
         </>
       )}
