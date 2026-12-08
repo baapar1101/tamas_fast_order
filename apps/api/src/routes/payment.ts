@@ -13,6 +13,7 @@ import { issueFirstPurchaseReward } from '../services/discounts.js';
 import { paymentReturnUrl } from '../lib/sites.js';
 import { assertCanViewPrices } from '../lib/price-visibility.js';
 import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-reward.js';
+import { WAREHOUSES } from '@tamas/shared';
 
 const routes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
@@ -25,6 +26,7 @@ const routes: FastifyPluginAsync = async (app) => {
       items: z.array(z.object({
         productId: z.string().trim().min(1).max(80),
         qty: z.coerce.number().int().min(1).max(10_000),
+        warehouse: z.enum(WAREHOUSES).optional(),
       })).min(1).max(200),
     }).parse(req.body);
     const userId = req.currentUser?.id;

@@ -57,6 +57,7 @@ export async function saveImportedTrackingLinks(
         quantity: 0,
         statusText: null,
         lastError: null,
+        verifiedVariantKey: null,
         checkedAt: null,
         updatedAt: new Date(),
       },

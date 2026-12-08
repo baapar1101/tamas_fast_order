@@ -1,5 +1,5 @@
 import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
-import { SupplierDispatchBadge } from './SupplierDispatchBadge';
+import { hasTehranPhoneStock, SupplierDispatchBadge, TehranCashBadge } from './SupplierDispatchBadge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -629,7 +629,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
             <ul className="pp-buy-facts">
               <li><Icon name="bag" /><span>فروشنده: <b>تماس مارکت</b></span></li>
               {selected.warranty && <li><Icon name="shield" /><span>{selected.warranty}</span></li>}
-              {selected.oneBusinessDayDispatch && <li><SupplierDispatchBadge product={selected} /></li>}
+              {(selected.oneBusinessDayDispatch || hasTehranPhoneStock(selected)) && <li><SupplierDispatchBadge product={selected} /></li>}
               {whButtons.length > 0 ? (
                 <li className="is-ok">
                   <Icon name="check" />
@@ -676,9 +676,10 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                   const qty = lines.find((l) => l.key === cartKey)?.qty ?? 0;
                   return (
                     <div key={wh} className="pp-wh">
-                      {whButtons.length > 1 || n === 1 ? (
+                      {whButtons.length > 1 || n === 1 || (wh === 'tehran' && hasTehranPhoneStock(selected)) ? (
                         <div className="pp-wh-head">
                           <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
+                          {wh === 'tehran' && hasTehranPhoneStock(selected) && <TehranCashBadge />}
                           {n === 1 && <b className="stock-warn">تنها ۱ عدد باقیست!</b>}
                         </div>
                       ) : null}

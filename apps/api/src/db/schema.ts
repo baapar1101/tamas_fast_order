@@ -420,6 +420,7 @@ export const productTrackingLinks = pgTable(
     quantity: integer('quantity').notNull().default(0),
     statusText: varchar('status_text', { length: 500 }),
     lastError: varchar('last_error', { length: 1000 }),
+    verifiedVariantKey: text('verified_variant_key'),
     checkedAt: timestamp('checked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

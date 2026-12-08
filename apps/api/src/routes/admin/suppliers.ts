@@ -10,6 +10,7 @@ import { invalidateCatalog } from '../../services/catalog.js';
 import { AI_PROVIDER_LABELS, getAiConfig } from '../../services/supplier-ai.js';
 import { compileFormula, FormulaError } from '../../services/supplier-pricing.js';
 import { userClientConfigured } from '../../services/supplier-telegram.js';
+import { applyMobileSupplierPrices } from '../../services/mobile-supplier-prices.js';
 import {
   applyListPrices,
   checkAllSupplierChannels,
@@ -61,6 +62,15 @@ function assertFormula(formula: string): void {
 export const supplierRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requirePermission('manage_products'));
   const limited = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+
+  app.post('/admin/suppliers/mobile-prices', limited(6), async (req) => {
+    const { apply } = z.object({ apply: z.boolean().default(false) }).parse(req.body ?? {});
+    const result = await applyMobileSupplierPrices({ preview: !apply, actorId: req.currentUser!.id });
+    if (apply) await logAction(req.currentUser!.id, 'update', 'mobile_supplier_prices', null, {
+      eligible: result.eligible, updated: result.changed.length,
+    });
+    return { ok: true, ...result };
+  });
 
   app.get('/admin/suppliers', async () => {
     const ai = await getAiConfig();

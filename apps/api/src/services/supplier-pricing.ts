@@ -250,6 +250,15 @@ export interface ConsumerPrice {
   rule: PriceRule;
 }
 
+export function mobileSupplierSellPrice(cost: number): number {
+  const basisPoints = cost <= 50_000_000 ? 230
+    : cost <= 100_000_000 ? 210
+    : cost <= 200_000_000 ? 180
+    : cost <= 300_000_000 ? 150 : 120;
+  const gross = cost + cost * basisPoints / 10_000;
+  return Math.max(99_000, Math.round((gross + 1_000) / 100_000) * 100_000 - 1_000);
+}
+
 /** The site price for a supplier row, or null when no rule fits. Invalid formulas throw. */
 export function consumerPrice(rules: PriceRule[], row: PricedRow, cache = new Map<string, CompiledFormula>()): ConsumerPrice | null {
   const rule = pickRule(rules, row);

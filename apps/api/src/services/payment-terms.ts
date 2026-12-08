@@ -1,5 +1,6 @@
 import {
   BLACK_FRIDAY_RIBBON,
+  DEFAULT_PAYMENT_TERMS_CONFIG,
   PAYMENT_TERMS_SETTING_KEY,
   buildPaymentTermsQuote,
   buildRestrictedPaymentTermsQuote,
@@ -11,6 +12,7 @@ import {
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
+  type Warehouse,
 } from '@tamas/shared';
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
@@ -23,11 +25,21 @@ export interface PaymentTermsProductLine {
   sellType: string | null;
   ribbon?: string | null;
   campaignEligible?: boolean;
+  tehranMobileCash?: boolean;
   /**
    * The product's price before its own discount (its struck-out price). That
    * discount is for cash only: other plans charge this price for the line.
    */
   originalPrice?: number | null;
+}
+
+export function isTehranMobileCash(
+  product: { categoryId: number | null; tehranStock: number },
+  warehouse: Warehouse | undefined,
+  config: PaymentTermsConfig,
+): boolean {
+  return paymentAudienceForCategory(product.categoryId, config) === 'mobile'
+    && (warehouse === 'tehran' || ((warehouse === 'site' || warehouse === undefined) && product.tehranStock > 0));
 }
 
 /** The product's struck-out price when its discount applies to this line's price, else null. */
@@ -150,6 +162,21 @@ export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: Paym
 }
 
 function quoteBeforeProductDiscounts(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+  if (lines.some((line) => line.tehranMobileCash)) {
+    const configuredCash = config.mobile.rules.find((rule) => rule.days === 0)
+      ?? DEFAULT_PAYMENT_TERMS_CONFIG.mobile.rules[0]!;
+    const quote = buildPaymentTermsQuote(
+      lines.reduce((sum, line) => sum + line.price * line.qty, 0),
+      lines.map((line) => paymentAudienceForCategory(line.categoryId, config)),
+      { ...config, enabled: true, mobile: { ...config.mobile, enabled: true, rules: [{
+        ...configuredCash, enabled: true, label: 'نقدی', totalServicePercent: 0, installments: [],
+      }] } },
+    );
+    return quote.audience === 'mobile' ? {
+      ...quote, enforcedSettlement: true, settlementPolicy: 'cash_only',
+      message: 'موبایل‌های انبار تهران فقط نقدی تسویه می‌شوند.',
+    } : quote;
+  }
   if (!campaign) return quoteForLines(lines, config);
   const eligible = lines.filter((line) => line.campaignEligible && paymentAudienceForCategory(line.categoryId, config) === 'accessory');
   if (eligible.length === 0) return quoteForLines(lines, config);

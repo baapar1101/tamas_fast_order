@@ -263,18 +263,18 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
 
   const bootstrap = useBootstrap();
   const cartQuoteQuery = useQuery({
-    queryKey: ['payment-terms', 'quote', user?.id ?? null, cartLines.map((line) => [line.productId, line.qty])],
+    queryKey: ['payment-terms', 'quote', user?.id ?? null, cartLines.map((line) => [line.productId, line.warehouse, line.qty])],
     queryFn: () => api.post<QuoteResponse>('/payment/terms/quote', {
-      items: cartLines.map((line) => ({ productId: line.productId, qty: line.qty })),
+      items: cartLines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })),
     }),
     enabled: cartLines.length > 0,
   });
   const invoices = splitInvoices(cartLines, cartQuoteQuery.data);
   const lines = invoices ? invoices[0]!.lines : cartLines;
   const invoiceQuery = useQuery({
-    queryKey: ['payment-terms', 'quote', user?.id ?? null, lines.map((line) => [line.productId, line.qty])],
+    queryKey: ['payment-terms', 'quote', user?.id ?? null, lines.map((line) => [line.productId, line.warehouse, line.qty])],
     queryFn: () => api.post<QuoteResponse>('/payment/terms/quote', {
-      items: lines.map((line) => ({ productId: line.productId, qty: line.qty })),
+      items: lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })),
     }),
     enabled: Boolean(invoices) && lines.length > 0,
   });

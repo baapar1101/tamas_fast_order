@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
-import { BLACK_FRIDAY_RIBBON } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, isPhoneProduct } from '@tamas/shared';
 import { db } from '../db/client.js';
 import {
   products,
+  categories,
   supplierPriceChanges,
   supplierPriceItems,
   supplierPriceLists,
@@ -17,6 +18,7 @@ import { extractPriceList, getAiConfig, SupplierAiError, type ExtractedList } fr
 import { bestMatch, supplierMatchKey, type MatchCandidate } from './supplier-matching.js';
 import { compileFormula, consumerPrice, FormulaError, type CompiledFormula, type PriceRule } from './supplier-pricing.js';
 import { isOriginalFileFor, isPriceListPost, telegramChannelReader, type ChannelReader } from './supplier-telegram.js';
+import { applyMobileSupplierPrices, bestMobileSupplierOffers } from './mobile-supplier-prices.js';
 
 export type SupplierRow = typeof suppliers.$inferSelect;
 export type PriceListRow = typeof supplierPriceLists.$inferSelect;
@@ -142,6 +144,12 @@ export async function processPriceList(listId: number, actorId: number | null = 
         .where(eq(supplierPriceLists.id, listId)).returning();
       invalidateCatalog();
       if (supplier.autoApply) await applyListPrices(listId, { actorId }).catch(() => undefined);
+      else if (supplier.isActive) {
+        const matched = await db.select({ id: supplierPriceItems.productDbId }).from(supplierPriceItems)
+          .where(eq(supplierPriceItems.listId, listId));
+        await applyMobileSupplierPrices({ ids: matched.flatMap(({ id }) => id == null ? [] : [id]), actorId })
+          .catch((error) => console.error('[Suppliers] Mobile repricing failed:', error));
+      }
       return updated ?? list;
     } catch (error) {
       const message = error instanceof SupplierAiError || error instanceof Error ? error.message : 'خواندن لیست ناموفق بود.';
@@ -287,6 +295,7 @@ export interface ReviewRow {
   ruleName: string | null;
   /** Why the row will not change the site price, if it will not. */
   blocked: string | null;
+  mobileSupplier: boolean;
 }
 
 /** Every row of a list with its product, the formula price and whether applying would change anything. */
@@ -295,16 +304,21 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
     item: supplierPriceItems,
     product: {
       id: products.id, productId: products.productId, title: products.title, color: products.color,
+      colorEn: products.colorEn,
       price: products.price, costPrice: products.costPrice, ribbon: products.ribbon, deletedAt: products.deletedAt,
     },
+    category: { categoryName: categories.name, categoryFaName: categories.faName },
   }).from(supplierPriceItems)
     .leftJoin(products, eq(products.id, supplierPriceItems.productDbId))
+    .leftJoin(categories, eq(categories.id, products.categoryId))
     .where(eq(supplierPriceItems.listId, listId))
     .orderBy(asc(supplierPriceItems.id));
   const rules = await loadRules();
+  const mobileOffers = await bestMobileSupplierOffers(rows.flatMap(({ product, category }) => product && category && isPhoneProduct(category) ? [product] : []));
   const cache = new Map<string, CompiledFormula>();
-  return rows.map(({ item, product }) => {
+  return rows.map(({ item, product, category }) => {
     const live = product && !product.deletedAt ? product : null;
+    const mobileSupplier = Boolean(live && category && isPhoneProduct(category));
     let newPrice: number | null = null;
     let ruleName: string | null = null;
     let blocked: string | null = null;
@@ -312,7 +326,13 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
     else if (item.price === null) blocked = 'قیمت ندارد';
     else if (!item.inStock) blocked = 'ناموجود در لیست';
     else if (live.ribbon === BLACK_FRIDAY_RIBBON) blocked = 'کالای بلک فرایدی (دست نمی‌خورد)';
-    if (live && item.price !== null) {
+    if (live && mobileSupplier) {
+      const offer = mobileOffers.get(live.id);
+      if (offer) {
+        newPrice = offer.price;
+        ruleName = `کمترین قیمت فروش · ${offer.supplier}`;
+      } else blocked ??= 'پیشنهاد موجود و هم‌رنگ برای این نسخه تأیید نشده است';
+    } else if (live && item.price !== null) {
       try {
         const priced = consumerPrice(rules, { section: item.section, title: item.title, supplierId: item.supplierId, cost: item.price }, cache);
         if (priced) {
@@ -338,6 +358,7 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
       newPrice,
       ruleName,
       blocked,
+      mobileSupplier,
     };
   });
 }
@@ -361,8 +382,13 @@ export async function applyListPrices(listId: number, options: { itemIds?: numbe
   let skipped = 0;
   const changed: string[] = [];
   const done = new Set<number>();
+  const mobileIds = new Set<number>();
   for (const row of review) {
     if (wanted && !wanted.has(row.itemId)) continue;
+    if (row.mobileSupplier && row.product) {
+      mobileIds.add(row.product.id);
+      continue;
+    }
     if (row.blocked || row.newPrice === null || !row.product || row.cost === null || done.has(row.product.id)) {
       skipped += 1;
       continue;
@@ -399,7 +425,8 @@ export async function applyListPrices(listId: number, options: { itemIds?: numbe
     invalidateCatalog();
     for (const productId of changed) await enqueueCrmProductSync(productId, 'update', { source: 'supplier-price' }).catch(() => undefined);
   }
-  return { updated, skipped };
+  const mobiles = await applyMobileSupplierPrices({ ids: [...mobileIds], actorId: options.actorId });
+  return { updated: updated + mobiles.changed.length, skipped: skipped + mobileIds.size - mobiles.changed.length };
 }
 
 /** Links a row to a product (or null = ignore it) and remembers the choice for future lists. */

@@ -74,6 +74,11 @@ interface PriceChange {
   productCode: string;
 }
 
+interface MobilePricesResult {
+  eligible: number;
+  changed: Array<{ productId: string; oldPrice: number; price: number; supplier: string }>;
+}
+
 const num = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('fa-IR'));
 const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const STATUS_LABEL: Record<ListStatus, [string, string]> = {
@@ -92,10 +97,25 @@ export function SuppliersPage() {
   const toast = useToast();
   const client = useQueryClient();
   const [tab, setTab] = useState<Tab>('lists');
+  const [mobilePreview, setMobilePreview] = useState<MobilePricesResult | null>(null);
   const overview = useQuery({ queryKey: ['admin', 'suppliers'], queryFn: () => api.get<SuppliersResponse>('/admin/suppliers'), refetchInterval: 30_000 });
   const check = useMutation({
     mutationFn: () => api.post<{ message: string }>('/admin/suppliers/check', {}),
     onSuccess: (res) => { toast.ok(res.message); void client.invalidateQueries({ queryKey: ['admin', 'suppliers'] }); },
+    onError: (err: Error) => toast.error(err.message),
+  });
+  const mobilePrices = useMutation({
+    mutationFn: (apply: boolean) => api.post<MobilePricesResult>('/admin/suppliers/mobile-prices', { apply }),
+    onSuccess: (result, apply) => {
+      if (!apply && result.changed.length) setMobilePreview(result);
+      else if (!apply) toast.ok(`از ${num(result.eligible)} واریانت واجد شرایط، هیچ قیمتی نیاز به تغییر ندارد.`);
+      else {
+        setMobilePreview(null);
+        toast.ok(`قیمت ${num(result.changed.length)} واریانت موبایل به‌روز شد.`);
+        void client.invalidateQueries({ queryKey: ['admin', 'suppliers'] });
+        void client.invalidateQueries({ queryKey: ['admin', 'products'] });
+      }
+    },
     onError: (err: Error) => toast.error(err.message),
   });
   const data = overview.data;
@@ -122,6 +142,9 @@ export function SuppliersPage() {
           <button type="button" className="a-btn a-btn--primary" disabled={check.isPending || !data?.telegramConfigured} aria-busy={check.isPending || undefined} onClick={() => check.mutate()}>
             {check.isPending ? 'در حال بررسی کانال‌ها…' : 'بررسی کانال‌ها همین حالا'}
           </button>
+          <button type="button" className="a-btn a-btn--secondary" disabled={mobilePrices.isPending} onClick={() => mobilePrices.mutate(false)}>
+            بررسی کمترین قیمت موبایل‌ها
+          </button>
         </div>
       </section>
 
@@ -144,6 +167,20 @@ export function SuppliersPage() {
       ) : (
         <ChangesTab />
       )}
+      <ConfirmDialog
+        open={mobilePreview !== null}
+        title="به‌روزرسانی قیمت موبایل‌ها"
+        description={`کمترین قیمت فروشِ تأمین‌کنندگان برای ${num(mobilePreview?.changed.length)} واریانت روی سایت ثبت می‌شود.`}
+        hint={mobilePreview?.changed.slice(0, 6).map((row) => (
+          <span className="block" key={row.productId}><bdi>{row.productId}</bdi> · {num(row.oldPrice)} ← {num(row.price)} تومان · {row.supplier}</span>
+        ))}
+        confirmLabel="ثبت قیمت‌ها"
+        busyLabel="در حال ثبت قیمت‌ها…"
+        tone="primary"
+        busy={mobilePrices.isPending}
+        onConfirm={() => mobilePrices.mutate(true)}
+        onClose={() => setMobilePreview(null)}
+      />
     </div>
   );
 }

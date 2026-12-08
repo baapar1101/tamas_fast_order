@@ -55,6 +55,17 @@ export function englishColour(value: string): string {
   return v;
 }
 
+const basicEnglishColors = /^(black|white|gray|grey|silver|blue|navy|green|red|pink|purple|yellow|gold|orange|cream|brown)$/;
+
+export function sameSupplierColor(source: string, product: { color: string | null; colorEn: string | null }): boolean {
+  const keys = (value: string) => value.split(/[()（）]/).map((part) => {
+    const text = normaliseText(part);
+    return basicEnglishColors.test(text) ? englishColour(text) : text;
+  }).filter(Boolean);
+  const expected = new Set([product.color, product.colorEn].flatMap((color) => color ? keys(color) : []));
+  return keys(source).some((key) => expected.has(key));
+}
+
 function cleanTitle(value: string): string {
   return normaliseText(value)
     .replace(/(\d+)\s*(?:gb|g|گیگ|گیگابایت)\b/g, '$1')
@@ -116,6 +127,29 @@ function memoryAgrees(supplier: string, site: string | null): boolean {
 
 function sameSet(a: Set<string>, b: Set<string>): boolean {
   return a.size === b.size && [...a].every((x) => b.has(x));
+}
+
+export function sameSupplierPhone(sourceTitle: string, productTitle: string): boolean {
+  const describe = (title: string) => {
+    const text = normaliseText(title)
+      .replace(/(\d{2,4})\s*(?:gb|گیگابایت|گیگ)\s*(?:ram|رم)\s*(\d{1,2})(?:\s*gb)?/g, '$1/$2')
+      .replace(/\b(\d{2,4})\s*gb\s+(\d{1,2})\s*gb\b/g, '$1/$2')
+      .replace(/به همراه شارژر/g, 'big box');
+    const spec = parse(text);
+    const network = /\b[45]g\b/.exec(text)?.[0];
+    const family = /\b(iphone|poco|redmi)\b/.exec(text)?.[0]
+      ?? (/\b(galaxy|samsung)\b/.test(text) ? 'galaxy' : null);
+    const region = new Set([...spec.regions].filter((entry) => entry !== 'global'));
+    return { ...spec, network, family, region };
+  };
+  const source = describe(sourceTitle);
+  const product = describe(productTitle);
+  return Boolean(source.memory?.includes('-') && source.memory === product.memory && product.tokens.size > 0)
+    && (!source.family || !product.family || source.family === product.family)
+    && (!source.network || !product.network || source.network === product.network)
+    && sameSet(source.region, product.region)
+    && sameSet(source.variants, product.variants)
+    && sameSet(source.tokens, product.tokens);
 }
 
 /** 0–100; 0 means ruled out. */

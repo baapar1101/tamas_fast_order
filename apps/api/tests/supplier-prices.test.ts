@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { compileFormula, consumerPrice, FormulaError, pickRule, type PriceRule } from '../src/services/supplier-pricing.js';
-import { bestMatch, matchScore, supplierMatchKey } from '../src/services/supplier-matching.js';
+import { compileFormula, consumerPrice, FormulaError, mobileSupplierSellPrice, pickRule, type PriceRule } from '../src/services/supplier-pricing.js';
+import { bestMatch, matchScore, sameSupplierPhone, supplierMatchKey } from '../src/services/supplier-matching.js';
+import { verifiedPhoneSnapshot } from '../src/services/target-tracking.js';
 import { extractPriceList, parseExtraction, requestFor, responseText, type AiConfig } from '../src/services/supplier-ai.js';
 import { gramProxy, isOriginalFileFor, isPriceListPost, type ChannelPost } from '../src/services/supplier-telegram.js';
 import { toToman } from '../src/services/suppliers.js';
 
 /* ------------------------------ formulas ------------------------------ */
+
+test('mobile supplier tiers are inclusive and round to the nearest price ending in 99,000', () => {
+  assert.equal(mobileSupplierSellPrice(37_268_426), 38_099_000);
+  assert.equal(mobileSupplierSellPrice(37_337_000), 38_199_000);
+  assert.equal(mobileSupplierSellPrice(50_000_000), 51_199_000);
+  assert.equal(mobileSupplierSellPrice(50_000_001), 51_099_000);
+  assert.equal(mobileSupplierSellPrice(100_000_000), 102_099_000);
+  assert.equal(mobileSupplierSellPrice(100_000_001), 101_799_000);
+  assert.equal(mobileSupplierSellPrice(200_000_000), 203_599_000);
+  assert.equal(mobileSupplierSellPrice(200_000_001), 202_999_000);
+  assert.equal(mobileSupplierSellPrice(300_000_000), 304_499_000);
+  assert.equal(mobileSupplierSellPrice(300_000_001), 303_599_000);
+});
 
 test('formulas use cost, arithmetic and rounding to a step', () => {
   assert.equal(compileFormula('cost * 1.05').run(10_000_000), 10_500_000);
@@ -53,6 +67,22 @@ test('supplier numbers become toman with the list multiplier and unit', () => {
 });
 
 /* ------------------------------ matching ------------------------------ */
+
+test('structured tracking reads the selected colour and rejects wrong variants and generic pages', () => {
+  const product = { name: 'Samsung Galaxy A07 128GB RAM 4', attributes: [
+    { name: 'مشکی', price: 48_000_000, purchasableQuantity: 2, isPurchasable: true },
+    { name: 'سبز تیره (Dark Green)', price: 47_400_000, purchasableQuantity: 1, isPurchasable: true },
+  ] };
+  const html = `<script>self.__next_f.push([1,${JSON.stringify(`22:${JSON.stringify(['$', '$L1', null, { product }])}\n`)}])</script>`;
+  const phone = { title: 'GALAXY A07 128/4 GB', color: 'مشکی', colorEn: null };
+  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', phone)?.price, 48_000_000);
+  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', phone)?.quantity, 2);
+  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...phone, color: 'سبز' }), null);
+  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...phone, title: 'Galaxy A07 128/6 GB' }), null);
+  assert.equal(verifiedPhoneSnapshot(html, 'hamrahtel.com', phone), null);
+  assert.equal(sameSupplierPhone('A16 4/128 VN', 'Galaxy A16 128/4 GB Vietnam'), true);
+  assert.equal(sameSupplierPhone('Redmi A07 128/4 GB', phone.title), false);
+});
 
 const site = [
   { id: 1, title: 'Galaxy A17 128/6 GB Vietnam', color: 'مشکی', model: 'GALAXY A17 128/6 GB Vietnam' },

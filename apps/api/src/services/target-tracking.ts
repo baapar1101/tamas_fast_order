@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { z } from 'zod';
+import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -10,6 +12,46 @@ export interface TargetSiteSnapshot {
   statusText: string;
   price: number | null;
   error: string | null;
+}
+
+type TrackedPhone = { title: string; color: string | null; colorEn: string | null };
+
+const exonProduct = z.object({
+  name: z.string(),
+  attributes: z.array(z.object({
+    name: z.string(),
+    price: z.number().int().nonnegative(),
+    purchasableQuantity: z.number().int().nonnegative(),
+    isPurchasable: z.boolean(),
+  })),
+});
+
+export function verifiedPhoneSnapshot(html: string, domain: string, phone: TrackedPhone): TargetSiteSnapshot | null {
+  if (domain.replace(/^www\./, '') !== 'exontel.com') return null;
+
+  for (const frame of html.matchAll(/self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/g)) {
+    try {
+      const lines = (JSON.parse(frame[1]!) as string).split('\n');
+      for (const line of lines) {
+        if (!line.includes('"purchasableQuantity"')) continue;
+        const payload: unknown = JSON.parse(line.slice(line.indexOf(':') + 1));
+        if (!Array.isArray(payload)) continue;
+        const data = exonProduct.safeParse(payload[3]?.product);
+        if (!data.success || !sameSupplierPhone(data.data.name, phone.title)) continue;
+        const variants = data.data.attributes.filter((variant) => sameSupplierColor(variant.name, phone));
+        if (variants.length !== 1) return null;
+        const variant = variants[0]!;
+        const quantity = variant.isPurchasable && variant.price > 0 ? variant.purchasableQuantity : 0;
+        return {
+          inStock: quantity > 0, quantity, price: variant.price || null,
+          error: null, statusText: quantity > 0 ? 'موجود' : 'ناموجود',
+        };
+      }
+    } catch {
+      // A metadata frame may contain non-JSON React Flight references.
+    }
+  }
+  return null;
 }
 
 function isPrivateAddress(address: string): boolean {
@@ -98,7 +140,7 @@ function extractPrice(html: string): number | null {
   return null;
 }
 
-export async function fetchTargetSiteSnapshot(targetUrl: string): Promise<TargetSiteSnapshot> {
+export async function fetchTargetSiteSnapshot(targetUrl: string, phone?: TrackedPhone): Promise<TargetSiteSnapshot> {
   try {
     const response = await fetchPublic(targetUrl);
     if (!response.ok) return { inStock: false, quantity: 0, price: null, error: `HTTP ${response.status}`, statusText: `خطای HTTP ${response.status}` };
@@ -107,6 +149,12 @@ export async function fetchTargetSiteSnapshot(targetUrl: string): Promise<Target
       return { inStock: false, quantity: 0, price: null, error: 'پاسخ HTML نیست', statusText: 'پاسخ سایت HTML نیست' };
     }
     const html = await readLimitedText(response);
+    if (phone) {
+      const snapshot = verifiedPhoneSnapshot(html, new URL(response.url || targetUrl).hostname, phone);
+      if (snapshot) return snapshot;
+      const error = 'مدل، حافظه و رنگ در سایت تأمین‌کننده تأیید نشد.';
+      return { inStock: false, quantity: 0, price: null, error, statusText: error };
+    }
     const lower = html.toLowerCase();
     const price = extractPrice(html);
     const unavailable = ['ناموجود', 'عدم موجودی', 'موجودی نیست', 'out of stock', 'outofstock', 'اتمام موجودی'].some((text) => lower.includes(text));

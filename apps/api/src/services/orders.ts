@@ -29,6 +29,7 @@ import {
   cashOnlyDiscountSplit,
   cashOnlyOriginalPrice,
   getPaymentTermsConfig,
+  isTehranMobileCash,
   quotePaymentTerms,
   selectPaymentPlan,
 } from './payment-terms.js';
@@ -265,10 +266,17 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     const paymentLines = lines.map((line) => {
       const product = byId.get(line.productId)!;
       return { categoryId: product.categoryId, price: unitPrice(product), qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
+        tehranMobileCash: isTehranMobileCash(product, line.warehouse, paymentTermsConfig),
         campaignEligible: campaignPaymentProducts?.has(product.productId),
         originalPrice: cashOnlyOriginalPrice(product, unitPrice(product)) };
     });
     const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
+    if (paymentLines.some((line) => line.tehranMobileCash) && (
+      selectPaymentPlan(paymentQuote, input.paymentPlanId)?.kind !== 'cash'
+      || (input.paymentMethod && input.paymentMethod !== input.paymentPlanId && input.paymentMethod !== 'cash')
+    )) {
+      throw badRequest('موبایل‌های انبار تهران فقط نقدی تسویه می‌شوند.');
+    }
     if (!blackFridayCashSelectionAllowed(paymentLines, paymentQuote, input.paymentPlanId, input.paymentMethod)) {
       throw badRequest('این سفارش فقط با برنامهٔ نقدی ثبت می‌شود.');
     }
@@ -635,6 +643,10 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       const addsUnits = item.qty > (previousQtyByKey.get(key) ?? 0);
       if ((!previous || addsUnits) && (product.deletedAt || product.status !== 'active')) {
         throw conflict(`محصول «${product.title}» در حال حاضر قابل افزودن به سفارش نیست.`);
+      }
+      if (addsUnits && isTehranMobileCash(product, item.warehouse, paymentTermsConfig)
+        && originalPlan?.kind !== 'cash' && !['cash', 'mobile-cash'].includes(order.paymentMethod ?? '')) {
+        throw conflict('موبایل انبار تهران را در فاکتور نقدی جدا ثبت کنید.');
       }
       replacementRows.push({
         orderId,

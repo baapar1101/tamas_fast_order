@@ -15,6 +15,7 @@ import {
   type ProductGroupDTO,
   type ProfileWrite,
   type SavedCartLineDTO,
+  type Warehouse,
 } from '@tamas/shared';
 import type { UserRow } from './auth.js';
 import type { CartPaymentQuote } from './cart-quote.js';
@@ -173,7 +174,7 @@ export interface CustomerBotDeps {
     clear(userId: number): Promise<void>;
   };
   checkout: {
-    quote(items: Array<{ productId: string; qty: number }>): Promise<CartPaymentQuote>;
+    quote(items: Array<{ productId: string; warehouse: Warehouse; qty: number }>): Promise<CartPaymentQuote>;
     paymentMethods(): Promise<PaymentMethodConfig[]>;
     wallet(userId: number): Promise<BotWalletState | null>;
     createOrder(user: UserRow, input: OrderCreate): Promise<OrderDTO>;
@@ -950,7 +951,7 @@ async function showCart(ctx: Ctx): Promise<void> {
   let total = cartTotal(lines);
   let warning = '';
   try {
-    total = (await ctx.deps.checkout.quote(lines.map((line) => ({ productId: line.productId, qty: line.qty })))).baseAmount;
+    total = (await ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })))).baseAmount;
   } catch (error) {
     warning = `\n\n⚠️ ${escapeHtml(persianMessage(error))}`;
   }
@@ -989,7 +990,7 @@ async function checkoutState(ctx: Ctx, user: UserRow): Promise<{ lines: SavedCar
   const lines = await ctx.deps.cart.get(user.id);
   if (!lines.length) throw new BotUserError('سبد خرید شما خالی است.');
   const [quote, methods, wallet] = await Promise.all([
-    ctx.deps.checkout.quote(lines.map((line) => ({ productId: line.productId, qty: line.qty }))),
+    ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty }))),
     ctx.deps.checkout.paymentMethods(),
     ctx.deps.checkout.wallet(user.id),
   ]);

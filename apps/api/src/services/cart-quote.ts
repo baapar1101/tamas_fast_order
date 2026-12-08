@@ -1,9 +1,9 @@
 import { and, inArray, isNull } from 'drizzle-orm';
-import { flashSalePrice, paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult } from '@tamas/shared';
+import { flashSalePrice, paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
-import { cashOnlyOriginalPrice, getPaymentTermsConfig, quotePaymentTerms } from './payment-terms.js';
+import { cashOnlyOriginalPrice, getPaymentTermsConfig, isTehranMobileCash, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
@@ -12,6 +12,7 @@ import { accessoryPaymentCampaign, campaignPaymentEligibleProducts } from './cam
 export interface CartQuoteItem {
   productId: string;
   qty: number;
+  warehouse?: Warehouse;
 }
 
 export type CartPaymentQuote = PaymentTermsQuoteResult & {
@@ -25,11 +26,7 @@ export type CartPaymentQuote = PaymentTermsQuoteResult & {
  * so the cash-only Black Friday rule and the category audiences apply alike.
  */
 export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<CartPaymentQuote> {
-  const quantityByProduct = new Map<string, number>();
-  for (const item of items) {
-    quantityByProduct.set(item.productId, (quantityByProduct.get(item.productId) ?? 0) + item.qty);
-  }
-  const ids = [...quantityByProduct.keys()];
+  const ids = [...new Set(items.map((item) => item.productId))];
   const rows = await db.select({
     productId: products.productId,
     categoryId: products.categoryId,
@@ -42,6 +39,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     sellType: products.sellType,
     ribbon: products.ribbon,
     status: products.status,
+    tehranStock: products.tehranStock,
   }).from(products).where(and(inArray(products.productId, ids), isNull(products.deletedAt)));
   if (rows.length !== ids.length || rows.some((row) => row.status !== 'active')) {
     throw badRequest('یکی از کالاهای سبد دیگر قابل سفارش نیست. سبد خرید را تازه‌سازی کنید.');
@@ -62,17 +60,20 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     }
     campaignEligible = await campaignPaymentEligibleProducts(db, productMap, config);
   }
-  const paymentLines = rows.map((row) => {
+  const byId = new Map(rows.map((row) => [row.productId, row]));
+  const paymentLines = items.map((item) => {
+    const row = byId.get(item.productId)!;
     const price = flashSalePrice(flashSale, row.productId, row.price, now) ?? row.price;
     return {
       productId: row.productId,
       categoryId: row.categoryId,
       price,
       originalPrice: cashOnlyOriginalPrice(row, price),
-      qty: quantityByProduct.get(row.productId) ?? 0,
+      qty: item.qty,
       sellType: row.sellType,
       ribbon: row.ribbon,
       campaignEligible: campaignEligible?.has(row.productId),
+      tehranMobileCash: isTehranMobileCash(row, item.warehouse, config),
     };
   });
   const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);
@@ -82,7 +83,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     const partitionRows = paymentLines.filter((row) => paymentAudienceForCategory(row.categoryId, config) === audience);
     if (partitionRows.length === 0) return [];
     const partitionQuote = quotePaymentTerms(partitionRows, config, paymentCampaign);
-    return [{ ...partitionQuote, productIds: partitionRows.map((row) => row.productId),
+    return [{ ...partitionQuote, productIds: [...new Set(partitionRows.map((row) => row.productId))],
       plans: partitionQuote.plans.map((plan) => securePaymentPlan(plan, routing).plan) }];
   });
   return { ...quote, plans: quote.plans.map((plan) => securePaymentPlan(plan, routing).plan), partitions };
