@@ -13,7 +13,7 @@ import {
   pointsCampaignConfigSchema,
   pointsCampaignPhase,
   publicFirstName,
-  yaldaCashback,
+  yaldaLotteryCredit,
   yaldaQualifyingSpend,
 } from '../src/points-campaign.js';
 
@@ -77,16 +77,22 @@ describe('points campaign', () => {
       'اعتبار قرعه‌کشی فقط برای سبدهای غیرموبایلی و تا پایان ۳۰ دی قابل استفاده است.',
     ].join('\n') }));
     assert.equal(live.rules, `${YALDA_LOTTERY_RULE}\n${YALDA_CREDIT_RULE}`);
+    const incorrect = parsePointsCampaignConfig(JSON.stringify({ ...old,
+      lotteryPrize: 'یک برنده ۵ میلیون تومان اعتبار هدیه در کیف پول تماس پی می‌گیرد.',
+      rules: 'شارژ ۲۵٪ و جایزهٔ قرعه‌کشی بعد از پایان جشنواره به کیف پول تماس پی اضافه می‌شود و تا پایان ۳۰ دی برای خرید کالای غیرموبایلی از تماس مارکت قابل استفاده است.',
+    }));
+    assert.equal(incorrect.lotteryPrize, YALDA_LOTTERY_PRIZE);
+    assert.equal(incorrect.rules, YALDA_CREDIT_RULE);
     const drawn = { ...old, draw: { drawnAt: config.endsAt, entrants: 1, totalPoints: 10, lotteryMode: 'all-customers', winners: [] } };
     assert.deepEqual(parsePointsCampaignConfig(JSON.stringify(drawn)), drawn);
   });
 
-  it('returns 25% of net non-mobile purchases to every buyer', () => {
+  it('awards 25% of the draw winner’s net non-mobile purchases', () => {
     const netNonMobile = yaldaQualifyingSpend(3_000_000, 4_000_000, 200_000);
     assert.equal(netNonMobile, 2_850_000);
-    assert.equal(yaldaCashback(netNonMobile), 712_500);
-    assert.equal(yaldaCashback(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 0);
+    assert.equal(yaldaLotteryCredit(netNonMobile), 712_500);
+    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 0);
     assert.equal(yaldaQualifyingSpend(100, 100, 120), 0);
-    assert.equal(yaldaCashback(11), 2);
+    assert.equal(yaldaLotteryCredit(11), 2);
   });
 });

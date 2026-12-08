@@ -5,19 +5,16 @@ import { z } from 'zod';
  * points; a customer earns a product's points for each unit in an order that
  * is paid or delivered during the campaign. The live leaderboard ranks
  * customers by points; at the end the top customer wins a prize outright and
- * all eligible customer accounts enter a separate lottery. In Yalda every buyer
- * also gets 25% of their non-mobile spend back as wallet credit, without a draw.
+ * all eligible customer accounts enter a separate lottery. Yalda's lottery
+ * awards one winner wallet credit worth 25% of their qualifying non-mobile spend.
  *
  * Stored as JSON in the `points_campaign` setting.
  */
 export const POINTS_CAMPAIGN_SETTING_KEY = 'points_campaign';
 export const POINTS_LOTTERY_RULE = 'همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند، حتی بدون امتیاز، در قرعه‌کشی شانس برابر دارند.';
 export const YALDA_LOTTERY_RULE = 'هر امتیاز یک شانس در قرعه‌کشی است؛ مثلاً ۱۰۰ امتیاز یعنی ۱۰۰ شانس. همهٔ کاربرانی که تا پایان جشنواره حساب کاربری خود را فعال کرده باشند، حتی بدون خرید، یک شانس دارند.';
-export const YALDA_LOTTERY_PRIZE = 'یک برنده ۵ میلیون تومان اعتبار هدیه در کیف پول تماس پی می‌گیرد.';
-export const YALDA_CASHBACK_TITLE = 'جایزهٔ بدون قرعه‌کشی: ۲۵٪ خرید';
-export const YALDA_CASHBACK_PRIZE = '۲۵٪ مبلغ خرید کالاهای غیرموبایلی شما در طول جشنواره، به‌صورت شارژ کیف پول تماس پی برای خرید از تماس مارکت برمی‌گردد.';
-export const YALDA_CREDIT_RULE = 'شارژ ۲۵٪ و جایزهٔ قرعه‌کشی بعد از پایان جشنواره به کیف پول تماس پی اضافه می‌شود و تا پایان ۳۰ دی برای خرید کالای غیرموبایلی از تماس مارکت قابل استفاده است.';
-export const YALDA_LOTTERY_CREDIT = 5_000_000;
+export const YALDA_LOTTERY_PRIZE = 'یک نفر با قرعه‌کشی برندهٔ اعتبار کیف پول تماس پی می‌شود. مبلغ اعتبار برابر با ۲۵٪ مبلغ خالص خرید کالاهای غیرموبایلی همان برنده در طول جشنواره است.';
+export const YALDA_CREDIT_RULE = 'اعتبار برندهٔ قرعه‌کشی تا پایان ۳۰ دی برای خرید کالای غیرموبایلی از تماس مارکت قابل استفاده است.';
 export const YALDA_REWARD_EXPIRES_AT = '2027-01-20T20:30:00.000Z';
 const OLD_LOTTERY_RULE = 'بقیهٔ شرکت‌کنندگان در قرعه‌کشی هستند و هر امتیاز یک شانس است.';
 const OLD_YALDA_LOTTERY_RULES = [
@@ -26,7 +23,10 @@ const OLD_YALDA_LOTTERY_RULES = [
   OLD_LOTTERY_RULE,
   POINTS_LOTTERY_RULE,
 ];
-const OLD_YALDA_CREDIT_RULES = ['اعتبار قرعه‌کشی فقط برای سبدهای غیرموبایلی و تا پایان ۳۰ دی قابل استفاده است.'];
+const OLD_YALDA_CREDIT_RULES = [
+  'اعتبار قرعه‌کشی فقط برای سبدهای غیرموبایلی و تا پایان ۳۰ دی قابل استفاده است.',
+  'شارژ ۲۵٪ و جایزهٔ قرعه‌کشی بعد از پایان جشنواره به کیف پول تماس پی اضافه می‌شود و تا پایان ۳۰ دی برای خرید کالای غیرموبایلی از تماس مارکت قابل استفاده است.',
+];
 
 export const pointsCampaignWinnerSchema = z.object({
   userId: z.number().int(),
@@ -44,7 +44,7 @@ export const pointsCampaignDrawSchema = z.object({
   entrants: z.number().int(),
   totalPoints: z.number().int(),
   lotteryMode: z.enum(['all-customers', 'weighted-active-customers']).optional(),
-  /** Yalda: the 25% wallet top-up every buyer received at the draw. */
+  /** Retained for archived draws that awarded wallet credit to all buyers. */
   cashback: z.object({ customers: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
   winners: z.array(pointsCampaignWinnerSchema),
 });
@@ -135,8 +135,8 @@ export function yaldaQualifyingSpend(eligibleSubtotal: number, subtotal: number,
   return Number(BigInt(eligibleSubtotal) * BigInt(Math.max(0, subtotal - discount)) / BigInt(subtotal));
 }
 
-/** Every buyer gets back a quarter of their net non-mobile spend, without a draw. */
-export function yaldaCashback(spend: number): number {
+/** The draw winner receives a quarter of their net non-mobile spend. */
+export function yaldaLotteryCredit(spend: number): number {
   return spend > 0 ? Math.floor(spend / 4) : 0;
 }
 

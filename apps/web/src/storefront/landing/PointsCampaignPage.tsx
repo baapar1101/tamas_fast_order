@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Gift, ScrollText, Star, Trophy, Wallet } from 'lucide-react';
-import { formatNumber, POINTS_LOTTERY_RULE, YALDA_CASHBACK_PRIZE, YALDA_CASHBACK_TITLE, YALDA_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
+import { Gift, ScrollText, Star, Trophy } from 'lucide-react';
+import { formatNumber, POINTS_LOTTERY_RULE, YALDA_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { resolveImageUrl, useImageFallback } from '../../lib/images';
 import { useAuth } from '../../store/auth';
@@ -288,23 +288,16 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
 
           {campaign && (
             <>
-              <section className={cn('mx-auto grid max-w-7xl gap-4 px-4 py-8 md:grid-cols-3 md:py-10', yalda && running && 'md:grid-cols-2 xl:grid-cols-4')}>
+              <section className={cn('mx-auto grid max-w-7xl gap-4 px-4 py-8 md:py-10', yalda && !running ? 'md:grid-cols-2' : 'md:grid-cols-3')}>
                 <div className={cn('campaign-panel rounded-3xl border p-5', !yalda && 'border-amber-400/40 bg-amber-400/10')}>
                   <Trophy className="size-8 text-amber-500" />
-                  <h2 className="mt-2 font-black text-title-50">جایزهٔ نفر اول، بدون قرعه‌کشی</h2>
+                  <h2 className="mt-2 font-black text-title-50">{yalda ? 'سفر کیش بدون قرعه‌کشی' : 'جایزهٔ نفر اول، بدون قرعه‌کشی'}</h2>
                   <p className="mt-1 text-sm leading-7 text-text-100">{campaign.firstPrize || 'به‌زودی اعلام می‌شود'}</p>
                 </div>
-                {yalda && (
-                  <div className="campaign-panel rounded-3xl border p-5">
-                    <Wallet className="size-8 text-emerald-500" />
-                    <h2 className="mt-2 font-black text-title-50">{YALDA_CASHBACK_TITLE}</h2>
-                    <p className="mt-1 text-sm leading-7 text-text-100">{YALDA_CASHBACK_PRIZE}</p>
-                  </div>
-                )}
                 <div className={cn('campaign-panel rounded-3xl border p-5', !yalda && 'border-fuchsia-400/40 bg-fuchsia-500/10')}>
                   <Gift className="size-8 text-fuchsia-500" />
                   <h2 className="mt-2 font-black text-title-50">
-                    {yalda ? 'قرعه‌کشی ۵ میلیون تومانی' : <>قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}</>}
+                    {yalda ? 'اعتبار ۲۵٪ خرید با قرعه‌کشی' : <>قرعه‌کشی مشتریان{campaign.lotteryWinners > 0 ? ` (${formatNumber(campaign.lotteryWinners)} برنده)` : ''}</>}
                   </h2>
                   <p className="mt-1 text-sm leading-7 text-text-100">{campaign.lotteryPrize || 'به‌زودی اعلام می‌شود'}</p>
                   {campaign.lotteryWinners > 0 && <p className="mt-1 text-xs leading-6 text-text-100">{lotteryRule}</p>}

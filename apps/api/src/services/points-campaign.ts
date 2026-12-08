@@ -8,8 +8,7 @@ import {
   parsePointsCampaignConfig,
   pointsCampaignPhase,
   publicFirstName,
-  YALDA_LOTTERY_CREDIT,
-  yaldaCashback,
+  yaldaLotteryCredit,
   yaldaQualifyingSpend,
   type PointsCampaignConfig,
   type PointsCampaignDraw,
@@ -192,10 +191,9 @@ export async function countLotteryEntrants(config: PointsCampaignConfig, now = n
   return row?.count ?? 0;
 }
 
-/** Each customer's net non-mobile spend on Yalda orders that count for the campaign. */
-async function yaldaSpendByCustomer(tx: Transaction, startsAt: Date, endsAt: Date): Promise<Map<number, number>> {
+/** The lottery winner's net non-mobile spend on qualifying Yalda orders. */
+async function awardYaldaLotteryCredit(tx: Transaction, userId: number, startsAt: Date, endsAt: Date): Promise<number> {
   const rows = await tx.select({
-    userId: orders.userId,
     subtotal: orders.subtotal,
     total: orders.total,
     discount: orders.discountAmount,
@@ -203,33 +201,15 @@ async function yaldaSpendByCustomer(tx: Transaction, startsAt: Date, endsAt: Dat
   })
     .from(orders)
     .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
-    .innerJoin(users, eq(users.id, orders.userId))
-    .where(and(eq(users.role, 'customer'), isNull(users.deletedAt), eq(orderItems.yaldaNonMobile, true),
+    .where(and(eq(orders.userId, userId), eq(orderItems.yaldaNonMobile, true),
       orderInCampaign(startsAt, endsAt, true)))
     .groupBy(orders.id);
-  const spend = new Map<number, number>();
-  for (const row of rows) {
-    if (row.userId == null) continue;
-    const net = yaldaQualifyingSpend(row.eligibleSubtotal, row.subtotal, Math.max(row.discount, row.subtotal - row.total));
-    spend.set(row.userId, (spend.get(row.userId) ?? 0) + net);
-  }
-  return spend;
-}
-
-/**
- * Every buyer gets 25% of their non-mobile spend back, without a draw; the
- * lottery winner also gets the fixed prize. One wallet credit per customer.
- */
-async function awardYaldaCredits(tx: Transaction, winnerId: number | undefined, startsAt: Date, endsAt: Date) {
-  const credits = new Map<number, number>();
-  for (const [userId, spend] of await yaldaSpendByCustomer(tx, startsAt, endsAt)) {
-    const amount = yaldaCashback(spend);
-    if (amount > 0) credits.set(userId, amount);
-  }
-  const cashback = { customers: credits.size, total: [...credits.values()].reduce((sum, amount) => sum + amount, 0) };
-  if (winnerId != null) credits.set(winnerId, (credits.get(winnerId) ?? 0) + YALDA_LOTTERY_CREDIT);
-  for (const [userId, amount] of credits) await grantYaldaCredit(tx, userId, startsAt, amount);
-  return cashback;
+  const spend = rows.reduce((sum, row) => sum + yaldaQualifyingSpend(
+    row.eligibleSubtotal, row.subtotal, Math.max(row.discount, row.subtotal - row.total),
+  ), 0);
+  const amount = yaldaLotteryCredit(spend);
+  await grantYaldaCredit(tx, userId, startsAt, amount);
+  return amount;
 }
 
 /** Generate an unbiased ticket index even when the total is larger than randomInt supports. */
@@ -261,19 +241,18 @@ export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampai
     const winner = yalda ? drawYaldaLotteryWinner(entrants, randomTicket) : undefined;
     const lottery = yalda ? (winner ? [winner] : []) : drawUniform(entrants, config.lotteryWinners, randomInt);
     if (!first && !lottery.length) throw badRequest('مشتری واجد شرایط برای جایزه یا قرعه‌کشی پیدا نشد.');
-    const cashback = yalda && config.startsAt && config.endsAt
-      ? await awardYaldaCredits(tx, winner?.userId, new Date(config.startsAt), new Date(config.endsAt))
+    const creditAmount = winner && config.startsAt && config.endsAt
+      ? await awardYaldaLotteryCredit(tx, winner.userId, new Date(config.startsAt), new Date(config.endsAt))
       : undefined;
     const lotteryWinners = lottery.map((row) => ({
       userId: row.userId, name: `${row.name ?? ''} ${row.lastName ?? ''}`.trim(), phone: row.phone,
-      points: row.points, kind: 'lottery' as const, creditAmount: cashback ? YALDA_LOTTERY_CREDIT : undefined,
+      points: row.points, kind: 'lottery' as const, creditAmount,
     }));
     const draw: PointsCampaignDraw = {
       drawnAt: now.toISOString(),
       entrants: eligible.length,
       totalPoints: entrants.reduce((sum, row) => sum + row.points, 0),
       lotteryMode: yalda ? 'weighted-active-customers' : 'all-customers',
-      ...(cashback ? { cashback } : {}),
       winners: [
         ...(first ? [{ userId: first.userId, name: `${first.name} ${first.lastName}`.trim(), phone: first.phone, points: first.points, kind: 'first' as const }] : []),
         ...lotteryWinners,

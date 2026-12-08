@@ -133,7 +133,7 @@ export function PointsCampaignPage() {
           <h2 className="a-title">کمپین امتیاز و قرعه‌کشی</h2>
           <p className="a-subtitle">
             هر کالا امتیاز دارد؛ مشتری با سفارش پرداخت‌شده یا تحویل‌شده در بازهٔ کمپین امتیاز می‌گیرد.
-            نفر اول بدون قرعه‌کشی جایزه می‌گیرد.{yalda && ' هر خریدار ۲۵٪ خرید غیرموبایلی‌اش را بدون قرعه‌کشی شارژ کیف پول می‌گیرد.'} {lotteryRule}
+            {yalda ? 'نفر اول جدول و یک همراه برندهٔ سفر کیش می‌شوند. اعتبار ۲۵٪ خرید غیرموبایلی به برندهٔ قرعه‌کشی تعلق می‌گیرد.' : 'نفر اول بدون قرعه‌کشی جایزه می‌گیرد.'} {lotteryRule}
           </p>
         </div>
         <div className="a-page-actions">
@@ -289,7 +289,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، ۲۵٪ خرید غیرموبایلی همهٔ خریداران و ۵ میلیون تومان جایزهٔ برنده به کیف پول تماس پی آن‌ها اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، معادل ۲۵٪ مبلغ خالص خرید غیرموبایلی برندهٔ قرعه‌کشی به کیف پول تماس پی او اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"
