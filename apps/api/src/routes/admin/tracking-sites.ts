@@ -96,6 +96,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const body = patchSchema(trackingSiteWriteSchema).parse(req.body);
     const [updated] = await db.update(trackingSites).set({ ...body, updatedAt: new Date() }).where(eq(trackingSites.id, id)).returning();
     if (!updated) throw notFound('سایت پیدا نشد.');
+    if (body.isActive !== undefined) invalidateCatalog();
     await logAction(req.currentUser!.id, 'update', 'tracking_site', String(id), body);
     return { ok: true, site: updated, message: 'تنظیمات سایت ذخیره شد.' };
   });
@@ -104,6 +105,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const id = idSchema.parse((req.params as { id: string }).id);
     const [site] = await db.delete(trackingSites).where(eq(trackingSites.id, id)).returning();
     if (!site) throw notFound('سایت پیدا نشد.');
+    invalidateCatalog();
     await logAction(req.currentUser!.id, 'delete', 'tracking_site', String(id), { name: site.name });
     return { ok: true, message: 'سایت و لینک‌های وابسته حذف شدند.' };
   });

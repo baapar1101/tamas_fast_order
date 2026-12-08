@@ -14,6 +14,7 @@ import { getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileCatalogProducts } from './yalda-reward.js';
 import { campaignPaymentEligibleProducts, matchesFestivalSettlement } from './campaign-payment-terms.js';
 import { getPaymentTermsConfig } from './payment-terms.js';
+import { markSupplierDispatch } from './supplier-dispatch.js';
 
 type ProductRow = typeof products.$inferSelect;
 
@@ -363,6 +364,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
 
   const groups = titles.map((t) => byTitle.get(t)).filter((g): g is ProductGroupDTO => Boolean(g));
   for (const g of groups) if (g.minPrice === Number.MAX_SAFE_INTEGER) g.minPrice = 0;
+  await markSupplierDispatch(groups.flatMap((group) => group.variants));
 
   const result = { groups, total, page: q.page, perPage: q.perPage };
   catalogCache.set(cacheKey, result);
@@ -506,6 +508,7 @@ export async function findProductByPublicId(
     .where(and(visibleProduct, eq(productGroupKey, row.groupKey)));
 
   const variants = variantRows.map((r) => maskUnavailable(toProductDTO(r.product, r.category, r.brand)));
+  await markSupplierDispatch([mainProduct, ...variants]);
   if (pointsCampaign?.enabled && pointsCampaign.theme === 'yalda-1405') {
     const eligible = await yaldaNonMobileCatalogProducts(variantRows.filter((variant) => variant.product.campaignPoints > 0).map((variant) => variant.product));
     for (const product of [mainProduct, ...variants]) {

@@ -1,4 +1,5 @@
 import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
+import { SupplierDispatchBadge } from './SupplierDispatchBadge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -628,6 +629,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
             <ul className="pp-buy-facts">
               <li><Icon name="bag" /><span>فروشنده: <b>تماس مارکت</b></span></li>
               {selected.warranty && <li><Icon name="shield" /><span>{selected.warranty}</span></li>}
+              {selected.oneBusinessDayDispatch && <li><SupplierDispatchBadge product={selected} /></li>}
               {whButtons.length > 0 ? (
                 <li className="is-ok">
                   <Icon name="check" />

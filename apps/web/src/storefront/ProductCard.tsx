@@ -13,6 +13,7 @@ import { ProductImageGallery } from './ProductImageGallery';
 import { faText } from '../lib/text';
 import { useFavorites } from '../store/favorites';
 import { StorefrontArtwork } from './StorefrontArtwork';
+import { SupplierDispatchBadge } from './SupplierDispatchBadge';
 
 import type { CartLine } from '../store/cart';
 import { PointsBadge } from './pointsCampaign';
@@ -131,6 +132,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                     <div className="sell-types">
                       {v.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(v.discount)}</span>}
                       <PointsBadge points={v.campaignPoints} />
+                      <SupplierDispatchBadge product={v} />
                       {types.map((t) => (
                         <span key={t.label} className="sell-badge">
                           {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}
@@ -274,6 +276,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
           <div className="sell-types">
             {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(selectedVariant.discount)}</span>}
             <PointsBadge points={selectedVariant.campaignPoints} />
+            <SupplierDispatchBadge product={selectedVariant} />
             {sellTypes(selectedVariant.sellType).map((t) => (
               <span key={t.label} className="sell-badge">
                 {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}

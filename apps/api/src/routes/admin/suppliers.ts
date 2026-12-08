@@ -6,6 +6,7 @@ import { supplierPriceLists, supplierPriceRules, suppliers } from '../../db/sche
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { logAction } from '../../services/audit.js';
 import { openPrivateFile } from '../../services/private-storage.js';
+import { invalidateCatalog } from '../../services/catalog.js';
 import { AI_PROVIDER_LABELS, getAiConfig } from '../../services/supplier-ai.js';
 import { compileFormula, FormulaError } from '../../services/supplier-pricing.js';
 import { userClientConfigured } from '../../services/supplier-telegram.js';
@@ -85,6 +86,7 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
     const body = supplierBody.partial().parse(req.body);
     const [row] = await db.update(suppliers).set({ ...body, updatedAt: new Date() }).where(eq(suppliers.id, id)).returning();
     if (!row) throw notFound('تامین‌کننده پیدا نشد.');
+    if (body.isActive !== undefined) invalidateCatalog();
     await logAction(req.currentUser!.id, 'update', 'supplier', String(id), body);
     return { ok: true, supplier: row };
   });
@@ -93,6 +95,7 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
     const { id } = idParam.parse(req.params);
     const [row] = await db.delete(suppliers).where(eq(suppliers.id, id)).returning({ id: suppliers.id, name: suppliers.name });
     if (!row) throw notFound('تامین‌کننده پیدا نشد.');
+    invalidateCatalog();
     await logAction(req.currentUser!.id, 'delete', 'supplier', String(id), { name: row.name });
     return { ok: true };
   });

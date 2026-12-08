@@ -125,6 +125,8 @@ export interface ProductDTO {
   targetSiteUrl?: string | null;
   /** Admin-only monitoring links; never included in the public catalogue. */
   trackingLinks?: ProductTrackingLinkDTO[];
+  /** A confirmed supplier source can dispatch this sellable phone variant in one business day. */
+  oneBusinessDayDispatch?: boolean;
   sortOrder: number;
   createdAt: string;
     updatedAt: string;

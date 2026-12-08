@@ -140,6 +140,7 @@ export async function processPriceList(listId: number, actorId: number | null = 
       const [updated] = await db.update(supplierPriceLists)
         .set({ status: 'ready', itemCount: count, extractedAt: new Date(), error: null, caption: list.caption || extracted.date })
         .where(eq(supplierPriceLists.id, listId)).returning();
+      invalidateCatalog();
       if (supplier.autoApply) await applyListPrices(listId, { actorId }).catch(() => undefined);
       return updated ?? list;
     } catch (error) {
@@ -411,6 +412,7 @@ export async function setItemMatch(itemId: number, productDbId: number | null, a
   await db.update(supplierPriceItems)
     .set({ productDbId, matchSource: 'manual', matchScore: productDbId ? 100 : 0 })
     .where(and(eq(supplierPriceItems.listId, item.listId), eq(supplierPriceItems.matchKey, item.matchKey)));
+  invalidateCatalog();
 }
 
 /* ------------------------------ Listing ------------------------------ */
