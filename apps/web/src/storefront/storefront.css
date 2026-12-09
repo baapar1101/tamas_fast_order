@@ -486,10 +486,16 @@
   overflow-x: auto;
   padding-bottom: 6px;
   scrollbar-width: none;
+  user-select: none;
 }
 
 .categories::-webkit-scrollbar {
   display: none;
+}
+
+.categories[data-dragging],
+.categories[data-dragging] .category-chip {
+  cursor: grabbing;
 }
 
 @media (prefers-reduced-motion: no-preference) {

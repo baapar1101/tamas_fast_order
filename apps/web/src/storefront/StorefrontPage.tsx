@@ -27,6 +27,7 @@ import { MobileAppNavigation, type MobileAppTab } from './MobileAppNavigation';
 import { SiteHeader } from './SiteHeader';
 import { scrollPageToTop } from '../lib/scroll';
 import { shopHref } from './landing/shopLinks';
+import { enableCategoryTrackInput } from './categoryTrackInput';
 import './storefront.css';
 
 const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
@@ -224,6 +225,11 @@ export function StorefrontPage() {
     const left = track.clientWidth > 0 && remaining > 1;
     const right = track.clientWidth > 0 && offset > 1;
     setCategoryArrows((current) => current.left === left && current.right === right ? current : { left, right });
+  }, []);
+
+  useEffect(() => {
+    const track = categoryTrackRef.current;
+    if (track) return enableCategoryTrackInput(track);
   }, []);
 
   useEffect(() => {
@@ -551,7 +557,7 @@ export function StorefrontPage() {
                   }}
                 >
                   {iconSrc ? (
-                    <img className="chip-icon" src={iconSrc} alt="" loading="lazy" />
+                    <img className="chip-icon" src={iconSrc} alt="" loading="lazy" draggable={false} />
                   ) : (
                     <span className="chip-icon">
                       <Icon name="box" />
