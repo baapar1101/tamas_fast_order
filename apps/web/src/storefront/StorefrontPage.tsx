@@ -208,11 +208,39 @@ export function StorefrontPage() {
   const [preview, setPreview] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const festivalFiltersRef = useRef<HTMLDivElement>(null);
+  const categoryTrackRef = useRef<HTMLDivElement>(null);
+  const [categoryArrows, setCategoryArrows] = useState({ left: false, right: false });
   const [brandsCollapsed, setBrandsCollapsed] = useState(false);
   const [expandedBrandCategory, setExpandedBrandCategory] = useState<string | null>();
 
   const debouncedSearch = useDebounced(search);
   const bootstrap = useBootstrap();
+  const shopCategories = bootstrap.data?.categories;
+  const syncCategoryArrows = useCallback(() => {
+    const track = categoryTrackRef.current;
+    if (!track) return;
+    const offset = -track.scrollLeft;
+    const remaining = track.scrollWidth - track.clientWidth - offset;
+    const left = track.clientWidth > 0 && remaining > 1;
+    const right = track.clientWidth > 0 && offset > 1;
+    setCategoryArrows((current) => current.left === left && current.right === right ? current : { left, right });
+  }, []);
+
+  useEffect(() => {
+    const track = categoryTrackRef.current;
+    if (!track) return;
+    syncCategoryArrows();
+    const observer = new ResizeObserver(syncCategoryArrows);
+    observer.observe(track);
+    for (const chip of track.children) observer.observe(chip);
+    return () => observer.disconnect();
+  }, [shopCategories, syncCategoryArrows]);
+
+  function scrollCategories(direction: -1 | 1) {
+    const track = categoryTrackRef.current;
+    if (track) track.scrollBy({ left: track.clientWidth * 0.8 * direction });
+  }
+
   const festivalOffer = bootstrap.data?.festivalOffer;
   const effectiveFestivalFilter = festivalOffer === null ? undefined : festivalFilter;
   const filters: CatalogFilters = useMemo(
@@ -490,7 +518,7 @@ export function StorefrontPage() {
 
         {/* Horizontal Category Toolbar */}
         <div className="category-toolbar">
-          <div className="categories">
+          <div id="shop-category-track" ref={categoryTrackRef} dir="rtl" className="categories" onScroll={syncCategoryArrows}>
             <button
               type="button"
               className={`category-chip${category === null ? ' active' : ''}`}
@@ -504,7 +532,7 @@ export function StorefrontPage() {
               </span>
               <span className="chip-title">همه کالاها</span>
             </button>
-            {(bootstrap.data?.categories ?? []).map((c) => {
+            {(shopCategories ?? []).map((c) => {
               const iconSrc = c.iconUrl
                 ? c.iconUrl.startsWith('http') || c.iconUrl.startsWith('/')
                   ? c.iconUrl
@@ -534,6 +562,18 @@ export function StorefrontPage() {
               );
             })}
           </div>
+          {(categoryArrows.left || categoryArrows.right) && (
+            <div className="category-navigation" dir="ltr" role="group" aria-label="پیمایش دسته‌بندی‌ها">
+              <button type="button" className="category-arrow category-arrow--left" aria-label="حرکت دسته‌بندی‌ها به چپ"
+                aria-controls="shop-category-track" disabled={!categoryArrows.left} onClick={() => scrollCategories(-1)}>
+                <Icon name="chevron" />
+              </button>
+              <button type="button" className="category-arrow category-arrow--right" aria-label="حرکت دسته‌بندی‌ها به راست"
+                aria-controls="shop-category-track" disabled={!categoryArrows.right} onClick={() => scrollCategories(1)}>
+                <Icon name="chevron" />
+              </button>
+            </div>
+          )}
         </div>
 
         {festivalOffer && (
