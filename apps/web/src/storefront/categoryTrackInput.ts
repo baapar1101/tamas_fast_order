@@ -11,7 +11,8 @@ export function enableCategoryTrackInput(track: HTMLDivElement): () => void {
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? track.clientWidth : 1;
     const min = track.clientWidth - track.scrollWidth;
     const next = Math.min(0, Math.max(min, track.scrollLeft - event.deltaY * unit));
-    if (Math.abs(next - track.scrollLeft) < 1) return;
+    // The browser can stop a pixel short of the rounded client-width limit.
+    if (Math.abs(next - track.scrollLeft) <= 1) return;
     event.preventDefault();
     track.scrollTo({ left: next, behavior: 'instant' });
   }, { passive: false, signal });
