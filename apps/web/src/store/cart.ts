@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 import { applyCartHold, warehouseUnitPrice, type CartHoldRules, type ProductDTO, type Warehouse } from '@tamas/shared';
 import { trackFunnel } from '../lib/funnel';
 
+const CART_PRICE_VERSION = 2;
+
 export interface CartLine {
   /** productId + warehouse: the same item from two warehouses is two lines. */
   key: string;
@@ -12,7 +14,7 @@ export interface CartLine {
   colorCode: string | null;
   imageUrl: string | null;
   price: number;
-  warehousePriced?: true;
+  priceVersion?: number;
   qty: number;
   warehouse: Warehouse;
   maxStock: number;
@@ -80,7 +82,7 @@ export const useCart = create<CartState>()(
           if (line.qty + qty > max) {
             return { ok: false, message: `حداکثر موجودی این انبار ${max} عدد است.` };
           }
-          lines[index] = { ...line, qty: line.qty + qty, price, warehousePriced: price > 0 ? true : undefined, maxStock: max };
+          lines[index] = { ...line, qty: line.qty + qty, price, priceVersion: price > 0 ? CART_PRICE_VERSION : undefined, maxStock: max };
         } else {
           lines.push({
             key,
@@ -92,7 +94,7 @@ export const useCart = create<CartState>()(
             // Price is snapshotted for display only; the server re-reads it at
             // checkout, so a stale cart can never set the price.
             price,
-            warehousePriced: price > 0 ? true : undefined,
+            priceVersion: price > 0 ? CART_PRICE_VERSION : undefined,
             qty: Math.min(qty, max),
             warehouse,
             maxStock: max,
@@ -144,16 +146,16 @@ export function fillMissingPrices(lines: CartLine[], prices: Record<string, numb
   let changed = false;
   const next = lines.map((line) => {
     const price = prices[line.key];
-    if (line.warehousePriced || !price || price <= 0) return line;
+    if (line.priceVersion === CART_PRICE_VERSION || !price || price <= 0) return line;
     changed = true;
-    return { ...line, price, warehousePriced: true as const };
+    return { ...line, price, priceVersion: CART_PRICE_VERSION };
   });
   return { lines: changed ? next : lines, changed };
 }
 
 /** Distinct product ids of lines still waiting for a price. */
 export function productIdsMissingPrice(lines: CartLine[]): string[] {
-  return [...new Set(lines.filter((line) => !line.warehousePriced).map((line) => line.productId))].sort();
+  return [...new Set(lines.filter((line) => line.priceVersion !== CART_PRICE_VERSION).map((line) => line.productId))].sort();
 }
 
 export const cartTotal = (lines: CartLine[]): number => lines.reduce((sum, l) => sum + l.price * l.qty, 0);

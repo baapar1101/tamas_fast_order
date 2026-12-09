@@ -16,6 +16,11 @@ export function toToman(value: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
 }
 
+/** Nearest positive price ending in 99,000 toman. */
+export function roundSupplierSalePrice(amount: number): number {
+  return Math.max(99_000, Math.round((amount + 1_000) / 100_000) * 100_000 - 1_000);
+}
+
 /** A "was" price beyond this multiple of the current price is data entry noise. */
 const MAX_DISCOUNT_RATIO = 3;
 

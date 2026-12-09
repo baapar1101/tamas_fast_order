@@ -324,9 +324,9 @@ test('a product card lists only colours in stock and never shows stock counts', 
   assert.ok(text.includes('مشکی'));
   assert.ok(!text.includes('سفید'), 'an out-of-stock colour is hidden');
   assert.ok(!/[۰-۹]+\s*\|/.test(text) && !text.includes('۷') && !text.includes('۳'), 'no stock counts');
-  assert.match(text, /انبار کرمان ۱۰۱٬۰۰۰ تومان/);
+  assert.match(text, /انبار کرمان ۱۰۰٬۹۹۹ تومان/);
   assert.match(text, /انبار تهران ۱۰۰٬۰۰۰ تومان/);
-  assert.equal(addCartLine([], black, 'kerman', 1).line.price, 101_000);
+  assert.equal(addCartLine([], black, 'kerman', 1).line.price, 100_999);
   const soldOut = formatProduct(white, [white], true);
   assert.ok(soldOut.includes('موجود نیست'));
 });

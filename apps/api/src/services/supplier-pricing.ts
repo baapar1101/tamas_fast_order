@@ -1,3 +1,5 @@
+import { roundSupplierSalePrice } from '@tamas/shared';
+
 /**
  * Consumer-price formulas written by admins, e.g.
  *   round(cost * 1.04 + 150000, 10000)
@@ -274,7 +276,7 @@ export function mobileSupplierSellPrice(cost: number): number {
     : cost <= 200_000_000 ? 180
     : cost <= 300_000_000 ? 150 : 120;
   const gross = cost + cost * basisPoints / 10_000;
-  return Math.max(99_000, Math.round((gross + 1_000) / 100_000) * 100_000 - 1_000);
+  return roundSupplierSalePrice(gross);
 }
 
 /** The site price for a supplier row, or null when no rule fits. Invalid formulas throw. */

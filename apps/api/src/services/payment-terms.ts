@@ -63,9 +63,12 @@ export function orderLinePrices(
   }
   const base = flashSalePrice(flashSale, product.productId, product.price, now) ?? product.price;
   const original = cashOnlyOriginalPrice(product, base);
+  const price = warehouseUnitPrice(base, product, warehouse);
+  const warehouseOriginal = original === null ? null : warehouseUnitPrice(original, product, warehouse);
   return {
-    price: warehouseUnitPrice(base, product, warehouse),
-    originalPrice: original === null ? null : warehouseUnitPrice(original, product, warehouse),
+    price,
+    originalPrice: original !== null && warehouseOriginal !== null && warehouseOriginal <= price
+      ? price + (original - base) : warehouseOriginal,
   };
 }
 
