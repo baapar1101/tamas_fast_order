@@ -14,12 +14,8 @@ export function supplierVariantKey(product: Omit<Phone, 'id'>): string {
   return JSON.stringify([product.title, product.color, product.colorEn].map((value) => normaliseText(value ?? '')));
 }
 
-export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<Db, 'select' | 'selectDistinctOn'> = db): Promise<Map<number, Offer>> {
-  const best = new Map<number, Offer>();
-  if (phones.length === 0) return best;
-
-  const byId = new Map(phones.map((phone) => [phone.id, phone]));
-  const ids = [...byId.keys()];
+export async function matchedSupplierOffers(ids: number[], database: Pick<Db, 'select' | 'selectDistinctOn'> = db) {
+  if (!ids.length) return { lists: [], tracking: [] };
   const [lists, tracking] = await Promise.all([
     database.selectDistinctOn([supplierPriceItems.productDbId, supplierPriceItems.supplierId], {
       id: supplierPriceItems.productDbId, itemId: supplierPriceItems.id, title: supplierPriceItems.title,
@@ -39,6 +35,13 @@ export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<D
       .where(and(inArray(productTrackingLinks.productDbId, ids), eq(trackingSites.isActive, true),
         eq(productTrackingLinks.inStock, true), gt(productTrackingLinks.quantity, 0), isNull(productTrackingLinks.lastError))),
   ]);
+  return { lists, tracking };
+}
+
+export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<Db, 'select' | 'selectDistinctOn'> = db): Promise<Map<number, Offer>> {
+  const best = new Map<number, Offer>();
+  const byId = new Map(phones.map((phone) => [phone.id, phone]));
+  const { lists, tracking } = await matchedSupplierOffers([...byId.keys()], database);
 
   const compare = (id: number, cost: number | null, supplier: string, itemId: number | null) => {
     if (cost == null || !Number.isSafeInteger(cost) || cost <= 0) return;

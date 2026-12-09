@@ -5,10 +5,14 @@ import {
   buildPaymentTermsQuote,
   buildRestrictedPaymentTermsQuote,
   combineAlignedPaymentPlans,
+  flashSalePrice,
+  hasWarehousePriceDifference,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
   repricePaymentPlan,
+  warehouseUnitPrice,
   type AccessoryPaymentCampaign,
+  type FlashSaleConfig,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
@@ -17,6 +21,7 @@ import {
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
 import { campaignPaymentTerms } from './campaign-payment-terms.js';
+import { badRequest } from '../lib/errors.js';
 
 export interface PaymentTermsProductLine {
   categoryId: number | null;
@@ -45,6 +50,23 @@ export function isTehranMobileCash(
 /** The product's struck-out price when its discount applies to this line's price, else null. */
 export function cashOnlyOriginalPrice(product: { price: number; oldPrice: number | null }, linePrice: number): number | null {
   return product.oldPrice != null && product.oldPrice > product.price && linePrice === product.price ? product.oldPrice : null;
+}
+
+export function orderLinePrices(
+  product: { productId: string; price: number; oldPrice: number | null; kermanStock: number; tehranStock: number },
+  warehouse: Warehouse | undefined,
+  flashSale: FlashSaleConfig,
+  now: Date,
+): { price: number; originalPrice: number | null } {
+  if (warehouse === 'site' && hasWarehousePriceDifference(product)) {
+    throw badRequest('این کالا در هر دو انبار موجود است. لطفاً انبار تهران یا کرمان را برای آن انتخاب کنید.');
+  }
+  const base = flashSalePrice(flashSale, product.productId, product.price, now) ?? product.price;
+  const original = cashOnlyOriginalPrice(product, base);
+  return {
+    price: warehouseUnitPrice(base, product, warehouse),
+    originalPrice: original === null ? null : warehouseUnitPrice(original, product, warehouse),
+  };
 }
 
 export interface CashOnlyDiscountSplit {

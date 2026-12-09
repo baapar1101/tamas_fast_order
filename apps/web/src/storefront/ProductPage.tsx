@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { BundleContentDTO, ProductDTO, ProductGroupDTO, Warehouse } from '@tamas/shared';
-import { BLACK_FRIDAY_RIBBON, WAREHOUSE_LABELS, formatNumber, hasRealDiscount } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, WAREHOUSE_LABELS, formatNumber, hasRealDiscount, hasWarehousePriceDifference, warehouseUnitPrice } from '@tamas/shared';
 import { api, ApiRequestError } from '../lib/api';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../store/auth';
@@ -382,6 +382,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
     ? getWarehouseButtons(selected)
     : [];
   const hasDiscount = hasRealDiscount(selected.price, selected.oldPrice);
+  const showWarehousePrices = canViewPrices && selected.priced && hasWarehousePriceDifference(selected);
   const saving = hasDiscount ? selected.oldPrice! - selected.price : 0;
   const shownImage = images[Math.min(activeImage, images.length - 1)] ?? images[0] ?? '/logo.png';
   const colorName = selected.color || selected.colorEn || '';
@@ -650,7 +651,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                     <span className="card-old-price"><Price amount={selected.oldPrice!} /></span>
                   </div>
                 )}
-                <div className="pp-price"><ProductPrice product={selected} /></div>
+                <div className="pp-price">{showWarehousePrices && 'از '}<ProductPrice product={selected} /></div>
                 {canViewPrices && saving > 0 && (
                   <p className="pp-saving">سود شما از این خرید: <Price amount={saving} /></p>
                 )}
@@ -669,7 +670,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
             )}
 
             {whButtons.length > 0 && (
-              <div className="pp-buy">
+              <div className="pp-buy" id="pp-warehouse-options">
                 {whButtons.map((wh) => {
                   const n = stockFor(selected, wh);
                   const cartKey = `${selected.productId}::${wh}`;
@@ -679,6 +680,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                       {whButtons.length > 1 || n === 1 || (wh === 'tehran' && hasTehranPhoneStock(selected)) ? (
                         <div className="pp-wh-head">
                           <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
+                          {showWarehousePrices && <Price amount={warehouseUnitPrice(selected.price, selected, wh)} />}
                           {wh === 'tehran' && hasTehranPhoneStock(selected) && <TehranCashBadge />}
                           {n === 1 && <b className="stock-warn">تنها ۱ عدد باقیست!</b>}
                         </div>
@@ -848,10 +850,13 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
             {hasRealDiscount(selected.price, selected.oldPrice) && (
               <span className="card-old-price"><Price amount={selected.oldPrice!} /></span>
             )}
-            <div className="pp-price"><Price amount={selected.price} /></div>
+            <div className="pp-price">{showWarehousePrices && 'از '}<Price amount={selected.price} /></div>
           </div>
-          <button type="button" className="pp-mobile-add" onClick={() => handleAdd(selected, whButtons[0]!)}>
-            افزودن به سبد
+          <button type="button" className="pp-mobile-add" onClick={() => {
+            if (showWarehousePrices) document.getElementById('pp-warehouse-options')?.scrollIntoView({ block: 'center' });
+            else handleAdd(selected, whButtons[0]!);
+          }}>
+            {showWarehousePrices ? 'انتخاب انبار' : 'افزودن به سبد'}
           </button>
         </div>
       )}

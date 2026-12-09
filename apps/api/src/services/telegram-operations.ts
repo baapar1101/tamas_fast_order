@@ -13,6 +13,7 @@ import {
   type TelegramButton,
 } from './telegram.js';
 import { publishPriceListsToGroup, sendPriceListsToChat } from './price-list-telegram.js';
+import { sendKermanPriceReport } from './supplier-stock-report.js';
 import {
   handlePriceUpdateCallback,
   handlePriceUpdateDocument,
@@ -248,14 +249,19 @@ async function handleCommand(message: TelegramMessage, authorized: boolean): Pro
     await sendPriceListsToChat(message.chat.id, message.message_thread_id);
     return;
   }
+  if (command === '/kerman_prices') {
+    await sendKermanPriceReport(message.chat.id, message.message_thread_id);
+    return;
+  }
   if (command === '/publish_prices') {
     const result = await publishPriceListsToGroup();
     await sendTelegramMessage(message.chat.id, `📤 ${result.lists.toLocaleString('fa-IR')} لیست قیمت به «${escapeHtml(result.groupName)}» ارسال شد.`, undefined, message.message_thread_id);
     return;
   }
   await sendTelegramMessage(message.chat.id,
-    '🤖 <b>مدیریت تماس مارکت</b>\n\n/pending — مشتریان در انتظار تأیید\n/orders — آخرین سفارش‌ها\n/prices — لیست قیمت فعلی\n/publish_prices — ارسال لیست قیمت به گروه لیست قیمت\n/id — نمایش شناسه تلگرام\n\n📄 برای به‌روزرسانی قیمت و موجودی، فایل اکسل را همین‌جا بفرستید؛ اول پیش‌نمایش می‌آید و با «اعمال» ثبت می‌شود.',
-    [[{ text: '👥 مشتریان در انتظار', callbackData: 'tm1|list|users' }, { text: '📦 سفارش‌ها', callbackData: 'tm1|list|orders' }]],
+    '🤖 <b>مدیریت تماس مارکت</b>\n\n/pending — مشتریان در انتظار تأیید\n/orders — آخرین سفارش‌ها\n/prices — لیست قیمت فعلی\n/kerman_prices — کالاهای نیازمند قیمت‌گذاری دستی کرمان\n/publish_prices — ارسال لیست قیمت به گروه لیست قیمت\n/id — نمایش شناسه تلگرام\n\n📄 برای به‌روزرسانی قیمت و موجودی، فایل اکسل را همین‌جا بفرستید؛ اول پیش‌نمایش می‌آید و با «اعمال» ثبت می‌شود.',
+    [[{ text: '👥 مشتریان در انتظار', callbackData: 'tm1|list|users' }, { text: '📦 سفارش‌ها', callbackData: 'tm1|list|orders' }],
+      [{ text: 'قیمت‌گذاری دستی کرمان', callbackData: 'tm1|list|kerman-prices' }]],
     message.message_thread_id,
   );
 }
@@ -267,6 +273,7 @@ async function handleCallback(query: TelegramCallbackQuery, authorized: boolean)
   if (!authorized) return;
   if (query.data === 'tm1|list|users') return sendPendingCustomers(chatId, query.message?.message_thread_id);
   if (query.data === 'tm1|list|orders') return sendRecentOrders(chatId, query.message?.message_thread_id);
+  if (query.data === 'tm1|list|kerman-prices') return sendKermanPriceReport(chatId, query.message?.message_thread_id);
   if (query.data && isPriceUpdateCallback(query.data)) {
     return handlePriceUpdateCallback(chatId, query.message?.message_thread_id, query.data, query.from);
   }

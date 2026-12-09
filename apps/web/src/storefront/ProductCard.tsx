@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProductDTO, ProductGroupDTO, Warehouse } from '@tamas/shared';
-import { WAREHOUSE_LABELS, formatMoney, formatNumber, hasRealDiscount } from '@tamas/shared';
+import { WAREHOUSE_LABELS, formatMoney, formatNumber, hasRealDiscount, hasWarehousePriceDifference, warehouseUnitPrice } from '@tamas/shared';
 import { Price, ProductPrice } from '../components/Price';
 import { Icon } from '../components/Icon';
 import { isProductUnavailable, stockFor } from '../store/cart';
@@ -146,7 +146,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                     {hasRealDiscount(v.price, v.oldPrice) && (
                       <span className="card-old-price"><Price amount={v.oldPrice!} /></span>
                     )}
-                    <div className="card-price"><ProductPrice product={v} /></div>
+                    <div className="card-price">{canViewPrices && v.priced && hasWarehousePriceDifference(v) && 'از '}<ProductPrice product={v} /></div>
                   </div>}
 
                   {whButtonsV.length > 0 && (
@@ -160,6 +160,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                           <div key={wh} className={`warehouse-row${n === 1 ? ' urgent-stock' : ''}`}>
                             <div className="wh-details">
                               <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
+                              {canViewPrices && hasWarehousePriceDifference(v) && <Price amount={warehouseUnitPrice(v.price, v, wh)} />}
                               {wh === 'tehran' && hasTehranPhoneStock(v) && <TehranCashBadge />}
                             </div>
                             {qty > 0 ? (
@@ -292,7 +293,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
           {hasRealDiscount(selectedVariant.price, selectedVariant.oldPrice) && (
             <span className="card-old-price"><Price amount={selectedVariant.oldPrice!} /></span>
           )}
-          <div className="card-price"><ProductPrice product={selectedVariant} /></div>
+          <div className="card-price">{canViewPrices && selectedVariant.priced && hasWarehousePriceDifference(selectedVariant) && 'از '}<ProductPrice product={selectedVariant} /></div>
         </div>}
 
         {whButtons.length > 0 && (
@@ -306,6 +307,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                 <div key={wh} className={`warehouse-row${n === 1 ? ' urgent-stock' : ''}`}>
                   <div className="wh-details">
                     <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
+                    {canViewPrices && hasWarehousePriceDifference(selectedVariant) && <Price amount={warehouseUnitPrice(selectedVariant.price, selectedVariant, wh)} />}
                     {wh === 'tehran' && hasTehranPhoneStock(selectedVariant) && <TehranCashBadge />}
                     {n === 1 && (
                       <span className="wh-count">

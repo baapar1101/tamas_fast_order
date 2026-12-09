@@ -9,6 +9,8 @@ import {
   repricePaymentPlan,
   requiresManualPaymentInstructions,
   tehranWeekWindow,
+  hasWarehousePriceDifference,
+  warehouseUnitPrice,
 } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users, yaldaWalletRedemptions } from '../db/schema.js';
@@ -22,16 +24,16 @@ import { getFestivalState } from './festival.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileProducts } from './yalda-reward.js';
-import { flashSalePrice } from '@tamas/shared';
 import { allocateInventory, type InventoryQuantities } from './inventory-policy.js';
 import {
   blackFridayCashSelectionAllowed,
   cashOnlyDiscountSplit,
-  cashOnlyOriginalPrice,
   getPaymentTermsConfig,
   isTehranMobileCash,
+  orderLinePrices,
   quotePaymentTerms,
   selectPaymentPlan,
+  type PaymentTermsProductLine,
 } from './payment-terms.js';
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
@@ -134,8 +136,6 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
   // The daily timed sale is priced here, on the server, at the moment of ordering.
   const flashSale = await getFlashSaleConfig();
   const pricedAt = new Date();
-  const unitPrice = (product: { productId: string; price: number }) =>
-    flashSalePrice(flashSale, product.productId, product.price, pricedAt) ?? product.price;
 
   const walletPayment = input.paymentMethod?.trim() === 'wallet';
   if (walletPayment && input.paymentPlanId) {
@@ -189,6 +189,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     const nonMobile = paymentCampaign || walletPayment ? await yaldaNonMobileProducts(tx, byId) : new Set<string>();
     const campaignPaymentProducts = paymentCampaign ? await campaignPaymentEligibleProducts(tx, byId, paymentTermsConfig, nonMobile) : undefined;
     let subtotal = 0;
+    const paymentLines: PaymentTermsProductLine[] = [];
     const toInsert: Array<typeof orderItems.$inferInsert> = [];
     const stockUpdates: Array<{ id: number; warehouse: Warehouse; qty: number }> = [];
 
@@ -197,6 +198,11 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       if (!product) throw badRequest(`محصول «${line.productId}» دیگر موجود نیست.`);
       if (product.status !== 'active') throw conflict(`«${product.title}» در حال حاضر قابل سفارش نیست.`);
       if (campaignActive && !product.promotion) throw conflict(`«${product.title}» در فهرست فروش جشنواره نیست.`);
+      const prices = orderLinePrices(product, line.warehouse, flashSale, pricedAt);
+      paymentLines.push({ categoryId: product.categoryId, ...prices, qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
+        tehranMobileCash: isTehranMobileCash(product, line.warehouse, paymentTermsConfig),
+        campaignEligible: campaignPaymentProducts?.has(product.productId) });
+      subtotal += prices.price * line.qty;
 
       if (product.type === 'bundle' && product.bundleItems && Array.isArray(product.bundleItems)) {
         // Bundle stock validation
@@ -214,14 +220,13 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           stockUpdates.push({ id: part.id, warehouse: line.warehouse, qty: requiredQty });
         }
         // Add bundle itself to order line items (but stockUpdates only has parts)
-        subtotal += unitPrice(product) * line.qty;
         toInsert.push({
           orderId: 0,
           productId: product.productId,
           sku: product.sku,
           title: product.title,
           color: product.color,
-          price: unitPrice(product),
+          price: prices.price,
           costPrice: product.costPrice,
           qty: line.qty,
           warehouse: line.warehouse,
@@ -238,14 +243,13 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           );
         }
 
-        subtotal += unitPrice(product) * line.qty;
         toInsert.push({
           orderId: 0,
           productId: product.productId,
           sku: product.sku,
           title: product.title,
           color: product.color,
-          price: unitPrice(product),
+          price: prices.price,
           costPrice: product.costPrice,
           qty: line.qty,
           warehouse: line.warehouse,
@@ -263,13 +267,6 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     let paymentPlan: PaymentPlanQuote | null = null;
     let total = discountedSubtotal;
     let paymentInstructionsPending = false;
-    const paymentLines = lines.map((line) => {
-      const product = byId.get(line.productId)!;
-      return { categoryId: product.categoryId, price: unitPrice(product), qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
-        tehranMobileCash: isTehranMobileCash(product, line.warehouse, paymentTermsConfig),
-        campaignEligible: campaignPaymentProducts?.has(product.productId),
-        originalPrice: cashOnlyOriginalPrice(product, unitPrice(product)) };
-    });
     const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
     if (paymentLines.some((line) => line.tehranMobileCash) && (
       selectPaymentPlan(paymentQuote, input.paymentPlanId)?.kind !== 'cash'
@@ -644,6 +641,9 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       if ((!previous || addsUnits) && (product.deletedAt || product.status !== 'active')) {
         throw conflict(`محصول «${product.title}» در حال حاضر قابل افزودن به سفارش نیست.`);
       }
+      if (addsUnits && item.warehouse === 'site' && hasWarehousePriceDifference(product)) {
+        throw badRequest('این کالا در هر دو انبار موجود است. لطفاً انبار تهران یا کرمان را برای آن انتخاب کنید.');
+      }
       if (addsUnits && isTehranMobileCash(product, item.warehouse, paymentTermsConfig)
         && originalPlan?.kind !== 'cash' && !['cash', 'mobile-cash'].includes(order.paymentMethod ?? '')) {
         throw conflict('موبایل انبار تهران را در فاکتور نقدی جدا ثبت کنید.');
@@ -654,7 +654,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
         sku: previous?.sku ?? product.sku,
         title: previous?.title ?? product.title,
         color: previous?.color ?? product.color,
-        price: previous?.price ?? product.price,
+        price: previous?.price ?? warehouseUnitPrice(product.price, product, item.warehouse),
         costPrice: previous?.costPrice ?? product.costPrice,
         qty: item.qty,
         warehouse: item.warehouse,

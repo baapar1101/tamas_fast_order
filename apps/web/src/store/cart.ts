@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { applyCartHold, type CartHoldRules, type ProductDTO, type Warehouse } from '@tamas/shared';
+import { applyCartHold, warehouseUnitPrice, type CartHoldRules, type ProductDTO, type Warehouse } from '@tamas/shared';
 import { trackFunnel } from '../lib/funnel';
 
 export interface CartLine {
@@ -12,6 +12,7 @@ export interface CartLine {
   colorCode: string | null;
   imageUrl: string | null;
   price: number;
+  warehousePriced?: true;
   qty: number;
   warehouse: Warehouse;
   maxStock: number;
@@ -30,7 +31,7 @@ interface CartState {
   remove: (key: string) => void;
   /** Drops lines whose hold ran out and stamps lines saved before holds existed. */
   applyHold: (rules: CartHoldRules, now?: number) => CartLine[];
-  /** Fills in prices (by productId) for lines added while prices were withheld. */
+  /** Refreshes legacy and hidden prices by cart line (product and warehouse). */
   fillPrices: (prices: Record<string, number>) => void;
   clear: () => void;
 }
@@ -70,6 +71,7 @@ export const useCart = create<CartState>()(
         if (max < 1) return { ok: false, message: 'موجودی این انبار به اتمام رسیده است.' };
 
         const key = `${product.productId}::${warehouse}`;
+        const price = warehouseUnitPrice(product.price, product, warehouse);
         const lines = [...get().lines];
         const index = lines.findIndex((l) => l.key === key);
 
@@ -78,7 +80,7 @@ export const useCart = create<CartState>()(
           if (line.qty + qty > max) {
             return { ok: false, message: `حداکثر موجودی این انبار ${max} عدد است.` };
           }
-          lines[index] = { ...line, qty: line.qty + qty, price: product.price, maxStock: max };
+          lines[index] = { ...line, qty: line.qty + qty, price, warehousePriced: price > 0 ? true : undefined, maxStock: max };
         } else {
           lines.push({
             key,
@@ -89,7 +91,8 @@ export const useCart = create<CartState>()(
             imageUrl: product.imageUrl,
             // Price is snapshotted for display only; the server re-reads it at
             // checkout, so a stale cart can never set the price.
-            price: product.price,
+            price,
+            warehousePriced: price > 0 ? true : undefined,
             qty: Math.min(qty, max),
             warehouse,
             maxStock: max,
@@ -134,24 +137,23 @@ export const useCart = create<CartState>()(
 );
 
 /**
- * Lines added before the account was approved carry no price (the catalogue
- * withholds it). Only those take the given prices; a snapshot is display-only
- * anyway, since checkout re-reads every price on the server.
+ * Older carts and carts added before approval need a warehouse price. These
+ * prices are display-only, since checkout re-reads them on the server.
  */
 export function fillMissingPrices(lines: CartLine[], prices: Record<string, number>): { lines: CartLine[]; changed: boolean } {
   let changed = false;
   const next = lines.map((line) => {
-    const price = prices[line.productId];
-    if (line.price > 0 || !price || price <= 0) return line;
+    const price = prices[line.key];
+    if (line.warehousePriced || !price || price <= 0) return line;
     changed = true;
-    return { ...line, price };
+    return { ...line, price, warehousePriced: true as const };
   });
   return { lines: changed ? next : lines, changed };
 }
 
 /** Distinct product ids of lines still waiting for a price. */
 export function productIdsMissingPrice(lines: CartLine[]): string[] {
-  return [...new Set(lines.filter((line) => line.price <= 0).map((line) => line.productId))].sort();
+  return [...new Set(lines.filter((line) => !line.warehousePriced).map((line) => line.productId))].sort();
 }
 
 export const cartTotal = (lines: CartLine[]): number => lines.reduce((sum, l) => sum + l.price * l.qty, 0);

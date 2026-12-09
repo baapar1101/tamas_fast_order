@@ -9,6 +9,8 @@ import {
   isValidPhone,
   normalizePhone,
   toAsciiDigits,
+  hasWarehousePriceDifference,
+  warehouseUnitPrice,
   type OrderDTO,
   type PaymentMethodConfig,
   type PaymentPlanQuote,
@@ -224,7 +226,7 @@ export function addCartLine(
     color: product.color?.slice(0, 80) ?? null,
     colorCode: product.colorCode?.slice(0, 40) ?? null,
     imageUrl: product.imageUrl?.slice(0, 1000) ?? null,
-    price: Math.max(0, Math.round(product.price)),
+    price: Math.max(0, warehouseUnitPrice(product.price, product, warehouse)),
     qty: Math.max(1, nextQty),
     warehouse,
     maxStock,
@@ -391,8 +393,12 @@ export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSe
   lines.push('');
   if (!all.length) lines.push('این کالا در حال حاضر موجود نیست.');
   for (const variant of all.slice(0, 15)) {
-    const price = canSeePrices && variant.price > 0 ? ` — ${money(variant.price)}` : '';
-    lines.push(`• ${escapeHtml(variant.color || 'بدون رنگ')}${price}`);
+    const prices = canSeePrices && variant.price > 0
+      ? hasWarehousePriceDifference(variant)
+        ? ` — ${orderableWarehouses(variant).map((warehouse) => `${warehouseLabel(warehouse)} ${money(warehouseUnitPrice(variant.price, variant, warehouse))}`).join(' · ')}`
+        : ` — ${money(variant.price)}`
+      : '';
+    lines.push(`• ${escapeHtml(variant.color || 'بدون رنگ')}${prices}`);
   }
   if (!canSeePrices) lines.push('', '🔒 قیمت‌های همکاری پس از ورود و تأیید حساب نمایش داده می‌شوند.');
   return lines.join('\n');

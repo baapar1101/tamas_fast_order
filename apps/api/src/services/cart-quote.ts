@@ -1,9 +1,9 @@
 import { and, inArray, isNull } from 'drizzle-orm';
-import { flashSalePrice, paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
+import { paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
-import { cashOnlyOriginalPrice, getPaymentTermsConfig, isTehranMobileCash, quotePaymentTerms } from './payment-terms.js';
+import { getPaymentTermsConfig, isTehranMobileCash, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
@@ -39,6 +39,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     sellType: products.sellType,
     ribbon: products.ribbon,
     status: products.status,
+    kermanStock: products.kermanStock,
     tehranStock: products.tehranStock,
   }).from(products).where(and(inArray(products.productId, ids), isNull(products.deletedAt)));
   if (rows.length !== ids.length || rows.some((row) => row.status !== 'active')) {
@@ -63,12 +64,10 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
   const byId = new Map(rows.map((row) => [row.productId, row]));
   const paymentLines = items.map((item) => {
     const row = byId.get(item.productId)!;
-    const price = flashSalePrice(flashSale, row.productId, row.price, now) ?? row.price;
     return {
       productId: row.productId,
       categoryId: row.categoryId,
-      price,
-      originalPrice: cashOnlyOriginalPrice(row, price),
+      ...orderLinePrices(row, item.warehouse, flashSale, now),
       qty: item.qty,
       sellType: row.sellType,
       ribbon: row.ribbon,

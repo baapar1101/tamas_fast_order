@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
-import type { ProductDTO } from '@tamas/shared';
+import { WAREHOUSES, warehouseUnitPrice, type ProductDTO } from '@tamas/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { productIdsMissingPrice, useCart } from '../store/cart';
 
 /**
  * Mounted once in the app. Guests and accounts awaiting approval may fill a
- * cart, but the catalogue sends them no prices, so those lines hold 0. Once the
- * viewer may see prices, fetch them for just those lines.
+ * cart, but the catalogue sends them no prices. Once approved, fetch prices
+ * for those and for any cart lines saved before warehouse pricing.
  */
 export function CartPriceSync() {
   const canViewPrices = useAuth((state) => Boolean(state.user?.isActive));
@@ -18,13 +18,15 @@ export function CartPriceSync() {
     void Promise.all(missing.split(',').map(async (productId) => {
       try {
         const { product } = await api.get<{ product: ProductDTO }>(`/catalog/products/${encodeURIComponent(productId)}`, undefined, controller.signal);
-        return [productId, product.price] as const;
+        return WAREHOUSES.map((warehouse) => [
+          `${productId}::${warehouse}`, warehouseUnitPrice(product.price, product, warehouse),
+        ] as const);
       } catch {
-        return null; // Removed or unavailable: checkout reports it with the server's own message.
+        return []; // Removed or unavailable: checkout reports it with the server's own message.
       }
     })).then((entries) => {
       if (controller.signal.aborted) return;
-      useCart.getState().fillPrices(Object.fromEntries(entries.filter((entry) => entry !== null)));
+      useCart.getState().fillPrices(Object.fromEntries(entries.flat()));
     });
     return () => controller.abort();
   }, [canViewPrices, missing]);

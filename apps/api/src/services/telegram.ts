@@ -492,6 +492,7 @@ export async function configureTelegramWebhook(webhookUrl: string): Promise<{ en
       { command: 'pending', description: 'مشتریان در انتظار تأیید' },
       { command: 'orders', description: 'آخرین سفارش‌ها' },
       { command: 'prices', description: 'لیست قیمت فعلی' },
+      { command: 'kerman_prices', description: 'گزارش قیمت‌گذاری دستی کرمان' },
       { command: 'publish_prices', description: 'ارسال لیست قیمت به گروه لیست قیمت' },
       { command: 'id', description: 'نمایش شناسه تلگرام من' },
     ],
