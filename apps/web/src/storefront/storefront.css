@@ -706,15 +706,6 @@
   border-block-start: 1px solid var(--tamas-border);
 }
 
-.festival-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-2);
-  margin-block-end: var(--ds-space-3);
-  scroll-margin-block-start: var(--ds-space-4);
-}
-
 .festival-filter {
   min-height: var(--ds-control-h-md);
   padding-inline: var(--ds-space-3);
@@ -874,6 +865,7 @@
 .main-content {
   padding: var(--ds-space-6);
   min-width: 0;
+  scroll-margin-block-start: var(--ds-space-4);
 }
 
 .toolbar {
@@ -3191,10 +3183,6 @@
   /* layout (products grid) is visible ONLY in home and search */
   main.container:not([data-mobile-tab="home"]):not([data-mobile-tab="search"]) .layout {
     display: none !important;
-  }
-
-  main.container:not([data-mobile-tab="home"]):not([data-mobile-tab="search"]) .festival-filters {
-    display: none;
   }
 
   /* categories tab */

@@ -39,16 +39,11 @@ const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
   best_selling: 'پرفروش‌ترین',
 };
 
-const FESTIVAL_FILTERS = [
-  ['all', 'همهٔ کالاهای جشنواره'],
-  ['cash', 'نقدی'],
-  ['cheque', 'چکی'],
-  ['weekly', 'هفتگی'],
-] as const;
+const FESTIVAL_FILTERS = ['all', 'cash', 'cheque', 'weekly'] as const;
 const INITIAL_BRAND_COUNT = 6;
 
 function festivalFilterFromUrl(value: string | null): CatalogFilters['festival'] {
-  return FESTIVAL_FILTERS.find(([key]) => key === value)?.[0];
+  return FESTIVAL_FILTERS.find((key) => key === value);
 }
 
 const FALLBACK_HERO_SLIDES: StorefrontSlide[] = [
@@ -223,7 +218,7 @@ export function StorefrontPage() {
   const [authStep, setAuthStep] = useState<'phone' | 'profile'>('phone');
   const [preview, setPreview] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const festivalFiltersRef = useRef<HTMLDivElement>(null);
+  const productResultsRef = useRef<HTMLElement>(null);
   const categoryTrackRef = useRef<HTMLDivElement>(null);
   const [categoryArrows, setCategoryArrows] = useState({ left: false, right: false });
   const [brandsCollapsed, setBrandsCollapsed] = useState(false);
@@ -334,7 +329,7 @@ export function StorefrontPage() {
   function openFestival() {
     resetProductFilters();
     setFestivalFilter('all');
-    festivalFiltersRef.current?.scrollIntoView({ block: 'start' });
+    productResultsRef.current?.scrollIntoView({ block: 'start' });
   }
 
 
@@ -601,19 +596,6 @@ export function StorefrontPage() {
           )}
         </div>
 
-        {bootstrap.data && (
-          <div ref={festivalFiltersRef} className="festival-filters" role="group" aria-label={festivalOffer ? 'فیلترهای جشنواره' : 'فیلترهای کالا'}>
-            {festivalOffer ? FESTIVAL_FILTERS.map(([value, label]) => (
-              <button key={value} type="button" className="festival-filter" aria-pressed={festivalFilter === value}
-                onClick={() => setFestivalFilter(festivalFilter === value ? undefined : value)}>{label}</button>
-            )) : (
-              <button type="button" className="festival-filter" aria-pressed={!hasProductFilters} onClick={resetProductFilters}>
-                همه کالاها
-              </button>
-            )}
-          </div>
-        )}
-
         {/* 3-Column Layout Grid */}
         <div className={viewMode === 'grid' ? 'layout layout--grid' : 'layout'}>
           {/* Sidebar (Right Column in RTL) */}
@@ -676,7 +658,7 @@ export function StorefrontPage() {
           </aside>
 
           {/* Main Content (Center Column) */}
-          <section className="main-content">
+          <section ref={productResultsRef} className="main-content">
             <div className="toolbar" aria-label="کنترل نمایش محصولات">
               <div className="toolbar-head">
                 <div className="toolbar-result">
