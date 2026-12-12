@@ -21,6 +21,40 @@ import './yalda.css';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
+function YaldaHeroVideo() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const visibleFraction = 0.5;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry || entry.intersectionRatio < visibleFraction) return;
+      observer.disconnect();
+      // Browsers that block inline playback can still show the final frame as a poster.
+      void video.play().catch(() => {});
+    }, { threshold: visibleFraction });
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <video
+      ref={videoRef}
+      className="yalda-hero-video"
+      src="/assets/slides/yalda-1405-motion.mp4"
+      poster="/assets/slides/yalda-1405-motion-poster.webp"
+      width={768}
+      height={768}
+      muted
+      playsInline
+      preload="none"
+      aria-hidden="true"
+    />
+  );
+}
+
 function useClock(campaign: PointsCampaignShowcase) {
   const [skew] = useState(() => Date.parse(campaign.serverTime) - Date.now());
   const [now, setNow] = useState(() => Date.now() + skew);
@@ -235,6 +269,7 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
   const yalda = yaldaOnly || campaign?.theme === 'yalda-1405';
   const campaignPath = yalda ? YALDA_PATH : POINTS_CAMPAIGN_PATH;
   const running = campaign?.phase === 'running';
+  const showYaldaVideo = yalda && running;
   const lotteryRule = campaign?.lotteryMode === 'weighted-active-customers' ? YALDA_LOTTERY_RULE
     : campaign?.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE;
   useLivePointsCampaign(campaign?.phase === 'running');
@@ -254,27 +289,31 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
         <LandingHeader onLogin={() => setAuthOpen(true)} />
         <main>
           <section className={cn('campaign-hero relative overflow-hidden pb-10 text-white md:pb-14 md:pt-32',
-            yalda ? 'pt-36' : 'bg-gradient-to-l from-[#3b0764] via-[#581c87] to-[#7f1d1d] pt-28')}>
+            yalda ? 'pt-36' : 'bg-gradient-to-l from-[#3b0764] via-[#581c87] to-[#7f1d1d] pt-28',
+            showYaldaVideo && 'yalda-hero--motion')}>
             {!yalda && <div className="pointer-events-none absolute -end-24 -top-24 size-96 rounded-full bg-fuchsia-400/20 blur-3xl" />}
             {!yalda && <div className="pointer-events-none absolute -bottom-32 -start-20 size-80 rounded-full bg-rose-500/20 blur-3xl" />}
-            <div className={cn('campaign-hero-inner relative mx-auto flex max-w-7xl flex-col px-4',
+            <div className={cn('campaign-hero-inner relative mx-auto max-w-7xl px-4', !showYaldaVideo && 'flex flex-col',
               !yalda && 'items-center gap-8 text-center md:flex-row md:justify-between md:text-start')}>
-              <div className={cn('flex flex-col', yalda ? 'items-start' : 'items-center md:items-start')}>
-                {campaign && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-                    {campaign.phase === 'running' ? <><span className="campaign-live-dot size-2 rounded-full bg-amber-300" /> در حال برگزاری</>
-                      : campaign.phase === 'upcoming' ? `شروع: ${formatMoment(campaign.startsAt)}`
-                        : campaign.phase === 'ended' ? 'کمپین به پایان رسید' : 'به‌زودی'}
-                  </span>
-                )}
-                <h1 className={cn('mt-4 font-black', !yalda && 'text-3xl leading-tight md:text-5xl')}>{campaign?.title ?? (yalda ? 'یلدای تماس مارکت' : 'کمپین امتیاز')}</h1>
-                {campaign?.subtitle && <p className="mt-3 max-w-xl text-sm leading-7 text-violet-50/90 md:text-base">{campaign.subtitle}</p>}
-                {campaign?.endsAt && campaign.phase !== 'ended' && (
-                  <p className="mt-2 text-sm text-violet-100/80">پایان: {formatMoment(campaign.endsAt)}</p>
-                )}
-                {yalda && running && <a className="yalda-shop-link" href="#campaign-products">مشاهدهٔ کالاهای یلدا</a>}
+              <div className={showYaldaVideo ? 'yalda-hero-copy' : 'contents'}>
+                <div className={cn('flex flex-col', yalda ? 'items-start' : 'items-center md:items-start')}>
+                  {campaign && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
+                      {campaign.phase === 'running' ? <><span className="campaign-live-dot size-2 rounded-full bg-amber-300" /> در حال برگزاری</>
+                        : campaign.phase === 'upcoming' ? `شروع: ${formatMoment(campaign.startsAt)}`
+                          : campaign.phase === 'ended' ? 'کمپین به پایان رسید' : 'به‌زودی'}
+                    </span>
+                  )}
+                  <h1 className={cn('mt-4 font-black', !yalda && 'text-3xl leading-tight md:text-5xl')}>{campaign?.title ?? (yalda ? 'یلدای تماس مارکت' : 'کمپین امتیاز')}</h1>
+                  {campaign?.subtitle && <p className="mt-3 max-w-xl text-sm leading-7 text-violet-50/90 md:text-base">{campaign.subtitle}</p>}
+                  {campaign?.endsAt && campaign.phase !== 'ended' && (
+                    <p className="mt-2 text-sm text-violet-100/80">پایان: {formatMoment(campaign.endsAt)}</p>
+                  )}
+                  {showYaldaVideo && <a className="yalda-shop-link" href="#campaign-products">مشاهدهٔ کالاهای یلدا</a>}
+                </div>
+                {campaign && <Countdown campaign={campaign} />}
               </div>
-              {campaign && <Countdown campaign={campaign} />}
+              {showYaldaVideo && <YaldaHeroVideo />}
             </div>
           </section>
 

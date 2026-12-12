@@ -89,3 +89,43 @@
     padding-inline: var(--ds-space-2);
   }
 }
+
+.yalda-page .campaign-hero.yalda-hero--motion {
+  background: radial-gradient(ellipse at 18% 20%, #672036, transparent 64%), #2d0b15;
+}
+
+.yalda-page .yalda-hero--motion .campaign-hero-inner {
+  display: flex;
+}
+
+.yalda-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+}
+
+.yalda-hero-video {
+  display: block;
+  align-self: center;
+  inline-size: 100%;
+  block-size: auto;
+  max-inline-size: 27rem;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #faf8f7;
+  border: 1px solid rgb(255 226 181 / 42%);
+  border-radius: var(--ds-radius-xl);
+}
+
+@media (min-width: 768px) {
+  .yalda-page .yalda-hero--motion .campaign-hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    align-items: center;
+    column-gap: clamp(2rem, 6vw, 5rem);
+  }
+
+  .yalda-hero-video {
+    justify-self: end;
+  }
+}
