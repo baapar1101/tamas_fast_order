@@ -107,6 +107,8 @@ export function StorefrontPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const observedUrlRef = useRef(searchParams.toString());
+  const bootstrap = useBootstrap();
+  const festivalOffer = bootstrap.data?.festivalOffer;
 
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [category, setCategory] = useState<string | null>(searchParams.get('cat') || null);
@@ -114,6 +116,9 @@ export function StorefrontPage() {
   const [promotion, setPromotion] = useState(searchParams.get('promo') === '1');
   const [basketOnly, setBasketOnly] = useState(searchParams.get('basket') === '1' || searchParams.get('credit') === '1');
   const [festivalFilter, setFestivalFilter] = useState(() => festivalFilterFromUrl(searchParams.get('festival')));
+  const effectiveFestivalFilter = festivalOffer ? festivalFilter : undefined;
+  const urlFestivalFilter = bootstrap.data ? effectiveFestivalFilter : festivalFilter;
+  const hasProductFilters = Boolean(search || category || brands.length || promotion || basketOnly || effectiveFestivalFilter);
   const [sort, setSort] = useState<CatalogFilters['sort']>((searchParams.get('sort') as CatalogFilters['sort']) || 'featured');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>((searchParams.get('view') as 'list' | 'grid') || 'grid');
   const [mobileTab, setMobileTab] = useState<MobileAppTab>(() => (
@@ -145,7 +150,7 @@ export function StorefrontPage() {
     if (promotion) params.set('promo', '1'); else params.delete('promo');
     params.delete('blackFriday');
     if (basketOnly) params.set('basket', '1'); else params.delete('basket');
-    if (festivalFilter) params.set('festival', festivalFilter); else params.delete('festival');
+    if (urlFestivalFilter) params.set('festival', urlFestivalFilter); else params.delete('festival');
     params.delete('credit');
     // Legacy links: stock is always enforced and the list loads endlessly.
     params.delete('stock');
@@ -157,7 +162,7 @@ export function StorefrontPage() {
     if (params.toString() !== searchParams.toString()) {
       setSearchParams(params, { replace: true });
     }
-  }, [search, category, brandsStr, promotion, basketOnly, festivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
+  }, [search, category, brandsStr, promotion, basketOnly, urlFestivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (searchParams.toString() === observedUrlRef.current) return;
@@ -215,7 +220,6 @@ export function StorefrontPage() {
   const [expandedBrandCategory, setExpandedBrandCategory] = useState<string | null>();
 
   const debouncedSearch = useDebounced(search);
-  const bootstrap = useBootstrap();
   const shopCategories = bootstrap.data?.categories;
   const syncCategoryArrows = useCallback(() => {
     const track = categoryTrackRef.current;
@@ -247,8 +251,6 @@ export function StorefrontPage() {
     if (track) track.scrollBy({ left: track.clientWidth * 0.8 * direction });
   }
 
-  const festivalOffer = bootstrap.data?.festivalOffer;
-  const effectiveFestivalFilter = festivalOffer === null ? undefined : festivalFilter;
   const filters: CatalogFilters = useMemo(
     () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, festival: effectiveFestivalFilter, sort }),
     [debouncedSearch, category, brands, promotion, basketOnly, effectiveFestivalFilter, sort],
@@ -308,12 +310,17 @@ export function StorefrontPage() {
   const showBrandMore = visibleBrands.some((brand, index) => index >= INITIAL_BRAND_COUNT && !brands.includes(brand.name));
   const activeFestivalSlide = festivalOffer?.slideIds.includes(heroSlides[activeSlide]?.id ?? -1);
 
-  function openFestival() {
+  function resetProductFilters() {
     setSearch('');
     setCategory(null);
     setBrands([]);
     setPromotion(false);
     setBasketOnly(false);
+    setFestivalFilter(undefined);
+  }
+
+  function openFestival() {
+    resetProductFilters();
     setFestivalFilter('all');
     festivalFiltersRef.current?.scrollIntoView({ block: 'start' });
   }
@@ -582,12 +589,16 @@ export function StorefrontPage() {
           )}
         </div>
 
-        {festivalOffer && (
-          <div ref={festivalFiltersRef} className="festival-filters" role="group" aria-label="فیلترهای جشنواره">
-            {FESTIVAL_FILTERS.map(([value, label]) => (
+        {bootstrap.data && (
+          <div ref={festivalFiltersRef} className="festival-filters" role="group" aria-label={festivalOffer ? 'فیلترهای جشنواره' : 'فیلترهای کالا'}>
+            {festivalOffer ? FESTIVAL_FILTERS.map(([value, label]) => (
               <button key={value} type="button" className="festival-filter" aria-pressed={festivalFilter === value}
                 onClick={() => setFestivalFilter(festivalFilter === value ? undefined : value)}>{label}</button>
-            ))}
+            )) : (
+              <button type="button" className="festival-filter" aria-pressed={!hasProductFilters} onClick={resetProductFilters}>
+                همه کالاها
+              </button>
+            )}
           </div>
         )}
 
@@ -653,18 +664,11 @@ export function StorefrontPage() {
                   <strong>{formatNumber(total)}</strong>
                   <span>کالا پیدا شد</span>
                 </div>
-                {(brands.length > 0 || category || promotion || basketOnly || effectiveFestivalFilter || search) && (
+                {hasProductFilters && (
                   <button
                     type="button"
                     className="btn sm toolbar-reset"
-                    onClick={() => {
-                      setSearch('');
-                      setCategory(null);
-                      setBrands([]);
-                      setPromotion(false);
-                      setBasketOnly(false);
-                      setFestivalFilter(undefined);
-                    }}
+                    onClick={resetProductFilters}
                   >
                     پاک‌کردن فیلترها
                   </button>
