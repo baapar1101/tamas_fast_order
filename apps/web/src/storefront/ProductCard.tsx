@@ -13,7 +13,7 @@ import { ProductImageGallery } from './ProductImageGallery';
 import { faText } from '../lib/text';
 import { useFavorites } from '../store/favorites';
 import { StorefrontArtwork } from './StorefrontArtwork';
-import { hasTehranPhoneStock, SupplierDispatchBadge, TehranCashBadge } from './SupplierDispatchBadge';
+import { hasMobileWarehouseStock, MobileWarehousePaymentBadge, SupplierDispatchBadge } from './SupplierDispatchBadge';
 
 import type { CartLine } from '../store/cart';
 import { PointsBadge } from './pointsCampaign';
@@ -121,7 +121,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             {displayVariants.map((v) => {
               const whButtonsV = getWarehouseButtons(v);
               const unavailable = isProductUnavailable(v);
-              const types = hasTehranPhoneStock(v) && v.kermanStock === 0 ? [] : sellTypes(v.sellType);
+              const types = hasMobileWarehouseStock(v) ? [] : sellTypes(v.sellType);
               return (
                 <div key={v.productId} className="variant">
                   <div className="variant-info">
@@ -161,7 +161,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                             <div className="wh-details">
                               <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
                               {canViewPrices && hasWarehousePriceDifference(v) && <Price amount={warehouseUnitPrice(v.price, v, wh)} />}
-                              {wh === 'tehran' && hasTehranPhoneStock(v) && <TehranCashBadge />}
+                              <MobileWarehousePaymentBadge product={v} warehouse={wh} />
                             </div>
                             {qty > 0 ? (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--tamas-surface)', border: 'var(--tamas-border-w, 1px) solid var(--tamas-border)', borderRadius: 'var(--tamas-radius-pill, 980px)', padding: "2px var(--ds-space-1)" }}>
@@ -279,7 +279,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(selectedVariant.discount)}</span>}
             <PointsBadge points={selectedVariant.campaignPoints} />
             <SupplierDispatchBadge product={selectedVariant} />
-            {!(hasTehranPhoneStock(selectedVariant) && selectedVariant.kermanStock === 0) && sellTypes(selectedVariant.sellType).map((t) => (
+            {!hasMobileWarehouseStock(selectedVariant) && sellTypes(selectedVariant.sellType).map((t) => (
               <span key={t.label} className="sell-badge">
                 {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}
               </span>
@@ -308,7 +308,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                   <div className="wh-details">
                     <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
                     {canViewPrices && hasWarehousePriceDifference(selectedVariant) && <Price amount={warehouseUnitPrice(selectedVariant.price, selectedVariant, wh)} />}
-                    {wh === 'tehran' && hasTehranPhoneStock(selectedVariant) && <TehranCashBadge />}
+                    <MobileWarehousePaymentBadge product={selectedVariant} warehouse={wh} />
                     {n === 1 && (
                       <span className="wh-count">
                         <b className="stock-warn">تنها ۱ عدد باقیست!</b>

@@ -1,4 +1,4 @@
-import { isPhoneProduct, type ProductDTO } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, isPhoneProduct, settlementPolicyFromSellType, type ProductDTO, type Warehouse } from '@tamas/shared';
 import { StorefrontArtwork } from './StorefrontArtwork';
 
 export function SupplierDispatchBadge({ product }: { product: ProductDTO }) {
@@ -12,9 +12,21 @@ export function SupplierDispatchBadge({ product }: { product: ProductDTO }) {
 }
 
 export function hasTehranPhoneStock(product: ProductDTO): boolean {
-  return product.status === 'active' && product.priced && product.tehranStock > 0 && isPhoneProduct(product);
+  return product.tehranStock > 0 && hasMobileWarehouseStock(product);
 }
 
-export function TehranCashBadge() {
-  return <span className="sell-badge"><StorefrontArtwork name="cash" size={22} /> فقط نقدی</span>;
+export function hasMobileWarehouseStock(product: ProductDTO): boolean {
+  return product.status === 'active' && product.priced && (product.kermanStock > 0 || product.tehranStock > 0) && isPhoneProduct(product);
+}
+
+export function MobileWarehousePaymentBadge({ product, warehouse }: { product: ProductDTO; warehouse: Warehouse }) {
+  if (warehouse === 'site' || !hasMobileWarehouseStock(product)) return null;
+  const cashOnly = warehouse === 'tehran' || product.ribbon === BLACK_FRIDAY_RIBBON
+    || settlementPolicyFromSellType(product.sellType) === 'cash_only';
+  return (
+    <span className="sell-badge">
+      <StorefrontArtwork name={cashOnly ? 'cash' : 'credit'} size={22} />
+      {cashOnly ? 'فقط نقدی' : 'نقدی و اعتباری'}
+    </span>
+  );
 }

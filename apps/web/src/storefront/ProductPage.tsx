@@ -1,5 +1,5 @@
 import { StorefrontArtwork, type StorefrontArtworkName } from './StorefrontArtwork';
-import { hasTehranPhoneStock, SupplierDispatchBadge, TehranCashBadge } from './SupplierDispatchBadge';
+import { hasMobileWarehouseStock, hasTehranPhoneStock, MobileWarehousePaymentBadge, SupplierDispatchBadge } from './SupplierDispatchBadge';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -677,11 +677,11 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                   const qty = lines.find((l) => l.key === cartKey)?.qty ?? 0;
                   return (
                     <div key={wh} className="pp-wh">
-                      {whButtons.length > 1 || n === 1 || (wh === 'tehran' && hasTehranPhoneStock(selected)) ? (
+                      {whButtons.length > 1 || n === 1 || hasMobileWarehouseStock(selected) ? (
                         <div className="pp-wh-head">
                           <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
                           {showWarehousePrices && <Price amount={warehouseUnitPrice(selected.price, selected, wh)} />}
-                          {wh === 'tehran' && hasTehranPhoneStock(selected) && <TehranCashBadge />}
+                          <MobileWarehousePaymentBadge product={selected} warehouse={wh} />
                           {n === 1 && <b className="stock-warn">تنها ۱ عدد باقیست!</b>}
                         </div>
                       ) : null}
