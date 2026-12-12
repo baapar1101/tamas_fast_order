@@ -43,7 +43,7 @@ function YaldaHeroVideo() {
     <video
       ref={videoRef}
       className="yalda-hero-video"
-      src="/assets/slides/yalda-1405-motion.mp4"
+      src="/assets/slides/yalda-1405-motion.mp4?v=1405"
       poster="/assets/slides/yalda-1405-motion-poster.webp"
       width={768}
       height={768}
