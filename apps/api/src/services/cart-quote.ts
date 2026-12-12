@@ -3,7 +3,7 @@ import { paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuo
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
-import { getPaymentTermsConfig, isTehranMobileCash, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
+import { getPaymentTermsConfig, isTehranMobileCash, lineWarehouse, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
@@ -73,6 +73,8 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
       ribbon: row.ribbon,
       campaignEligible: campaignEligible?.has(row.productId),
       tehranMobileCash: isTehranMobileCash(row, item.warehouse, config),
+      brandId: row.brandId,
+      warehouse: lineWarehouse(row, item.warehouse),
     };
   });
   const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);

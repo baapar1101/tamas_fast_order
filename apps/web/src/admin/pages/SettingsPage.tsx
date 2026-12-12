@@ -16,6 +16,7 @@ import {
   PAYMENT_TERMS_SETTING_KEY,
   parseCustomerDiscountConfig,
   parsePaymentRoutingConfig,
+  type BrandDTO,
   type CategoryDTO,
   type PaymentAccountConfig,
 } from '@tamas/shared';
@@ -242,6 +243,11 @@ export function SettingsPage() {
   const categories = useQuery({
     queryKey: ['catalog', 'categories', 'payment-terms'],
     queryFn: () => api.get<{ categories: CategoryDTO[] }>('/catalog/categories'),
+  });
+
+  const brands = useQuery({
+    queryKey: ['catalog', 'brands', 'payment-terms'],
+    queryFn: () => api.get<{ brands: BrandDTO[] }>('/catalog/brands'),
   });
 
   const crmStats = useQuery({
@@ -539,6 +545,7 @@ export function SettingsPage() {
         <PaymentTermsSettings
           value={form[PAYMENT_TERMS_SETTING_KEY]}
           categories={categories.data?.categories ?? []}
+          brands={brands.data?.brands ?? []}
           onChange={(newValue) => setForm((current) => ({ ...current, [PAYMENT_TERMS_SETTING_KEY]: newValue }))}
           onSave={() => save.mutate(form)}
           isSaving={save.isPending}

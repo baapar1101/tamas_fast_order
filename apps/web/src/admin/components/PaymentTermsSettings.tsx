@@ -1,15 +1,18 @@
 import type {
   AccessoryPaymentRule,
+  BrandDTO,
   CategoryDTO,
   MobilePaymentRule,
   PaymentTermsConfig,
 } from '@tamas/shared';
 import { parsePaymentTermsConfig } from '@tamas/shared';
+import { TamasPayTermsSettings } from './TamasPayTermsSettings';
 import './payment-settings.css';
 
 interface Props {
   value: string | undefined;
   categories: CategoryDTO[];
+  brands: BrandDTO[];
   onChange: (value: string) => void;
   onSave: () => void;
   isSaving: boolean;
@@ -33,7 +36,7 @@ const parseInstallments = (value: string) => value
     percent: part === '-' || part === 'اختیاری' ? null : numeric(part),
   }));
 
-export function PaymentTermsSettings({ value, categories, onChange, onSave, isSaving }: Props) {
+export function PaymentTermsSettings({ value, categories, brands, onChange, onSave, isSaving }: Props) {
   const config = parsePaymentTermsConfig(value);
   const update = (next: PaymentTermsConfig) => onChange(JSON.stringify(next));
   const updateAccessoryRule = (id: string, patch: Partial<AccessoryPaymentRule>) => update({
@@ -96,6 +99,11 @@ export function PaymentTermsSettings({ value, categories, onChange, onSave, isSa
           </div>
         </div>
       </section>
+
+      <TamasPayTermsSettings config={config} categories={categories} brands={brands} update={update} />
+      <div className="flex justify-end">
+        <button type="button" className="a-btn a-btn--primary" disabled={isSaving} aria-busy={isSaving || undefined} onClick={onSave}>{isSaving ? 'در حال ذخیره…' : 'ذخیره شرایط پرداخت'}</button>
+      </div>
 
       <section className="a-card">
         <div className="a-card-head a-card-head--split">

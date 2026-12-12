@@ -1,3 +1,5 @@
+import { chequeAmounts, chequeUpfrontAmount, roundedChequeAmount, roundedPercent } from './payment-math.js';
+import { parseTamasPayTerms, type TamasPayTerms } from './tamas-pay-terms.js';
 export const PAYMENT_TERMS_SETTING_KEY = 'PAYMENT_TERMS_CONFIG';
 
 export type PaymentAudience = 'accessory' | 'mobile';
@@ -59,6 +61,8 @@ export interface PaymentTermsConfig {
     dailyAccountInstructions: string;
     rules: MobilePaymentRule[];
   };
+  /** When enabled, credit terms come from this category/brand/warehouse table instead of the rules above. */
+  tamasPay?: TamasPayTerms;
 }
 
 export interface PaymentScheduleItem {
@@ -301,6 +305,7 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
           : [],
       })),
     },
+    tamasPay: parseTamasPayTerms(parsed.tamasPay),
   };
 }
 
@@ -329,30 +334,9 @@ export function settlementPolicyFromSellType(sellType: string | null | undefined
   return 'unrestricted';
 }
 
-const roundedPercent = (amount: number, percent: number): number => Math.round(amount * percent / 100);
-const roundedChequeAmount = (amount: number): number => Math.max(0, Math.round(amount / 10_000) * 10_000);
-
 function paymentPlanTotal(baseAmount: number, kind: PaymentPlanQuote['kind'], discountPercent: number, serviceFeePercent: number): number {
   const total = baseAmount - roundedPercent(baseAmount, discountPercent) + roundedPercent(baseAmount, serviceFeePercent);
   return kind === 'cheque' && total !== baseAmount ? roundedChequeAmount(total) : total;
-}
-
-function chequeUpfrontAmount(total: number, percent: number): number {
-  if (percent === 100) return total;
-  return Math.min(total, roundedChequeAmount(roundedPercent(total, percent)));
-}
-
-/** Distribute rounded currency units without ever creating money by rounding
- * each cheque independently. The final cheque also owns any small remainder. */
-function chequeAmounts(total: number, count: number): number[] {
-  if (count <= 0) return [];
-  const units = Math.floor(Math.max(0, total) / 10_000);
-  const regularUnits = Math.floor(units / count);
-  const extraUnits = units % count;
-  return Array.from({ length: count }, (_, index) => (
-    (regularUnits + (index < extraUnits ? 1 : 0)) * 10_000
-    + (index === count - 1 ? Math.max(0, total) % 10_000 : 0)
-  ));
 }
 
 export function buildPaymentTermsQuote(

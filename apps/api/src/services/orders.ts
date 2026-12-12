@@ -30,6 +30,7 @@ import {
   cashOnlyDiscountSplit,
   getPaymentTermsConfig,
   isTehranMobileCash,
+  lineWarehouse,
   orderLinePrices,
   quotePaymentTerms,
   selectPaymentPlan,
@@ -201,6 +202,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       const prices = orderLinePrices(product, line.warehouse, flashSale, pricedAt);
       paymentLines.push({ categoryId: product.categoryId, ...prices, qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
         tehranMobileCash: isTehranMobileCash(product, line.warehouse, paymentTermsConfig),
+        brandId: product.brandId, warehouse: lineWarehouse(product, line.warehouse),
         campaignEligible: campaignPaymentProducts?.has(product.productId) });
       subtotal += prices.price * line.qty;
 

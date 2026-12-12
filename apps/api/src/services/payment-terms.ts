@@ -4,18 +4,21 @@ import {
   PAYMENT_TERMS_SETTING_KEY,
   buildPaymentTermsQuote,
   buildRestrictedPaymentTermsQuote,
+  buildTamasPayQuote,
   combineAlignedPaymentPlans,
   flashSalePrice,
   hasWarehousePriceDifference,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
   repricePaymentPlan,
+  settlementPolicyFromSellType,
   warehouseUnitPrice,
   type AccessoryPaymentCampaign,
   type FlashSaleConfig,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
+  type TamasPayWarehouse,
   type Warehouse,
 } from '@tamas/shared';
 import { getSetting } from './settings.js';
@@ -31,11 +34,23 @@ export interface PaymentTermsProductLine {
   ribbon?: string | null;
   campaignEligible?: boolean;
   tehranMobileCash?: boolean;
+  /** Tamas Pay terms depend on the brand and the warehouse the line ships from. */
+  brandId?: number | null;
+  warehouse?: TamasPayWarehouse;
   /**
    * The product's price before its own discount (its struck-out price). That
    * discount is for cash only: other plans charge this price for the line.
    */
   originalPrice?: number | null;
+}
+
+/** The warehouse a line ships from; «site» lines go from Kerman while it has stock. */
+export function lineWarehouse(
+  product: { kermanStock: number; tehranStock: number },
+  warehouse: Warehouse | undefined,
+): TamasPayWarehouse {
+  if (warehouse === 'kerman' || warehouse === 'tehran') return warehouse;
+  return product.kermanStock > 0 || product.tehranStock <= 0 ? 'kerman' : 'tehran';
 }
 
 export function isTehranMobileCash(
@@ -187,6 +202,18 @@ export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: Paym
 }
 
 function quoteBeforeProductDiscounts(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+  if (config.enabled && config.tamasPay?.enabled) {
+    // Prices are cash prices; credit is priced from the Tamas Pay table, never discounted.
+    return buildTamasPayQuote(lines.map((line) => ({
+      amount: line.price * line.qty,
+      categoryId: line.categoryId,
+      brandId: line.brandId ?? null,
+      warehouse: line.warehouse ?? 'kerman',
+      audience: paymentAudienceForCategory(line.categoryId, config),
+      cashOnly: line.ribbon === BLACK_FRIDAY_RIBBON || line.tehranMobileCash
+        || settlementPolicyFromSellType(line.sellType) === 'cash_only',
+    })), config, config.tamasPay);
+  }
   if (lines.some((line) => line.tehranMobileCash)) {
     const configuredCash = config.mobile.rules.find((rule) => rule.days === 0)
       ?? DEFAULT_PAYMENT_TERMS_CONFIG.mobile.rules[0]!;
