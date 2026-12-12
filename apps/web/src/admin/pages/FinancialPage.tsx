@@ -4,15 +4,26 @@ import type { InventoryCostDTO, Paged, PaymentDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/Toast';
 import { TableState } from '../components/AdminState';
+import { MarketProfitTab, PayProfitTab } from './ProfitReport';
 import './financial.css';
 
-type Tab = 'payments' | 'costs';
+type Tab = 'payments' | 'costs' | 'pay-profit' | 'market-profit';
+const TABS: Tab[] = ['payments', 'costs', 'pay-profit', 'market-profit'];
 const money = (value: number) => value.toLocaleString('fa-IR');
 
 export function FinancialPage() {
   const toast = useToast();
   const client = useQueryClient();
-  const [tab, setTab] = useState<Tab>('payments');
+  const [tab, setTabState] = useState<Tab>(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return TABS.includes(requested as Tab) ? requested as Tab : 'payments';
+  });
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', next);
+    window.history.replaceState(window.history.state, '', url);
+  };
   const [costSearch, setCostSearch] = useState('');
   const [costDrafts, setCostDrafts] = useState<Record<number, string>>({});
 
@@ -49,13 +60,15 @@ export function FinancialPage() {
       <section className="a-page-head">
         <div className="a-titles">
           <h2 className="a-title">امور مالی</h2>
-          <p className="a-subtitle">مشاهده پرداخت‌ها و مدیریت قیمت خرید کالاها</p>
+          <p className="a-subtitle">پرداخت‌ها، قیمت خرید کالاها و سود تماس پی و تماس مارکت</p>
         </div>
       </section>
 
       <nav className="fin-tabs" aria-label="بخش‌های مالی">
         <button type="button" className={tab === 'payments' ? 'active' : ''} aria-current={tab === 'payments' ? 'true' : undefined} onClick={() => setTab('payments')}>پرداخت‌ها</button>
         <button type="button" className={tab === 'costs' ? 'active' : ''} aria-current={tab === 'costs' ? 'true' : undefined} onClick={() => setTab('costs')}>قیمت خرید کالا</button>
+        <button type="button" className={tab === 'pay-profit' ? 'active' : ''} aria-current={tab === 'pay-profit' ? 'true' : undefined} onClick={() => setTab('pay-profit')}>سود تماس پی</button>
+        <button type="button" className={tab === 'market-profit' ? 'active' : ''} aria-current={tab === 'market-profit' ? 'true' : undefined} onClick={() => setTab('market-profit')}>سود تماس مارکت</button>
       </nav>
 
       {tab === 'payments' ? (
@@ -85,6 +98,9 @@ export function FinancialPage() {
           </div>
         </section>
       ) : null}
+
+      {tab === 'pay-profit' && <PayProfitTab />}
+      {tab === 'market-profit' && <MarketProfitTab />}
 
       {tab === 'costs' ? (
         <section className="a-card a-card--flush">

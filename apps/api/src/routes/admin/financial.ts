@@ -1,11 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { and, count, desc, eq, ilike, isNull, or } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, isNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/client.js';
-import { payments, products } from '../../db/schema.js';
+import { orderItems, orders, payments, products } from '../../db/schema.js';
 import { notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
 import { logAction } from '../../services/audit.js';
+import { summarizeProfit } from '../../services/profit-report.js';
 
 const pageQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -32,6 +33,37 @@ const financialRoutes: FastifyPluginAsync = async (app) => {
       total: Number(total?.n ?? 0),
       page: query.page,
       perPage: query.perPage,
+    };
+  });
+
+  /** Tamas Pay's non-cash fees and Tamas Market's sales margin over a period. */
+  app.get('/admin/financial/profit', async (req) => {
+    const query = z.object({ days: z.coerce.number().int().min(0).max(3650).default(30) }).parse(req.query);
+    const since = query.days > 0 ? new Date(Date.now() - query.days * 86_400_000) : null;
+    const inPeriod = and(isNull(orders.deletedAt), ne(orders.status, 'cancelled'), since ? gte(orders.createdAt, since) : undefined);
+    const [rows, items] = await Promise.all([
+      db.select({
+        id: orders.id,
+        orderCode: orders.orderCode,
+        createdAt: orders.createdAt,
+        status: orders.status,
+        paymentStatus: orders.paymentStatus,
+        subtotal: orders.subtotal,
+        total: orders.total,
+        plan: orders.paymentPlan,
+      }).from(orders).where(inPeriod).orderBy(desc(orders.createdAt)),
+      db.select({ orderId: orderItems.orderId, qty: orderItems.qty, price: orderItems.price, costPrice: orderItems.costPrice })
+        .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId)).where(inPeriod),
+    ]);
+    const itemsByOrder = new Map<number, typeof items>();
+    for (const item of items) itemsByOrder.set(item.orderId, [...(itemsByOrder.get(item.orderId) ?? []), item]);
+    const report = summarizeProfit(rows.map((row) => ({ ...row, items: itemsByOrder.get(row.id) ?? [] })));
+    // The tables show the most recent orders; the totals cover the whole period.
+    return {
+      ok: true,
+      days: query.days,
+      pay: { ...report.pay, lines: report.pay.lines.slice(0, 200) },
+      market: { ...report.market, lines: report.market.lines.slice(0, 200) },
     };
   });
 
