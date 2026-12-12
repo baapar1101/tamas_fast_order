@@ -97,16 +97,24 @@ export function cashOnlyDiscountSplit(lines: PaymentTermsProductLine[]): CashOnl
 
 /**
  * A product's own discount (struck-out price) is a cash price. On any other
- * plan — cheque, weekly, daily — those lines simply lose the discount and are
- * charged their original price, with no plan fee added on top; the rest of
- * the invoice is priced by the plan as before. Cash plans are unchanged.
+ * plan — cheque, weekly, daily — those lines lose the discount: they are
+ * charged their original price as it stood before prices became cash prices
+ * (original ÷ (1 − the old cash discount)), whatever the plan; the rest of the
+ * invoice is priced by the plan as before. Cash plans are unchanged.
  */
-export function withCashOnlyProductDiscounts(plan: PaymentPlanQuote, split: CashOnlyDiscountSplit): PaymentPlanQuote {
+export function withCashOnlyProductDiscounts(
+  plan: PaymentPlanQuote,
+  split: CashOnlyDiscountSplit,
+  legacyCashDiscountPercent = 0,
+): PaymentPlanQuote {
   if (plan.kind === 'cash' || plan.components?.length) return plan;
   if (split.discountedBase <= 0 || split.originalTotal <= split.discountedBase) return plan;
+  // Mobile prices were always cash prices; only accessory lines carry the old cheque markup.
+  const legacy = plan.audience === 'accessory' ? legacyCashDiscountPercent : 0;
+  const chargedOriginal = Math.round(split.originalTotal * 100 / Math.max(1, 100 - legacy));
   const restoredDiscountAmount = split.originalTotal - split.discountedBase;
   // Kept as a percentage so later repricing (discount codes, admin edits) keeps restoring the discount.
-  const restorePercent = (split.originalTotal / split.discountedBase - 1) * 100;
+  const restorePercent = (chargedOriginal / split.discountedBase - 1) * 100;
   const flat = repricePaymentPlan(
     { ...plan, discountPercent: 0, serviceFeePercent: restorePercent, components: undefined, alignedComponents: undefined },
     split.discountedBase,
@@ -183,7 +191,7 @@ export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: Paym
   const quote = quoteBeforeProductDiscounts(lines, config, campaign);
   const split = cashOnlyDiscountSplit(lines);
   if (split.discountedBase <= 0) return quote;
-  return { ...quote, plans: quote.plans.map((plan) => withCashOnlyProductDiscounts(plan, split)) };
+  return { ...quote, plans: quote.plans.map((plan) => withCashOnlyProductDiscounts(plan, split, config.accessory.legacyCashDiscountPercent ?? 0)) };
 }
 
 function quoteBeforeProductDiscounts(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {

@@ -6,6 +6,7 @@ import { payments, products } from '../../db/schema.js';
 import { notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
 import { logAction } from '../../services/audit.js';
+import { incomeSplit } from '../../services/income-split.js';
 
 const pageQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -33,6 +34,15 @@ const financialRoutes: FastifyPluginAsync = async (app) => {
       page: query.page,
       perPage: query.perPage,
     };
+  });
+
+  // Sales between two days (Tehran dates as YYYY-MM-DD; `to` inclusive), split between Tamas Market and Tamas Pay.
+  app.get('/admin/financial/income-split', async (req) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    const query = z.object({ from: day, to: day }).parse(req.query);
+    const from = new Date(`${query.from}T00:00:00+03:30`);
+    const to = new Date(new Date(`${query.to}T00:00:00+03:30`).getTime() + 24 * 60 * 60 * 1000);
+    return { ok: true, from: query.from, to: query.to, ...await incomeSplit(from, to) };
   });
 
   app.get('/admin/financial/inventory-costs', async (req) => {

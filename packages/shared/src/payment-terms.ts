@@ -18,6 +18,8 @@ export interface AccessoryPaymentRule {
   festivalEnabled?: boolean;
   festivalUpfrontPercent?: number;
   festivalDiscountPercent?: number;
+  /** Tamas Pay's markup while a festival is on; set together with festivalDiscountPercent. */
+  festivalInstallmentProfitPercent?: number;
 }
 
 export interface MobileInstallmentRule {
@@ -38,6 +40,13 @@ export interface MobilePaymentRule {
 
 export interface PaymentTermsConfig {
   version: 1;
+  /**
+   * 'cash': product prices are cash prices; cash pays them as they are, and
+   * cheque, weekly and daily plans add Tamas Pay's markup on top (that markup
+   * is Tamas Pay's income). Configs saved before this have no basis: their
+   * prices were cheque prices with a cash discount, and parsing converts them.
+   */
+  pricingBasis?: 'cash';
   enabled: boolean;
   /** Runtime campaign mode, derived by the API rather than edited by admins. */
   festivalActive?: boolean;
@@ -48,8 +57,19 @@ export interface PaymentTermsConfig {
     enabled: boolean;
     accountInstructions: string;
     weeklyCreditLimit: number;
-    /** Cash discount for every category that is not configured as mobile. */
+    /** Cash discount for every category that is not configured as mobile (0 once prices are cash prices). */
     cashDiscountPercent: number;
+    /**
+     * The price/stock Excel already holds cash prices. Off (the default), its
+     * non-mobile prices are cheque prices and are converted on import.
+     */
+    importedPricesAreCash?: boolean;
+    /**
+     * The cash discount the cheque-priced catalogue had when prices became
+     * cash prices. Converts the fixed festival tables, and keeps products'
+     * own discounts cash-only on the same terms as before.
+     */
+    legacyCashDiscountPercent?: number;
     festivalCashDiscountPercent?: number;
     rules: AccessoryPaymentRule[];
   };
@@ -98,6 +118,10 @@ export interface PaymentPlanQuote {
   alignedComponents?: boolean;
   /** Product discounts (struck-out prices) are cash-only: what this non-cash plan adds back for them. */
   restoredDiscountAmount?: number;
+  /** What the same invoice costs paid cash. finalAmount − cashAmount is Tamas Pay's income. */
+  cashAmount?: number;
+  /** The cash discount behind cashAmount, so repricing keeps it. */
+  cashDiscountPercent?: number;
 }
 
 export interface PaymentTermsQuoteResult {
@@ -138,7 +162,69 @@ const accessoryRules = (
   });
 };
 
-export const DEFAULT_PAYMENT_TERMS_CONFIG: PaymentTermsConfig = {
+/** Percentages are kept to eight decimals: enough to reproduce invoices of billions to the toman. */
+const percent8 = (value: number): number => Math.round(value * 100_000_000) / 100_000_000;
+
+/**
+ * One plan's discount and markup re-expressed against the cash price.
+ * Before, prices were cheque prices and cash got `legacyCashDiscount`% off;
+ * a plan charged price × (1 − discount + markup). Prices are now that cash
+ * price, so the same amount is cash price × factor, factor = old ÷ (1 − cash).
+ */
+export function cashBasisPercents(
+  discountPercent: number,
+  markupPercent: number,
+  legacyCashDiscount: number,
+): { discountPercent: number; markupPercent: number } {
+  const factor = (100 - discountPercent + markupPercent) / Math.max(1, 100 - legacyCashDiscount);
+  return factor >= 1
+    ? { discountPercent: 0, markupPercent: percent8((factor - 1) * 100) }
+    : { discountPercent: percent8((1 - factor) * 100), markupPercent: 0 };
+}
+
+/** Multiplier from a cheque-era price to the cash price, e.g. 0.9 for a 10% cash discount. */
+export function cashPriceFactor(legacyCashDiscount: number): number {
+  return (100 - legacyCashDiscount) / 100;
+}
+
+/**
+ * Turns a config written for cheque prices into one for cash prices, with
+ * every plan charging the same amount as before. Configs already on the cash
+ * basis are returned unchanged.
+ */
+export function convertPaymentTermsToCashBasis(config: PaymentTermsConfig): PaymentTermsConfig {
+  if (config.pricingBasis === 'cash') return config;
+  const legacy = config.accessory.cashDiscountPercent;
+  const festivalCash = config.accessory.festivalCashDiscountPercent;
+  return {
+    ...config,
+    pricingBasis: 'cash',
+    accessory: {
+      ...config.accessory,
+      cashDiscountPercent: 0,
+      legacyCashDiscountPercent: legacy,
+      festivalCashDiscountPercent: festivalCash == null ? undefined : cashBasisPercents(festivalCash, 0, legacy).discountPercent,
+      rules: config.accessory.rules.map((rule) => {
+        const isCash = rule.group !== 'weekly' && rule.termMonths === 0;
+        if (isCash) return { ...rule, discountPercent: 0, installmentProfitPercent: 0, festivalDiscountPercent: undefined, festivalInstallmentProfitPercent: undefined };
+        const regular = cashBasisPercents(rule.discountPercent, rule.installmentProfitPercent, legacy);
+        const festival = rule.festivalDiscountPercent == null
+          ? null
+          : cashBasisPercents(rule.festivalDiscountPercent, rule.installmentProfitPercent, legacy);
+        return {
+          ...rule,
+          discountPercent: regular.discountPercent,
+          installmentProfitPercent: regular.markupPercent,
+          festivalDiscountPercent: festival?.discountPercent,
+          festivalInstallmentProfitPercent: festival?.markupPercent,
+        };
+      }),
+    },
+  };
+}
+
+/** The defaults as they were written, for cheque prices with a 10% cash discount. */
+const CHEQUE_BASIS_DEFAULTS: PaymentTermsConfig = {
   version: 1,
   enabled: true,
   mobileCategoryIds: [2],
@@ -228,6 +314,8 @@ export const DEFAULT_PAYMENT_TERMS_CONFIG: PaymentTermsConfig = {
   },
 };
 
+export const DEFAULT_PAYMENT_TERMS_CONFIG: PaymentTermsConfig = convertPaymentTermsToCashBasis(CHEQUE_BASIS_DEFAULTS);
+
 const numberInRange = (value: unknown, fallback: number, min = 0, max = 100): number => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
@@ -247,14 +335,17 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
   }
   if (!parsed || typeof parsed !== 'object') return structuredClone(DEFAULT_PAYMENT_TERMS_CONFIG);
 
-  const defaults = DEFAULT_PAYMENT_TERMS_CONFIG;
+  // A config saved before cash pricing fills its gaps from the cheque-era defaults, then converts.
+  const cashBasis = parsed.pricingBasis === 'cash';
+  const defaults = cashBasis ? DEFAULT_PAYMENT_TERMS_CONFIG : CHEQUE_BASIS_DEFAULTS;
   const accessory = parsed.accessory ?? defaults.accessory;
   const mobile = parsed.mobile ?? defaults.mobile;
   const parsedAccessoryRules = Array.isArray(accessory.rules) ? accessory.rules : defaults.accessory.rules;
   const parsedMobileRules = Array.isArray(mobile.rules) ? mobile.rules : defaults.mobile.rules;
 
-  return {
+  const result: PaymentTermsConfig = {
     version: 1,
+    ...(cashBasis ? { pricingBasis: 'cash' as const } : {}),
     enabled: parsed.enabled !== false,
     festivalActive: parsed.festivalActive === true,
     mobileCategoryIds: Array.isArray(parsed.mobileCategoryIds)
@@ -266,6 +357,8 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
       weeklyCreditLimit: numberInRange(accessory.weeklyCreditLimit, defaults.accessory.weeklyCreditLimit, 0, 10_000_000_000),
       cashDiscountPercent: numberInRange(accessory.cashDiscountPercent, defaults.accessory.cashDiscountPercent),
       festivalCashDiscountPercent: optionalPercent(accessory.festivalCashDiscountPercent),
+      legacyCashDiscountPercent: optionalPercent(accessory.legacyCashDiscountPercent),
+      ...(accessory.importedPricesAreCash === true ? { importedPricesAreCash: true } : {}),
       rules: parsedAccessoryRules.map((rule, index) => ({
         id: text(rule?.id, `accessory-rule-${index}`),
         label: text(rule?.label, `شرایط پرداخت ${index + 1}`),
@@ -279,6 +372,7 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
         festivalEnabled: rule?.festivalEnabled === true ? true : rule?.festivalEnabled === false ? false : undefined,
         festivalUpfrontPercent: optionalPercent(rule?.festivalUpfrontPercent),
         festivalDiscountPercent: optionalPercent(rule?.festivalDiscountPercent),
+        festivalInstallmentProfitPercent: optionalPercent(rule?.festivalInstallmentProfitPercent),
       })),
     },
     mobile: {
@@ -302,10 +396,21 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
       })),
     },
   };
+  return convertPaymentTermsToCashBasis(result);
 }
 
 export function paymentAudienceForCategory(categoryId: number | null, config: PaymentTermsConfig): PaymentAudience {
   return categoryId != null && config.mobileCategoryIds.includes(categoryId) ? 'mobile' : 'accessory';
+}
+
+/**
+ * The site price for a price imported from the price/stock Excel. The file
+ * still lists non-mobile items at the cheque price unless the admin says it
+ * holds cash prices; mobile prices were always cash prices.
+ */
+export function importedCashPrice(price: number, categoryId: number | null, config: PaymentTermsConfig): number {
+  if (config.accessory.importedPricesAreCash || paymentAudienceForCategory(categoryId, config) === 'mobile') return price;
+  return Math.round(price * cashPriceFactor(config.accessory.legacyCashDiscountPercent ?? 0));
 }
 
 const normalizeSettlementText = (value: string): string => value
@@ -330,6 +435,9 @@ export function settlementPolicyFromSellType(sellType: string | null | undefined
 }
 
 const roundedPercent = (amount: number, percent: number): number => Math.round(amount * percent / 100);
+const percentLabel = (value: number): string => `${value.toLocaleString('fa-IR', { maximumFractionDigits: 2 })}٪`;
+/** The cash price of a plan's invoice: Tamas Pay earns what a plan charges above it. */
+const cashAmountOf = (plan: PaymentPlanQuote): number => plan.cashAmount ?? plan.baseAmount;
 const roundedChequeAmount = (amount: number): number => Math.max(0, Math.round(amount / 10_000) * 10_000);
 
 function paymentPlanTotal(baseAmount: number, kind: PaymentPlanQuote['kind'], discountPercent: number, serviceFeePercent: number): number {
@@ -392,8 +500,10 @@ export function buildPaymentTermsQuote(
       const isCash = !isWeekly && rule.termMonths === 0;
       const kind = isCash ? 'cash' : 'cheque';
       const upfrontPercent = config.festivalActive ? rule.festivalUpfrontPercent ?? rule.upfrontPercent : rule.upfrontPercent;
-      const discountPercent = isCash ? cashDiscount : config.festivalActive ? rule.festivalDiscountPercent ?? rule.discountPercent : rule.discountPercent;
-      const serviceFeePercent = isCash ? 0 : rule.installmentProfitPercent;
+      // A festival rate replaces the plan's discount and markup together.
+      const festivalTerms = config.festivalActive && rule.festivalDiscountPercent != null;
+      const discountPercent = isCash ? cashDiscount : festivalTerms ? rule.festivalDiscountPercent! : rule.discountPercent;
+      const serviceFeePercent = isCash ? 0 : festivalTerms ? rule.festivalInstallmentProfitPercent ?? 0 : rule.installmentProfitPercent;
       const finalAmount = paymentPlanTotal(baseAmount, kind, discountPercent, serviceFeePercent);
       const upfrontAmount = isCash
         ? roundedPercent(finalAmount, upfrontPercent)
@@ -425,8 +535,8 @@ export function buildPaymentTermsQuote(
         id: rule.id,
         label: rule.label,
         description: isCash
-          ? `پرداخت نقدی با ${discountPercent}٪ تخفیف`
-          : `${groupLabel}، پیش‌پرداخت ${upfrontAmount.toLocaleString('fa-IR')} تومان${discountPercent ? `، ${discountPercent}٪ تخفیف شرایط` : ''}${serviceFeePercent ? `، ${serviceFeePercent}٪ سود اقساط` : ''}`,
+          ? discountPercent ? `پرداخت نقدی با ${percentLabel(discountPercent)} تخفیف` : 'پرداخت نقدی به قیمت کالا'
+          : `${groupLabel}، پیش‌پرداخت ${upfrontAmount.toLocaleString('fa-IR')} تومان${discountPercent ? `، ${percentLabel(discountPercent)} تخفیف شرایط` : ''}${serviceFeePercent ? `، ${percentLabel(serviceFeePercent)} افزایش خرید اعتباری تماس پی` : ''}`,
         audience,
         kind,
         baseAmount,
@@ -439,6 +549,8 @@ export function buildPaymentTermsQuote(
         schedule,
         instructions: config.accessory.accountInstructions,
         requiresPaymentInfo: !isCash,
+        cashAmount: paymentPlanTotal(baseAmount, 'cash', cashDiscount, 0),
+        cashDiscountPercent: cashDiscount,
         termMonths: isWeekly ? null : rule.termMonths,
         installmentIntervalMonths: !isWeekly && rule.termMonths > 0 ? (rule.group === 'bimonthly' ? 2 : 1) : null,
         settlementDays: null,
@@ -476,6 +588,8 @@ export function buildPaymentTermsQuote(
       schedule,
       instructions: rule.days === 0 ? config.mobile.cashAccountInstructions : config.mobile.dailyAccountInstructions,
       requiresPaymentInfo: rule.days === 0,
+      cashAmount: baseAmount,
+      cashDiscountPercent: 0,
       termMonths: null,
       installmentIntervalMonths: null,
       settlementDays: rule.days,
@@ -530,6 +644,7 @@ function compositeAccessoryPlan(baseAmount: number, components: PaymentPlanQuote
     schedule,
     instructions,
     requiresPaymentInfo: true,
+    cashAmount: components.reduce((sum, plan) => sum + cashAmountOf(plan), 0),
     termMonths,
     installmentIntervalMonths: 2,
     settlementDays: null,
@@ -552,6 +667,8 @@ export function combineAlignedPaymentPlans(primary: PaymentPlanQuote, secondary:
     discountPercent: baseAmount ? (primary.baseAmount * primary.discountPercent + secondary.baseAmount * secondary.discountPercent) / baseAmount : 0,
     serviceFeePercent: baseAmount ? (primary.baseAmount * primary.serviceFeePercent + secondary.baseAmount * secondary.serviceFeePercent) / baseAmount : 0,
     upfrontPercent: finalAmount ? upfrontAmount * 100 / finalAmount : 0,
+    cashAmount: cashAmountOf(primary) + cashAmountOf(secondary),
+    cashDiscountPercent: undefined,
     schedule: template.map((item, index) => {
       const amount = (primary.schedule[index]?.amount ?? 0) + (secondary.schedule[index]?.amount ?? 0);
       return { ...item, amount, percent: scheduledAmount ? amount * 100 / finalAmount : 0 };
@@ -659,7 +776,8 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
         ...(plan.restoredDiscountAmount != null
           ? {
             id: plan.id, label: plan.label, description: plan.description,
-            restoredDiscountAmount: Math.max(0, components[1]!.finalAmount - components[1]!.baseAmount),
+            // The removed product discount scales with its lines (the plan may also add a markup on them).
+            restoredDiscountAmount: Math.round(plan.restoredDiscountAmount * components[1]!.baseAmount / Math.max(1, plan.components[1]!.baseAmount)),
           }
           : {}),
         schedule: repriced.schedule.map((item, index) => {
@@ -686,6 +804,9 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
     baseAmount,
     finalAmount,
     adjustmentAmount: finalAmount - baseAmount,
+    ...(plan.cashDiscountPercent != null
+      ? { cashAmount: baseAmount - roundedPercent(baseAmount, plan.cashDiscountPercent) }
+      : plan.cashAmount != null ? { cashAmount: undefined } : {}),
     upfrontAmount,
     schedule: plan.schedule.map((item) => ({
       ...item,

@@ -1172,7 +1172,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
                   <div className={planAdjustment < 0 ? 'is-minus' : 'is-plus'}>
                     <dt>{planAdjustment < 0
                       ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
-                      : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینهٔ خدمات'}</dt>
+                      : activePaymentPlan.kind === 'cheque' ? 'افزایش خرید اعتباری تماس پی' : 'هزینهٔ خدمات'}</dt>
                     <dd>{planAdjustment < 0 ? '−' : '+'}<Price amount={Math.abs(planAdjustment)} /></dd>
                   </div>
                 );

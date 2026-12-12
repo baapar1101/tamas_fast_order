@@ -101,7 +101,7 @@ export function PaymentTermsSettings({ value, categories, onChange, onSave, isSa
         <div className="a-card-head a-card-head--split">
           <div>
             <h3 className="a-card-title">کالاهای غیرموبایل: شرایط نقدی و چک</h3>
-            <p className="a-card-desc">تخفیف نقدی برای همهٔ دسته‌های غیرموبایل و سود اقساط برای هر برنامهٔ چکی از این بخش کنترل می‌شود.</p>
+            <p className="a-card-desc">قیمت کالاها قیمت نقدی است. هر برنامهٔ چکی، هفتگی یا اعتباری «افزایش تماس پی» را به آن اضافه می‌کند؛ این افزایش درآمد تماس پی است. «تخفیف» در صورت نیاز از قیمت نقدی کم می‌کند.</p>
           </div>
           <button
             type="button"
@@ -120,16 +120,26 @@ export function PaymentTermsSettings({ value, categories, onChange, onSave, isSa
           })} />
         </div>
         <div className="a-field mb-4">
-          <label className="a-label">تخفیف خرید نقدی کالاهای غیرموبایل (درصد)</label>
-          <input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" value={config.accessory.cashDiscountPercent} onChange={(event) => update({
+          <label className="a-label">تخفیف خرید نقدی کالاهای غیرموبایل (درصد، به‌طور معمول صفر)</label>
+          <input className="a-input a-ltr" type="number" min="0" max="100" step="any" value={config.accessory.cashDiscountPercent} onChange={(event) => update({
             ...config,
             accessory: { ...config.accessory, cashDiscountPercent: numeric(event.target.value) },
           })} />
-          <p className="a-note">این درصد روی پرداخت نقدی تمام دسته‌ها به‌جز دسته‌های موبایل انتخاب‌شده در بالا اعمال می‌شود.</p>
+          <p className="a-note">قیمت کالا خودش قیمت نقدی است. این درصد فقط اگر بخواهید روی همان قیمت نقدی تخفیف بدهید به کار می‌رود.</p>
+        </div>
+        <div className="a-field mb-4">
+          <label className="a-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="checkbox" checked={config.accessory.importedPricesAreCash === true} onChange={(event) => update({
+              ...config,
+              accessory: { ...config.accessory, importedPricesAreCash: event.target.checked || undefined },
+            })} />
+            <span>قیمت‌های فایل اکسل قیمت و موجودی، قیمت نقدی هستند</span>
+          </label>
+          <p className="a-note">خاموش: قیمت کالاهای غیرموبایل در فایل قیمت چکی قدیم حساب می‌شود و سایت آن را به قیمت نقدی تبدیل می‌کند ({(100 - (config.accessory.legacyCashDiscountPercent ?? 0)).toLocaleString('fa-IR')}٪ قیمت فایل). قیمت موبایل‌ها همیشه همان قیمت فایل است.</p>
         </div>
         <div className="a-field mb-4">
           <label className="a-label">تخفیف نقدی جشنواره (درصد)</label>
-          <input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" value={config.accessory.festivalCashDiscountPercent ?? ''} onChange={(event) => update({
+          <input className="a-input a-ltr" type="number" min="0" max="100" step="any" value={config.accessory.festivalCashDiscountPercent ?? ''} onChange={(event) => update({
             ...config,
             accessory: { ...config.accessory, festivalCashDiscountPercent: event.target.value === '' ? undefined : numeric(event.target.value) },
           })} />
@@ -145,7 +155,7 @@ export function PaymentTermsSettings({ value, categories, onChange, onSave, isSa
         {(['monthly', 'bimonthly', 'weekly'] as const).map((group) => (
           <div className="a-table-wrap mb-5" key={group}>
             <table className="a-table">
-              <thead><tr><th colSpan={10}>{group === 'monthly' ? 'چک‌های ماه‌به‌ماه' : group === 'bimonthly' ? 'چک‌های دوماه‌به‌دوماه' : 'سررسیدهای هفتگی متوالی'}</th></tr><tr><th className="a-center">عادی</th><th className="a-center">جشنواره</th><th>عنوان</th><th className="a-num">مدت ({group === 'weekly' ? 'هفته' : 'ماه'})</th><th className="a-num">پیش‌پرداخت عادی ٪</th><th className="a-num">تخفیف عادی ٪</th><th className="a-num">پیش‌پرداخت جشنواره ٪</th><th className="a-num">تخفیف جشنواره ٪</th><th className="a-num">سود اقساط ٪</th><th aria-label="عملیات" /></tr></thead>
+              <thead><tr><th colSpan={11}>{group === 'monthly' ? 'چک‌های ماه‌به‌ماه' : group === 'bimonthly' ? 'چک‌های دوماه‌به‌دوماه' : 'سررسیدهای هفتگی متوالی'}</th></tr><tr><th className="a-center">عادی</th><th className="a-center">جشنواره</th><th>عنوان</th><th className="a-num">مدت ({group === 'weekly' ? 'هفته' : 'ماه'})</th><th className="a-num">پیش‌پرداخت عادی ٪</th><th className="a-num">تخفیف عادی ٪</th><th className="a-num">پیش‌پرداخت جشنواره ٪</th><th className="a-num">تخفیف جشنواره ٪</th><th className="a-num">افزایش تماس پی ٪</th><th className="a-num">افزایش تماس پی جشنواره ٪</th><th aria-label="عملیات" /></tr></thead>
               <tbody>
                 {config.accessory.rules.filter((rule) => rule.group === group).map((rule) => (
                   <tr key={rule.id}>
@@ -153,11 +163,12 @@ export function PaymentTermsSettings({ value, categories, onChange, onSave, isSa
                     <td className="a-center"><input type="checkbox" aria-label={`فعال در جشنواره: ${rule.label}`} checked={rule.festivalEnabled ?? rule.enabled} onChange={(event) => updateAccessoryRule(rule.id, { festivalEnabled: event.target.checked })} /></td>
                     <td><input className="a-input" aria-label="عنوان شرایط" value={rule.label} onChange={(event) => updateAccessoryRule(rule.id, { label: event.target.value })} /></td>
                     <td><input className="a-input a-ltr" type="number" min="0" value={group === 'weekly' ? rule.termWeeks ?? 0 : rule.termMonths} onChange={(event) => updateAccessoryRule(rule.id, group === 'weekly' ? { termWeeks: numeric(event.target.value) } : { termMonths: numeric(event.target.value) })} /></td>
-                    <td><input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" value={rule.upfrontPercent} onChange={(event) => updateAccessoryRule(rule.id, { upfrontPercent: numeric(event.target.value) })} /></td>
-                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">از تنظیم تخفیف نقدی</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" value={rule.discountPercent} onChange={(event) => updateAccessoryRule(rule.id, { discountPercent: numeric(event.target.value) })} />}</td>
-                    <td><input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" placeholder="مانند عادی" value={rule.festivalUpfrontPercent ?? ''} onChange={(event) => updateAccessoryRule(rule.id, { festivalUpfrontPercent: event.target.value === '' ? undefined : numeric(event.target.value) })} /></td>
-                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">از تخفیف نقدی جشنواره</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" placeholder="مانند عادی" value={rule.festivalDiscountPercent ?? ''} onChange={(event) => updateAccessoryRule(rule.id, { festivalDiscountPercent: event.target.value === '' ? undefined : numeric(event.target.value) })} />}</td>
-                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">—</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="0.01" value={rule.installmentProfitPercent} onChange={(event) => updateAccessoryRule(rule.id, { installmentProfitPercent: numeric(event.target.value) })} />}</td>
+                    <td><input className="a-input a-ltr" type="number" min="0" max="100" step="any" value={rule.upfrontPercent} onChange={(event) => updateAccessoryRule(rule.id, { upfrontPercent: numeric(event.target.value) })} /></td>
+                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">از تنظیم تخفیف نقدی</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="any" value={rule.discountPercent} onChange={(event) => updateAccessoryRule(rule.id, { discountPercent: numeric(event.target.value) })} />}</td>
+                    <td><input className="a-input a-ltr" type="number" min="0" max="100" step="any" placeholder="مانند عادی" value={rule.festivalUpfrontPercent ?? ''} onChange={(event) => updateAccessoryRule(rule.id, { festivalUpfrontPercent: event.target.value === '' ? undefined : numeric(event.target.value) })} /></td>
+                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">از تخفیف نقدی جشنواره</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="any" placeholder="مانند عادی" value={rule.festivalDiscountPercent ?? ''} onChange={(event) => updateAccessoryRule(rule.id, { festivalDiscountPercent: event.target.value === '' ? undefined : numeric(event.target.value) })} />}</td>
+                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">—</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="any" value={rule.installmentProfitPercent} onChange={(event) => updateAccessoryRule(rule.id, { installmentProfitPercent: numeric(event.target.value) })} />}</td>
+                    <td>{group !== 'weekly' && rule.termMonths === 0 ? <span className="a-note">—</span> : <input className="a-input a-ltr" type="number" min="0" max="100" step="any" placeholder={rule.festivalDiscountPercent == null ? 'مانند عادی' : '۰'} title="همراه با تخفیف جشنواره به کار می‌رود" value={rule.festivalInstallmentProfitPercent ?? ''} onChange={(event) => updateAccessoryRule(rule.id, { festivalInstallmentProfitPercent: event.target.value === '' ? undefined : numeric(event.target.value) })} />}</td>
                     <td><button type="button" className="a-btn a-btn--danger a-btn--xs" aria-label={`حذف ردیف «${rule.label}»`} onClick={() => update({ ...config, accessory: { ...config.accessory, rules: config.accessory.rules.filter((item) => item.id !== rule.id) } })}>حذف</button></td>
                   </tr>
                 ))}

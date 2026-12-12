@@ -1,5 +1,5 @@
 import { inArray } from 'drizzle-orm';
-import { BLACK_FRIDAY_RIBBON, paymentAudienceForCategory, settlementPolicyFromSellType, type AccessoryPaymentCampaign, type AccessoryPaymentRule, type CatalogQuery, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, convertPaymentTermsToCashBasis, paymentAudienceForCategory, settlementPolicyFromSellType, type AccessoryPaymentCampaign, type AccessoryPaymentRule, type CatalogQuery, type PaymentPlanQuote, type PaymentTermsConfig } from '@tamas/shared';
 import type { db } from '../db/client.js';
 import { brands, products } from '../db/schema.js';
 import { yaldaNonMobileProducts } from './yalda-reward.js';
@@ -39,8 +39,28 @@ export function accessoryPaymentCampaign(config: PaymentTermsConfig, yalda: bool
   return config.activeAccessoryFestival ?? (yalda ? 'yalda' : undefined);
 }
 
+/**
+ * The workbook's percentages are written against the old cheque prices (cash
+ * 12% off). Prices are now cash prices, so the table is converted with the
+ * cash discount the catalogue had when it switched: every amount stays as the
+ * workbook says.
+ */
 export function campaignPaymentTerms(config: PaymentTermsConfig, campaign: AccessoryPaymentCampaign): PaymentTermsConfig {
-  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 12, rules: campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES } };
+  const workbook: PaymentTermsConfig = {
+    ...config,
+    pricingBasis: undefined,
+    festivalActive: false,
+    accessory: {
+      ...config.accessory,
+      cashDiscountPercent: config.accessory.legacyCashDiscountPercent ?? 0,
+      festivalCashDiscountPercent: 12,
+      rules: (campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES).map((rule) => ({
+        ...rule,
+        festivalDiscountPercent: rule.discountPercent,
+      })),
+    },
+  };
+  return { ...convertPaymentTermsToCashBasis(workbook), festivalActive: true };
 }
 
 export function isCampaignPaymentPlan(plan: PaymentPlanQuote): boolean {

@@ -7,6 +7,8 @@ import { products } from '../../db/schema.js';
 import { env } from '../../env.js';
 import { badRequest } from '../../lib/errors.js';
 import { invalidateCatalog } from '../catalog.js';
+import { getPaymentTermsConfig } from '../payment-terms.js';
+import { importedCashPrice } from '@tamas/shared';
 import { enqueueCrmProductSync } from '../crm-product-sync.js';
 import { parseExcelStockRows, normalizeExcelSku } from './excel-stock-parser.js';
 import { runSync } from './sync.js';
@@ -79,11 +81,13 @@ export async function processExcelUpload(buffer: Buffer, options: UploadOptions 
     sku: products.sku,
     title: products.title,
     price: products.price,
+    categoryId: products.categoryId,
     stock: products.stock,
     kermanStock: products.kermanStock,
     tehranStock: products.tehranStock,
     campaignPoints: products.campaignPoints,
   }).from(products).where(isNull(products.deletedAt));
+  const terms = await getPaymentTermsConfig();
 
   const bySku = new Map<string, typeof activeProducts>();
   for (const product of activeProducts) {
@@ -151,7 +155,7 @@ export async function processExcelUpload(buffer: Buffer, options: UploadOptions 
       reject(row, 'هیچ مقدار قیمت، موجودی یا امتیازی برای به‌روزرسانی ثبت نشده است.', product);
       continue;
     }
-    const nextPrice = row.priceRial === null ? product.price : Math.floor(row.priceRial / 10);
+    const nextPrice = row.priceRial === null ? product.price : importedCashPrice(Math.floor(row.priceRial / 10), product.categoryId, terms);
     if (row.priceRial !== null && nextPrice <= 0) {
       reject(row, 'قیمت صفر ثبت نمی‌شود. برای ناموجود کردن کالا موجودی را صفر کنید.', product);
       continue;

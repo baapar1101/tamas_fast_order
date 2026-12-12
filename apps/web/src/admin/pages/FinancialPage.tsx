@@ -6,8 +6,84 @@ import { useToast } from '../../components/Toast';
 import { TableState } from '../components/AdminState';
 import './financial.css';
 
-type Tab = 'payments' | 'costs';
+type Tab = 'payments' | 'costs' | 'income';
 const money = (value: number) => value.toLocaleString('fa-IR');
+
+interface IncomeSplitDTO {
+  from: string;
+  to: string;
+  orders: number;
+  sales: number;
+  cost: number;
+  tamasPayIncome: number;
+  tamasMarketIncome: number;
+  unsplitOrders: number;
+  unsplitSales: number;
+}
+
+/** A Gregorian day in Tehran as YYYY-MM-DD, `daysAgo` days before today. */
+function tehranDay(daysAgo = 0): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(Date.now() - daysAgo * 86_400_000));
+  return parts;
+}
+
+const faDay = (day: string) => new Date(`${day}T12:00:00+03:30`).toLocaleDateString('fa-IR', { timeZone: 'Asia/Tehran' });
+
+const PRESETS = [
+  { days: 0, label: 'امروز' },
+  { days: 6, label: '۷ روز اخیر' },
+  { days: 29, label: '۳۰ روز اخیر' },
+  { days: 89, label: '۹۰ روز اخیر' },
+];
+
+/** Sales of a period divided between Tamas Market (cash price − cost) and Tamas Pay (above the cash price). */
+function IncomeSplitPanel() {
+  const [range, setRange] = useState({ from: tehranDay(29), to: tehranDay() });
+  const split = useQuery({
+    queryKey: ['admin', 'financial', 'income-split', range.from, range.to],
+    queryFn: () => api.get<IncomeSplitDTO>('/admin/financial/income-split', range),
+    enabled: range.from <= range.to,
+    // Figures move as orders are paid: always fetch afresh.
+    staleTime: 0,
+  });
+  const data = split.data;
+  const share = (value: number) => data && data.sales > 0 ? ` (${(value * 100 / data.sales).toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪ فروش)` : '';
+  return (
+    <section className="a-card">
+      <div className="a-card-head">
+        <div>
+          <h3 className="a-card-title">سهم درآمد تماس مارکت و تماس پی</h3>
+          <p className="a-card-desc">قیمت کالاها قیمت نقدی است. هر مبلغی که مشتری بالاتر از قیمت نقدی پرداخت کرده (خرید چکی، هفتگی یا اعتباری) درآمد تماس پی است. درآمد تماس مارکت فروش منهای سهم تماس پی و قیمت خرید کالاهاست. سفارش‌های لغوشده حساب نمی‌شوند و سفارش باید پرداخت یا تحویل شده باشد.</p>
+        </div>
+      </div>
+      <div className="a-filterbar">
+        {PRESETS.map((preset) => (
+          <button key={preset.days} type="button" className="a-btn a-btn--secondary a-btn--xs" onClick={() => setRange({ from: tehranDay(preset.days), to: tehranDay() })}>{preset.label}</button>
+        ))}
+        <label className="a-label">از <input className="a-input a-ltr" type="date" value={range.from} max={range.to} onChange={(event) => event.target.value && setRange({ ...range, from: event.target.value })} /></label>
+        <label className="a-label">تا <input className="a-input a-ltr" type="date" value={range.to} min={range.from} onChange={(event) => event.target.value && setRange({ ...range, to: event.target.value })} /></label>
+        <span className="a-badge a-badge--neutral">{faDay(range.from)} تا {faDay(range.to)}</span>
+      </div>
+      {split.isLoading ? <p className="a-note">در حال محاسبه…</p> : split.isError ? (
+        <p className="a-note">محاسبه انجام نشد: {(split.error as Error).message} <button type="button" className="a-btn a-btn--xs" onClick={() => void split.refetch()}>تلاش دوباره</button></p>
+      ) : data ? (
+        <>
+          <dl className="fin-split">
+            <div><dt>تعداد سفارش</dt><dd>{money(data.orders)}</dd></div>
+            <div><dt>فروش</dt><dd>{money(data.sales)} <small>تومان</small></dd></div>
+            <div><dt>قیمت خرید کالاها</dt><dd>{money(data.cost)} <small>تومان</small></dd></div>
+            <div className="is-market"><dt>درآمد تماس مارکت</dt><dd>{money(data.tamasMarketIncome)} <small>تومان{share(data.tamasMarketIncome)}</small></dd></div>
+            <div className="is-pay"><dt>درآمد تماس پی</dt><dd>{money(data.tamasPayIncome)} <small>تومان{share(data.tamasPayIncome)}</small></dd></div>
+          </dl>
+          {data.unsplitOrders > 0 && (
+            <p className="a-note">{money(data.unsplitOrders)} سفارش به مبلغ {money(data.unsplitSales)} تومان پیش از نقدی شدن قیمت‌ها ثبت شده‌اند. سهم این سفارش‌ها قابل تفکیک نیست و در ارقام بالا نیامده‌اند.</p>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}
 
 export function FinancialPage() {
   const toast = useToast();
@@ -56,7 +132,10 @@ export function FinancialPage() {
       <nav className="fin-tabs" aria-label="بخش‌های مالی">
         <button type="button" className={tab === 'payments' ? 'active' : ''} aria-current={tab === 'payments' ? 'true' : undefined} onClick={() => setTab('payments')}>پرداخت‌ها</button>
         <button type="button" className={tab === 'costs' ? 'active' : ''} aria-current={tab === 'costs' ? 'true' : undefined} onClick={() => setTab('costs')}>قیمت خرید کالا</button>
+        <button type="button" className={tab === 'income' ? 'active' : ''} aria-current={tab === 'income' ? 'true' : undefined} onClick={() => setTab('income')}>سهم درآمد</button>
       </nav>
+
+      {tab === 'income' ? <IncomeSplitPanel /> : null}
 
       {tab === 'payments' ? (
         <section className="a-card a-card--flush">
