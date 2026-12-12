@@ -17,6 +17,7 @@ import { useToast } from '../../components/Toast';
 import { MomentInput, formatMoment } from '../components/FestivalSettings';
 import { AdminState, TableState } from '../components/AdminState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { YaldaOnlySwitch } from '../components/YaldaOnlySwitch';
 import './points-campaign.css';
 
 interface Standing {
@@ -148,6 +149,8 @@ export function PointsCampaignPage() {
         <div className="a-stat"><span className="a-stat-label">مجموع امتیازها</span><span className="a-stat-value">{formatNumber(data.standings.reduce((sum, row) => sum + row.points, 0))}</span></div>
         <div className="a-stat"><span className="a-stat-label">بیشترین امتیاز</span><span className="a-stat-value">{formatNumber(data.standings[0]?.points ?? 0)}</span></div>
       </div>
+
+      {yalda && <YaldaOnlySwitch />}
 
       <section className="a-card mt-4">
         <div className="a-card-head a-card-head--split">

@@ -119,6 +119,8 @@ export const landingConfigSchema = z.object({
   hero: heroSchema,
   sections: z.array(landingSectionSchema).max(16)
     .refine((sections) => new Set(sections.map((section) => section.id)).size === sections.length, 'شناسهٔ بخش‌ها تکراری است.'),
+  /** Admin switch: until this instant the storefront shows only the Yalda page (see yaldaOnlyUntil). */
+  yaldaOnlyUntil: z.string().datetime().nullable().optional(),
 });
 export type LandingConfig = z.infer<typeof landingConfigSchema>;
 
@@ -218,6 +220,23 @@ export const DEFAULT_LANDING_CONFIG: LandingConfig = {
 };
 
 /** Saved landing settings, or the defaults when nothing valid is stored. */
+/**
+ * When the storefront shows only the Yalda page, in epoch ms; null when off.
+ * It travels in the landing_page setting because that setting already reaches
+ * the public bootstrap. Read from the raw JSON so an otherwise invalid landing
+ * config cannot switch it off.
+ */
+export function yaldaOnlyUntil(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  try {
+    const value = (JSON.parse(raw) as { yaldaOnlyUntil?: unknown }).yaldaOnlyUntil;
+    const until = typeof value === 'string' ? Date.parse(value) : NaN;
+    return Number.isFinite(until) ? until : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseLandingConfig(raw: string | null | undefined): LandingConfig {
   if (!raw) return DEFAULT_LANDING_CONFIG;
   try {

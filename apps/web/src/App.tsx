@@ -14,6 +14,7 @@ import { PointsCampaignPage } from './storefront/landing/PointsCampaignPage';
 import { PriceListsPage } from './storefront/landing/PriceListsPage';
 import { ProductPage } from './storefront/ProductPage';
 import { TermsPage } from './storefront/TermsPage';
+import { YaldaOnlyGate } from './storefront/YaldaOnlyGate';
 import { OrdersPage } from './storefront/OrdersPage';
 import { WalletPage } from './storefront/WalletPage';
 import { CheckoutPage } from './storefront/CheckoutPage';
@@ -98,6 +99,7 @@ export function App() {
       <TableExcelExportManager />
       <TelegramConnectPrompt />
       <FunnelTracker />
+      <YaldaOnlyGate>
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/shop" element={<StorefrontPage />} />
@@ -134,6 +136,7 @@ export function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </YaldaOnlyGate>
       <DailySaleDock />
       <CartHoldSweeper />
       <CartPriceSync />
