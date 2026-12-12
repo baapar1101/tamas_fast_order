@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatNumber, type PointsCampaignShowcase } from '@tamas/shared';
@@ -10,6 +10,7 @@ import './pointsCampaign.css';
 export const POINTS_CAMPAIGN_PATH = '/campaign';
 export const YALDA_PATH = '/yalda';
 const POINTS_CAMPAIGN_QUERY_KEY = ['points-campaign'];
+const YALDA_ENTRY_CLOSES_AT = Date.parse('2026-12-12T22:00:00+03:30');
 
 /**
  * The points campaign and the customer's own standing. Polling remains
@@ -91,11 +92,25 @@ export function PointsBadge({ points, className }: { points: number; className?:
 
 /** Header pill linking to the campaign page; hidden when the campaign is off or over without results. */
 export function CampaignTab({ className, yaldaOnly }: { className?: string; yaldaOnly?: boolean }) {
-  const { data: campaign } = usePointsCampaign();
+  const { data: campaign, dataUpdatedAt } = usePointsCampaign();
   const location = useLocation();
+  const yalda = campaign?.theme === 'yalda-1405';
+  // Use the campaign response's clock so the cutoff follows Tehran time on any device.
+  const entryDeadline = yalda && campaign.phase === 'running'
+    ? dataUpdatedAt + (YALDA_ENTRY_CLOSES_AT - Date.parse(campaign.serverTime))
+    : null;
+  const [entryClosed, setEntryClosed] = useState(false);
+  useEffect(() => {
+    if (entryDeadline === null || entryClosed) return;
+    const remaining = entryDeadline - Date.now();
+    if (remaining <= 0) return;
+    const timer = window.setTimeout(() => setEntryClosed(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [entryDeadline, entryClosed]);
+
   if (!campaign || campaign.phase === 'unscheduled' || (campaign.phase === 'ended' && !campaign.winners)) return null;
-  const yalda = campaign.theme === 'yalda-1405';
   if ((yaldaOnly && !yalda) || (yalda && campaign.phase === 'upcoming')) return null;
+  if (entryDeadline !== null && (entryClosed || Date.now() >= entryDeadline)) return null;
   const path = yalda ? YALDA_PATH : POINTS_CAMPAIGN_PATH;
   return (
     <Link
