@@ -55,6 +55,24 @@ function YaldaHeroVideo() {
   );
 }
 
+/** Yalda opens to customers at 20:00 Tehran time on 21 Azar; until then its page reads as not started. */
+const YALDA_OPENS_AT = '2026-12-12T16:30:00.000Z';
+
+function useYaldaOpening(data: PointsCampaignShowcase | null | undefined, dataUpdatedAt: number) {
+  const applies = data?.theme === 'yalda-1405' && data.phase === 'running';
+  // The opening moment on this device's clock, from the server time in the response.
+  const opensAtLocal = applies ? dataUpdatedAt + (Date.parse(YALDA_OPENS_AT) - Date.parse(data.serverTime)) : 0;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const remaining = opensAtLocal - Date.now();
+    if (!applies || remaining <= 0) return;
+    const timer = window.setTimeout(() => setTick((tick) => tick + 1), remaining + 250);
+    return () => window.clearTimeout(timer);
+  }, [applies, opensAtLocal]);
+  if (!applies || Date.now() >= opensAtLocal) return data;
+  return { ...data, phase: 'upcoming' as const, startsAt: YALDA_OPENS_AT };
+}
+
 function useClock(campaign: PointsCampaignShowcase) {
   const [skew] = useState(() => Date.parse(campaign.serverTime) - Date.now());
   const [now, setNow] = useState(() => Date.now() + skew);
@@ -264,7 +282,8 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
   const navigate = useNavigate();
   const { user } = useAuth();
   const lines = useCart((state) => state.lines);
-  const { data, isLoading } = usePointsCampaign();
+  const { data: loaded, dataUpdatedAt, isLoading } = usePointsCampaign();
+  const data = useYaldaOpening(loaded, dataUpdatedAt);
   const campaign = yaldaOnly && data?.theme !== 'yalda-1405' ? null : data;
   const yalda = yaldaOnly || campaign?.theme === 'yalda-1405';
   const campaignPath = yalda ? YALDA_PATH : POINTS_CAMPAIGN_PATH;
@@ -300,7 +319,7 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
                   {campaign && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
                       {campaign.phase === 'running' ? <><span className="campaign-live-dot size-2 rounded-full bg-amber-300" /> در حال برگزاری</>
-                        : campaign.phase === 'upcoming' ? `شروع: ${formatMoment(campaign.startsAt)}`
+                        : campaign.phase === 'upcoming' ? yalda ? 'شروع نشده' : `شروع: ${formatMoment(campaign.startsAt)}`
                           : campaign.phase === 'ended' ? 'کمپین به پایان رسید' : 'به‌زودی'}
                     </span>
                   )}
