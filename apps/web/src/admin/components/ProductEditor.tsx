@@ -809,7 +809,6 @@ export function ProductEditor({ product, template, categories, brands, busy, isB
                 <div className="flex flex-wrap gap-2">
                   {[
                     { value: 'فقط نقدی', icon: '💵', help: 'فقط پرداخت کامل نقدی' },
-                    { value: 'چک فقط ۲ ماهه', icon: '📄', help: 'پیش‌پرداخت و چک ماه دوم' },
                     { value: 'بدون محدودیت تا ۶ ماه', icon: '💳', help: 'طبق سقف شرایط پرداخت' },
                   ].map((st) => {
                     const isOn = form.sellType.trim() === st.value;
@@ -833,7 +832,7 @@ export function ProductEditor({ product, template, categories, brands, busy, isB
                 <input
                   id="pe-sell-type"
                   className="a-input"
-                  placeholder="مثال: فقط نقدی، چک فقط ۲ ماهه، بدون محدودیت تا ۶ ماه"
+                  placeholder="مثال: فقط نقدی، بدون محدودیت تا ۶ ماه"
                   value={form.sellType}
                   onChange={(e) => set('sellType', e.target.value)}
                 />

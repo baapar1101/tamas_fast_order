@@ -3243,6 +3243,34 @@
   object-fit: contain !important;
 }
 
+/* Tablets: logo and actions fill the first row, so search gets its own full-width row
+   instead of shrinking until its icon collides with the header buttons. */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "logo actions"
+      "search search";
+    gap: var(--ds-space-2) var(--ds-space-4);
+  }
+
+  .topbar-inner .logo {
+    grid-area: logo;
+  }
+
+  .topbar-inner .user-actions {
+    grid-area: actions;
+    justify-self: end;
+  }
+
+  .topbar-inner .search-wrapper {
+    grid-area: search;
+    max-width: none;
+    width: 100%;
+  }
+}
+
 @media (min-width: 769px) and (max-width: 1024px) {
   .products-list .product-accordion {
     grid-template-columns: minmax(0, 1fr) 114px;
