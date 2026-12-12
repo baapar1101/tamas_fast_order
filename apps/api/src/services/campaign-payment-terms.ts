@@ -39,8 +39,12 @@ export function accessoryPaymentCampaign(config: PaymentTermsConfig, yalda: bool
   return config.activeAccessoryFestival ?? (yalda ? 'yalda' : undefined);
 }
 
+/**
+ * Catalogue prices are cash prices, so campaign tables give no cash-payment discount;
+ * festival savings come only from product discounts.
+ */
 export function campaignPaymentTerms(config: PaymentTermsConfig, campaign: AccessoryPaymentCampaign): PaymentTermsConfig {
-  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 12, rules: campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES } };
+  return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 0, rules: campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES } };
 }
 
 export function isCampaignPaymentPlan(plan: PaymentPlanQuote): boolean {

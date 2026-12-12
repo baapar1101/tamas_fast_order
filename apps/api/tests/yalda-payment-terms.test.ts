@@ -13,7 +13,8 @@ test('Yalda checkout quotes every term from the payment workbook', () => {
   const quote = quotePaymentTerms([eligible], config, 'yalda');
   const terms = (kind: string) => quote.plans.filter((plan) => plan.id.startsWith(`yalda-${kind}-`))
     .map((plan) => [plan.termWeeks ?? plan.termMonths, plan.discountPercent, plan.upfrontPercent]);
-  assert.equal(selectPaymentPlan(quote, 'yalda-cash')?.finalAmount, 8_800_000);
+  // Catalogue prices are cash prices: the campaign cash plan adds no discount.
+  assert.equal(selectPaymentPlan(quote, 'yalda-cash')?.finalAmount, 10_000_000);
   assert.deepEqual(terms('monthly'), [[1, 8, 0], [2, 5, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]]);
   assert.deepEqual(terms('bimonthly'), [[2, 2, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]]);
   assert.deepEqual(terms('weekly'), [[1, 12, 0], [2, 10, 0], [4, 8, 0], [8, 5, 0], [12, 3, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]]);
@@ -34,8 +35,8 @@ test('non-eligible and mobile quotes cannot select a Yalda plan', () => {
 test('mixed quotes price each portion independently on common settlement dates', () => {
   const mixed = quotePaymentTerms([eligible, accessory], config, 'yalda');
   const cash = selectPaymentPlan(mixed, 'yalda-cash')!;
-  assert.equal(cash.finalAmount, 17_800_000);
-  assert.equal(repricePaymentPlan(cash, 10_000_000, 2_000_000).finalAmount, 8_960_000);
+  assert.equal(cash.finalAmount, 19_000_000);
+  assert.equal(repricePaymentPlan(cash, 10_000_000, 2_000_000).finalAmount, 9_200_000);
   assert.equal(selectPaymentPlan(mixed, 'yalda-weekly-26'), null);
 
   const weekly = selectPaymentPlan(mixed, 'yalda-weekly-4')!;
@@ -65,7 +66,7 @@ test('the named festival can quote the workbook before Yalda starts', () => {
   assert.equal(accessoryPaymentCampaign(config, false), undefined);
   assert.equal(accessoryPaymentCampaign(active, false), 'not-16');
   const quote = quotePaymentTerms([eligible], active, accessoryPaymentCampaign(active, false));
-  assert.equal(selectPaymentPlan(quote, 'not-16-cash')?.finalAmount, 8_800_000);
+  assert.equal(selectPaymentPlan(quote, 'not-16-cash')?.finalAmount, 10_000_000);
   assert.equal(selectPaymentPlan(quote, 'not-16-weekly-26')?.schedule.length, 26);
   assert.equal(selectPaymentPlan(quote, 'yalda-cash'), null);
   const normal = quotePaymentTerms([accessory], active, 'not-16');
