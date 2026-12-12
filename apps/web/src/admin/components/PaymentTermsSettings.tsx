@@ -5,7 +5,7 @@ import type {
   MobilePaymentRule,
   PaymentTermsConfig,
 } from '@tamas/shared';
-import { parsePaymentTermsConfig } from '@tamas/shared';
+import { parsePaymentTermsConfig, storablePaymentTerms } from '@tamas/shared';
 import { TamasPayTermsSettings } from './TamasPayTermsSettings';
 import './payment-settings.css';
 
@@ -38,7 +38,7 @@ const parseInstallments = (value: string) => value
 
 export function PaymentTermsSettings({ value, categories, brands, onChange, onSave, isSaving }: Props) {
   const config = parsePaymentTermsConfig(value);
-  const update = (next: PaymentTermsConfig) => onChange(JSON.stringify(next));
+  const update = (next: PaymentTermsConfig) => onChange(JSON.stringify(storablePaymentTerms(next)));
   const updateAccessoryRule = (id: string, patch: Partial<AccessoryPaymentRule>) => update({
     ...config,
     accessory: {

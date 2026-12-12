@@ -214,7 +214,8 @@ const routes: FastifyPluginAsync = async (app) => {
   );
 
   app.put('/admin/settings', { preHandler: app.requirePermission('manage_settings') }, async (req) => {
-    const body = z.record(z.string().max(120), z.string().max(20_000)).parse(req.body);
+    // Payment terms carry the Tamas Pay rule table (a few hundred rules).
+    const body = z.record(z.string().max(120), z.string().max(100_000)).parse(req.body);
     await setSettings(body);
     return { ok: true, settings: visibleSettings(await getAllSettings()), message: 'تنظیمات ذخیره شد.' };
   });

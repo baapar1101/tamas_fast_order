@@ -144,3 +144,12 @@ test('the phone tab imports daily terms by brand', () => {
   ]);
   assert.deepEqual(result.warnings, []);
 });
+
+test('rules are stored compactly and read back unchanged', async () => {
+  const { storablePaymentTerms } = await import('../src/index.js');
+  const stored = JSON.stringify(storablePaymentTerms({ ...config, tamasPay: terms }));
+  assert.match(stored, /"12\|13\|kerman\|accessory\|installments-6m"/);
+  const back = parsePaymentTermsConfig(stored).tamasPay!;
+  assert.deepEqual(back.rules, terms.rules);
+  assert.equal(back.enabled, true);
+});

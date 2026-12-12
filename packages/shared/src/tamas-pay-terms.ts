@@ -117,6 +117,24 @@ function parseProfile(raw: unknown, index: number): TamasPayProfile | null {
   return { id, label, kind: 'cash' };
 }
 
+/**
+ * Rules are stored one per line, «category|brand|warehouse|audience|profile»
+ * (empty = any): a few hundred rules then fit in one setting value.
+ */
+const compactRule = (rule: TamasPayRule): string =>
+  [rule.categoryId ?? '', rule.brandId ?? '', rule.warehouse, rule.audience, rule.profileId].join('|');
+
+function expandRule(line: string): Record<string, unknown> {
+  const [categoryId, brandId, warehouse, audience, profileId] = line.split('|');
+  return { categoryId, brandId, warehouse, audience, profileId };
+}
+
+/** The payment terms config as stored: Tamas Pay rules in their compact form. */
+export function storablePaymentTerms<T extends { tamasPay?: TamasPayTerms }>(config: T): T | (Omit<T, 'tamasPay'> & { tamasPay: Omit<TamasPayTerms, 'rules'> & { rules: string[] } }) {
+  if (!config.tamasPay) return config;
+  return { ...config, tamasPay: { ...config.tamasPay, rules: config.tamasPay.rules.map(compactRule) } };
+}
+
 /** Defensive parse: a broken edit falls back to the defaults, never to free credit. */
 export function parseTamasPayTerms(raw: unknown): TamasPayTerms {
   const defaults = DEFAULT_TAMAS_PAY_TERMS;
@@ -129,7 +147,8 @@ export function parseTamasPayTerms(raw: unknown): TamasPayTerms {
     : [{ id: 'cash', label: 'فقط نقدی', kind: 'cash' as const }, ...parsedProfiles];
   const known = new Set(profiles.map((profile) => profile.id));
   const profileId = (id: unknown, fallback: string) => typeof id === 'string' && known.has(id) ? id : fallback;
-  const rules = (Array.isArray(value.rules) ? value.rules : []).flatMap((rule: Record<string, unknown> | null) => {
+  const rules = (Array.isArray(value.rules) ? value.rules : []).flatMap((stored: Record<string, unknown> | string | null) => {
+    const rule = typeof stored === 'string' ? expandRule(stored) : stored;
     if (!rule || typeof rule.profileId !== 'string' || !known.has(rule.profileId)) return [];
     const warehouse = rule.warehouse === 'kerman' || rule.warehouse === 'tehran' ? rule.warehouse : 'any';
     return [{
