@@ -13,11 +13,11 @@ test('Yalda checkout quotes every term from the payment workbook', () => {
   const quote = quotePaymentTerms([eligible], config, 'yalda');
   const terms = (kind: string) => quote.plans.filter((plan) => plan.id.startsWith(`yalda-${kind}-`))
     .map((plan) => [plan.termWeeks ?? plan.termMonths, plan.discountPercent, plan.upfrontPercent]);
-  // Catalogue prices are cash prices: the campaign cash plan adds no discount.
+  // Catalogue prices are cash prices: no campaign payment term carries a discount.
   assert.equal(selectPaymentPlan(quote, 'yalda-cash')?.finalAmount, 10_000_000);
-  assert.deepEqual(terms('monthly'), [[1, 8, 0], [2, 5, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]]);
-  assert.deepEqual(terms('bimonthly'), [[2, 2, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]]);
-  assert.deepEqual(terms('weekly'), [[1, 12, 0], [2, 10, 0], [4, 8, 0], [8, 5, 0], [12, 3, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]]);
+  assert.deepEqual(terms('monthly'), [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]]);
+  assert.deepEqual(terms('bimonthly'), [[2, 0, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]]);
+  assert.deepEqual(terms('weekly'), [[1, 0, 0], [2, 0, 0], [4, 0, 0], [8, 0, 0], [12, 0, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]]);
   const weekly = selectPaymentPlan(quote, 'yalda-weekly-26')!;
   assert.equal(weekly.schedule.length, 26);
   assert.equal(planChequeDueDate(new Date('2026-12-12T06:00:00Z'), 25, weekly), '2027-06-12');
@@ -41,7 +41,7 @@ test('mixed quotes price each portion independently on common settlement dates',
 
   const weekly = selectPaymentPlan(mixed, 'yalda-weekly-4')!;
   assert.equal(weekly.termWeeks, 4);
-  assert.equal(weekly.finalAmount, 18_700_000);
+  assert.equal(weekly.finalAmount, 19_500_000);
   const scheduled = weekly.schedule.map((item, index) => ({
     ...item, dueDate: planChequeDueDate(new Date('2026-12-12T06:00:00Z'), index, weekly),
   }));

@@ -7,18 +7,20 @@ import { yaldaNonMobileProducts } from './yalda-reward.js';
 type Reader = Pick<typeof db, 'select'>;
 type Product = Pick<typeof products.$inferSelect, 'productId' | 'categoryId' | 'brandId' | 'type' | 'bundleItems' | 'deletedAt'>;
 
-// The payment instruction workbook, Sheet1: duration, discount, upfront.
-const MONTHLY = [[1, 8, 0], [2, 5, 0], [3, 0, 0], [4, 0, 10], [5, 0, 25], [6, 0, 30], [7, 0, 35], [8, 0, 40]] as const;
-const BIMONTHLY = [[2, 2, 0], [4, 0, 20], [6, 0, 40], [8, 0, 50]] as const;
-const WEEKLY = [[1, 12, 0], [2, 10, 0], [4, 8, 0], [8, 5, 0], [12, 3, 0], [14, 0, 0], [18, 0, 20], [22, 0, 25], [26, 0, 30]] as const;
+// The payment instruction workbook, Sheet1: duration and upfront percent.
+// Catalogue prices are cash prices, so no payment term carries a discount; customers
+// who need credit buy through Tamas Pay, and savings come only from product discounts.
+const MONTHLY = [[1, 0], [2, 0], [3, 0], [4, 10], [5, 25], [6, 30], [7, 35], [8, 40]] as const;
+const BIMONTHLY = [[2, 0], [4, 20], [6, 40], [8, 50]] as const;
+const WEEKLY = [[1, 0], [2, 0], [4, 0], [8, 0], [12, 0], [14, 0], [18, 20], [22, 25], [26, 30]] as const;
 
-function chequeRules(group: AccessoryPaymentRule['group'], table: ReadonlyArray<readonly [number, number, number]>): AccessoryPaymentRule[] {
+function chequeRules(group: AccessoryPaymentRule['group'], table: ReadonlyArray<readonly [number, number]>): AccessoryPaymentRule[] {
   const weekly = group === 'weekly';
-  return table.map(([duration, discountPercent, upfrontPercent]) => ({
+  return table.map(([duration, upfrontPercent]) => ({
     id: `yalda-${group}-${duration}`,
     label: weekly ? `سررسید هفتگی ${duration} هفته‌ای` : `چک ${duration} ماهه - ${group === 'monthly' ? 'ماه‌به‌ماه' : 'دوماه‌به‌دوماه'}`,
     enabled: true, group, termMonths: weekly ? 0 : duration, termWeeks: weekly ? duration : undefined,
-    upfrontPercent, discountPercent, installmentProfitPercent: 0,
+    upfrontPercent, discountPercent: 0, installmentProfitPercent: 0,
   }));
 }
 
@@ -39,10 +41,7 @@ export function accessoryPaymentCampaign(config: PaymentTermsConfig, yalda: bool
   return config.activeAccessoryFestival ?? (yalda ? 'yalda' : undefined);
 }
 
-/**
- * Catalogue prices are cash prices, so campaign tables give no cash-payment discount;
- * festival savings come only from product discounts.
- */
+/** Campaign tables never discount a payment method; see the workbook note above. */
 export function campaignPaymentTerms(config: PaymentTermsConfig, campaign: AccessoryPaymentCampaign): PaymentTermsConfig {
   return { ...config, festivalActive: false, accessory: { ...config.accessory, cashDiscountPercent: 0, rules: campaign === 'not-16' ? NOT_16_RULES : WORKBOOK_RULES } };
 }
