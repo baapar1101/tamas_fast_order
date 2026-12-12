@@ -22,7 +22,7 @@ export function roundSupplierSalePrice(amount: number): number {
 }
 
 /** A "was" price beyond this multiple of the current price is data entry noise. */
-const MAX_DISCOUNT_RATIO = 3;
+export const MAX_DISCOUNT_RATIO = 3;
 
 /**
  * Whether an old price is worth showing as a strikethrough.

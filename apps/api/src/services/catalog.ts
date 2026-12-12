@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { BLACK_FRIDAY_RIBBON, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, MAX_DISCOUNT_RATIO, flashSaleWindow, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { brands, categories, categoryBrands, colors, orderItems, orders, products } from '../db/schema.js';
 import { catalogCache } from '../lib/cache.js';
@@ -237,6 +237,20 @@ export async function queryProducts(q: CatalogQuery): Promise<{
   const isBasket = or(eq(categories.name, 'Bondle'), eq(categories.faName, 'سبد ها'))!;
   if (q.promotion && !q.basketOnly) filters.push(and(eq(products.promotion, true), or(isNull(products.categoryId), not(isBasket)))!);
   if (q.blackFriday) filters.push(eq(products.ribbon, BLACK_FRIDAY_RIBBON));
+  if (q.discounted) {
+    const regularDiscount = and(
+      gt(products.price, 0),
+      gt(products.oldPrice, products.price),
+      sql`${products.oldPrice} <= ${products.price} * ${MAX_DISCOUNT_RATIO}`,
+    );
+    const timedDiscounts = flashSale.enabled && flashSaleWindow(flashSale, saleNow).active
+      ? flashSale.items.map((item) => and(
+        eq(products.productId, item.productId),
+        gt(products.price, item.salePrice),
+      ))
+      : [];
+    filters.push(or(regularDiscount, ...timedDiscounts)!);
+  }
   if (q.basketOnly) filters.push(and(isBasket, eq(products.promotion, true))!);
   if (q.campaignPoints) {
     filters.push(gt(products.campaignPoints, 0));
@@ -329,7 +343,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       inArray(groupKeyExpr, titles),
       searchMatch ? or(searchMatch, eq(categories.name, 'Mobile phones'), eq(categories.faName, 'گوشی موبایل')) : undefined,
     ))
-    .orderBy(asc(products.sortOrder), asc(products.price));
+    .orderBy(...(pointOrder === 'desc' ? [desc(products.campaignPoints)] : []), asc(products.sortOrder), asc(products.price));
 
   const byTitle = new Map<string, ProductGroupDTO>();
   const yaldaPoints = yalda && !q.campaignPoints

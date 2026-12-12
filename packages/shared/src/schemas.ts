@@ -155,6 +155,7 @@ export const catalogQuerySchema = z.object({
     .pipe(z.array(z.string().trim().min(1)).max(50)),
   promotion: z.coerce.boolean().optional(),
   blackFriday: z.union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')]).optional(),
+  discounted: z.union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')]).optional(),
   /** Only products that earn points in the points campaign. */
   campaignPoints: z.union([
     z.boolean(),

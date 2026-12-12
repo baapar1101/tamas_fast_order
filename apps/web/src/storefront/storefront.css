@@ -698,6 +698,14 @@
   margin-block-start: var(--ds-space-3);
 }
 
+.catalog-side-filters {
+  display: grid;
+  width: 100%;
+  gap: var(--ds-space-2);
+  padding-block-start: var(--ds-space-3);
+  border-block-start: 1px solid var(--tamas-border);
+}
+
 .festival-filters {
   display: flex;
   flex-wrap: wrap;

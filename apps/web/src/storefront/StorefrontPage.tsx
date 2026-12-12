@@ -115,10 +115,12 @@ export function StorefrontPage() {
   const [brands, setBrands] = useState<string[]>(searchParams.get('brand') ? searchParams.get('brand')!.split(',') : []);
   const [promotion, setPromotion] = useState(searchParams.get('promo') === '1');
   const [basketOnly, setBasketOnly] = useState(searchParams.get('basket') === '1' || searchParams.get('credit') === '1');
+  const [discounted, setDiscounted] = useState(searchParams.get('discounted') === '1');
+  const [yaldaPoints, setYaldaPoints] = useState(searchParams.get('yaldaPoints') === '1');
   const [festivalFilter, setFestivalFilter] = useState(() => festivalFilterFromUrl(searchParams.get('festival')));
   const effectiveFestivalFilter = festivalOffer ? festivalFilter : undefined;
   const urlFestivalFilter = bootstrap.data ? effectiveFestivalFilter : festivalFilter;
-  const hasProductFilters = Boolean(search || category || brands.length || promotion || basketOnly || effectiveFestivalFilter);
+  const hasProductFilters = Boolean(search || category || brands.length || promotion || basketOnly || effectiveFestivalFilter || discounted || yaldaPoints);
   const [sort, setSort] = useState<CatalogFilters['sort']>((searchParams.get('sort') as CatalogFilters['sort']) || 'featured');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>((searchParams.get('view') as 'list' | 'grid') || 'grid');
   const [mobileTab, setMobileTab] = useState<MobileAppTab>(() => (
@@ -150,6 +152,8 @@ export function StorefrontPage() {
     if (promotion) params.set('promo', '1'); else params.delete('promo');
     params.delete('blackFriday');
     if (basketOnly) params.set('basket', '1'); else params.delete('basket');
+    if (discounted) params.set('discounted', '1'); else params.delete('discounted');
+    if (yaldaPoints) params.set('yaldaPoints', '1'); else params.delete('yaldaPoints');
     if (urlFestivalFilter) params.set('festival', urlFestivalFilter); else params.delete('festival');
     params.delete('credit');
     // Legacy links: stock is always enforced and the list loads endlessly.
@@ -162,7 +166,7 @@ export function StorefrontPage() {
     if (params.toString() !== searchParams.toString()) {
       setSearchParams(params, { replace: true });
     }
-  }, [search, category, brandsStr, promotion, basketOnly, urlFestivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
+  }, [search, category, brandsStr, promotion, basketOnly, discounted, yaldaPoints, urlFestivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (searchParams.toString() === observedUrlRef.current) return;
@@ -183,6 +187,12 @@ export function StorefrontPage() {
 
     const basket = searchParams.get('basket') === '1' || searchParams.get('credit') === '1';
     if (basketOnly !== basket) setBasketOnly(basket);
+
+    const discountParam = searchParams.get('discounted') === '1';
+    if (discounted !== discountParam) setDiscounted(discountParam);
+
+    const pointsParam = searchParams.get('yaldaPoints') === '1';
+    if (yaldaPoints !== pointsParam) setYaldaPoints(pointsParam);
 
     const festivalParam = festivalFilterFromUrl(searchParams.get('festival'));
     if (festivalFilter !== festivalParam) setFestivalFilter(festivalParam);
@@ -252,8 +262,8 @@ export function StorefrontPage() {
   }
 
   const filters: CatalogFilters = useMemo(
-    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, festival: effectiveFestivalFilter, sort }),
-    [debouncedSearch, category, brands, promotion, basketOnly, effectiveFestivalFilter, sort],
+    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, festival: effectiveFestivalFilter, sort }),
+    [debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, effectiveFestivalFilter, sort],
   );
 
   const products = useProducts(filters);
@@ -316,6 +326,8 @@ export function StorefrontPage() {
     setBrands([]);
     setPromotion(false);
     setBasketOnly(false);
+    setDiscounted(false);
+    setYaldaPoints(false);
     setFestivalFilter(undefined);
   }
 
@@ -652,7 +664,14 @@ export function StorefrontPage() {
                   )}
                 </div>
               </div>
-
+              <div className="catalog-side-filters" role="group" aria-label="فیلترهای کالا">
+                <button type="button" className="festival-filter" aria-pressed={discounted} onClick={() => setDiscounted(!discounted)}>
+                  کالاهای تخفیف‌دار
+                </button>
+                <button type="button" className="festival-filter" aria-pressed={yaldaPoints} onClick={() => setYaldaPoints(!yaldaPoints)}>
+                  بیشترین امتیاز یلدایی
+                </button>
+              </div>
             </div>
           </aside>
 
@@ -703,11 +722,13 @@ export function StorefrontPage() {
                   <select
                     id="sort"
                     className="select sort-select"
-                    value={sort}
+                    value={yaldaPoints ? 'yalda_points' : sort}
                     onChange={(e) => {
+                      setYaldaPoints(false);
                       setSort(e.target.value as CatalogFilters['sort']);
                     }}
                   >
+                    {yaldaPoints && <option value="yalda_points" hidden>بیشترین امتیاز یلدایی</option>}
                     {Object.entries(SORT_LABELS).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}

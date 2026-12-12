@@ -55,6 +55,8 @@ export interface CatalogFilters {
   brands: string[];
   promotion: boolean;
   basketOnly: boolean;
+  discounted: boolean;
+  yaldaPoints: boolean;
   festival?: CatalogQuery['festival'];
   sort: CatalogQuery['sort'];
 }
@@ -112,6 +114,9 @@ export function useProducts(filters: CatalogFilters) {
             brands: filters.brands,
             promotion: filters.promotion || undefined,
             basketOnly: filters.basketOnly || undefined,
+            discounted: filters.discounted || undefined,
+            campaignPoints: filters.yaldaPoints || undefined,
+            campaignPointOrder: filters.yaldaPoints ? 'desc' : undefined,
             festival: filters.festival,
             inStock: true,
             sort: filters.sort,
