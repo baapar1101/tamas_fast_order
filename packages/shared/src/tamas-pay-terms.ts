@@ -203,11 +203,15 @@ const fa = (value: number) => value.toLocaleString('fa-IR');
 
 interface PricedPortion { amount: number; final: number; upfrontPercent: number }
 
-/** Sum per-line prices; credit totals are whole 10,000-toman cheque units. */
-function totals(portions: PricedPortion[], roundToCheque: boolean) {
+/**
+ * Sum per-line prices. A total with a fee is a whole 10,000-toman amount,
+ * rounded up when the nearest one would fall below the cash price.
+ */
+function totals(portions: PricedPortion[]) {
   const base = portions.reduce((sum, portion) => sum + portion.amount, 0);
   const raw = portions.reduce((sum, portion) => sum + portion.final, 0);
-  const finalAmount = roundToCheque && raw !== base ? roundedChequeAmount(raw) : raw;
+  const nearest = roundedChequeAmount(raw);
+  const finalAmount = raw === base ? raw : nearest >= base ? nearest : Math.ceil(raw / 10_000) * 10_000;
   const upfrontPercent = raw > 0 ? portions.reduce((sum, portion) => sum + portion.final * portion.upfrontPercent, 0) / raw : 0;
   return { base, finalAmount, upfrontPercent };
 }
@@ -236,7 +240,7 @@ function installmentPlans(
       const term = termFor(index);
       return { amount: line.amount, final: line.amount + roundedPercent(line.amount, term.feePercent), upfrontPercent: term.upfrontPercent };
     });
-    const { base, finalAmount, upfrontPercent } = totals(portions, true);
+    const { base, finalAmount, upfrontPercent } = totals(portions);
     const upfrontAmount = upfrontPercent > 0 ? chequeUpfrontAmount(finalAmount, upfrontPercent) : 0;
     const feePercent = base > 0 ? (finalAmount - base) * 100 / base : 0;
     // Different products can mean different terms; weeks follow the first line's profile.
@@ -287,7 +291,7 @@ function dailyPlans(
       const fee = Math.max(0, settlementDays - profile.freeDays) * profile.dailyPercent;
       return { amount: line.amount, final: line.amount + roundedPercent(line.amount, fee), upfrontPercent: 0 };
     });
-    const { base, finalAmount } = totals(portions, false);
+    const { base, finalAmount } = totals(portions);
     const feePercent = base > 0 ? (finalAmount - base) * 100 / base : 0;
     return {
       id: `tp-d${settlementDays}`,

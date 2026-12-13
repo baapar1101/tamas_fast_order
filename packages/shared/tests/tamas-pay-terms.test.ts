@@ -79,6 +79,11 @@ test('daily settlement charges per day after the free days', () => {
   assert.deepEqual(phone.plans.map((plan) => plan.id), ['tp-cash', 'tp-d2', 'tp-d5', 'tp-d7', 'tp-d10']);
   assert.equal(phone.plans.find((plan) => plan.id === 'tp-d2')!.finalAmount, 100_000_000);
   assert.equal(phone.plans.find((plan) => plan.id === 'tp-d10')!.finalAmount, 102_000_000);
+  const odd = buildTamasPayQuote([line(165_999_000, { categoryId: 2, brandId: XIAOMI, audience: 'mobile' })], config, terms);
+  assert.equal(odd.plans.find((plan) => plan.id === 'tp-d2')!.finalAmount, 165_999_000, 'no fee, no rounding');
+  assert.equal(odd.plans.find((plan) => plan.id === 'tp-d5')!.finalAmount, 167_240_000, 'rounded to 10,000');
+  const small = buildTamasPayQuote([line(501_000, { categoryId: AIRPOD, brandId: XIAOMI })], config, terms);
+  assert.equal(small.plans.find((plan) => plan.id === 'tp-d5')!.finalAmount, 510_000, 'never below the cash price');
   const mixed = buildTamasPayQuote([line(1_000_000), line(1_000_000, { categoryId: AIRPOD, brandId: XIAOMI })], config, terms);
   assert.deepEqual(mixed.plans.map((plan) => plan.id), ['tp-cash']);
 });
