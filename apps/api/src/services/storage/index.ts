@@ -34,6 +34,7 @@ const CONTENT_TYPES: Record<string, string> = {
   avif: 'image/avif',
   svg: 'image/svg+xml',
   pdf: 'application/pdf',
+  apk: 'application/vnd.android.package-archive',
   json: 'application/json',
 };
 

@@ -23,6 +23,7 @@ import adminProducts from './routes/admin/products.js';
 import adminSync from './routes/admin/sync.js';
 import adminTaxonomy from './routes/admin/taxonomy.js';
 import adminUploads from './routes/admin/uploads.js';
+import adminAndroidRelease, { registerAndroidDownloads } from './routes/admin/android-release.js';
 import adminUsers from './routes/admin/users.js';
 import adminSlides from './routes/admin/slides.js';
 import adminLanding from './routes/admin/landing.js';
@@ -129,6 +130,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   } else {
     registerBucketUploads(app);
   }
+  registerAndroidDownloads(app);
 
   app.get('/health', async () => ({ ok: true, uptime: process.uptime(), env: env.NODE_ENV }));
 
@@ -198,6 +200,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(adminOrders);
         await api.register(adminUsers);
         await api.register(adminUploads);
+        await api.register(adminAndroidRelease);
         await api.register(adminSync);
         await api.register(adminSlides);
         await api.register(adminLanding);
