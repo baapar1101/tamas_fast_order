@@ -87,18 +87,23 @@ function requireModel(config: AiConfig): void {
 
 /* ----------------------------- Prompt ----------------------------- */
 
+/*
+ * Rows come back grouped by section and as short arrays: a long list in the
+ * old one-object-per-row shape repeated six key names per row and ran past
+ * the output limit (the JSON was cut off). The parser still reads that shape.
+ */
 export const EXTRACTION_PROMPT = `You are reading a wholesale mobile-phone and accessory price list from an Iranian supplier (Persian/English).
 The images are consecutive horizontal slices of ONE tall image, top to bottom, with a small overlap: never output a row twice.
-Return ONLY JSON, no prose, in this shape:
-{"date":"1405/09/07","items":[{"section":"GALAXY A","title":"A17 6/128 Vietnam","color":"Black","price":"12450000","price_text":"12,450,000","in_stock":true}]}
-Rules:
-- One item per product row and colour. If a row lists several colours with one price, output one item per colour.
-- section: the column/block heading the row sits under (e.g. "GALAXY S", "XIAOMI", "IPHONE", "ACCESSORIES"). Keep it as printed.
+Return ONLY compact JSON (no prose, no spaces or line breaks between values) in this shape:
+{"date":"1405/09/07","sections":[{"name":"GALAXY A","rows":[["A17 6/128 Vietnam","Black","12450000","12,450,000",1]]}]}
+Each row is [title, color, price, price_text, in_stock]:
+- One row per product and colour. If a row lists several colours with one price, output one row per colour.
+- name: the column/block heading the rows sit under (e.g. "GALAXY S", "XIAOMI", "IPHONE", "ACCESSORIES"), as printed. Put each heading once and all its rows inside it.
 - title: the model text exactly as printed, including memory like 8/256 and region like Vietnam/India/CH. Do not translate.
-- color: the colour as printed (English or Persian); empty string if none.
+- color: the colour as printed (English or Persian); "" if none.
 - price: digits only, exactly the number printed (no unit conversion). If the row shows two prices or a range, use the first one. Use null when the price cell is empty, crossed out, or says ناموجود / تماس / call.
 - price_text: the price cell text as printed.
-- in_stock: false when the row is marked unavailable (ناموجود, ❌, crossed out); otherwise true.
+- in_stock: 0 when the row is marked unavailable (ناموجود, ❌, crossed out); otherwise 1.
 - date: the list's date as printed (Persian calendar), or "" if not visible.
 Read every row of every column. Prefer precision: if a digit is unreadable, set price to null rather than guessing.`;
 
@@ -241,6 +246,14 @@ export function requestFor(config: AiConfig, slices: ImageSlice[]): { url: strin
   };
 }
 
+/** Whether the provider stopped because the answer reached the output limit. */
+export function hitOutputLimit(provider: AiProvider, json: unknown): boolean {
+  const body = json as Record<string, any>;
+  if (provider === 'anthropic') return body?.stop_reason === 'max_tokens';
+  if (provider === 'gemini') return body?.candidates?.[0]?.finishReason === 'MAX_TOKENS';
+  return body?.choices?.[0]?.finish_reason === 'length';
+}
+
 /** The model's text answer out of each provider's envelope. */
 export function responseText(provider: AiProvider, json: unknown): string {
   const body = json as Record<string, any>;
@@ -278,7 +291,13 @@ export function parseExtraction(text: string): ExtractedList {
   } catch {
     throw new SupplierAiError('JSON پاسخ هوش مصنوعی ناقص بود (احتمالاً پاسخ بریده شده است).');
   }
-  const rows: any[] = Array.isArray(data?.items) ? data.items : [];
+  // Grouped compact rows ([title, color, price, price_text, in_stock] under a
+  // section), or the older flat list of objects.
+  const rows: any[] = Array.isArray(data?.sections)
+    ? data.sections.flatMap((section: any) => (Array.isArray(section?.rows) ? section.rows : []).map((row: unknown) => (Array.isArray(row)
+      ? { section: section?.name, title: row[0], color: row[1], price: row[2], price_text: row[3], in_stock: row[4] !== 0 && row[4] !== false && row[4] !== '0' }
+      : { section: section?.name, ...(row as object) })))
+    : Array.isArray(data?.items) ? data.items : [];
   const seen = new Set<string>();
   const items: ExtractedItem[] = [];
   for (const row of rows) {
@@ -343,6 +362,9 @@ export async function extractPriceList(image: Buffer, config: AiConfig, post: Js
   const request = requestFor(config, slices);
   const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
   if (status < 200 || status >= 300) throw providerError(status, json, config.model);
+  if (hitOutputLimit(config.provider, json)) {
+    throw new SupplierAiError(`پاسخ هوش مصنوعی (مدل ${config.model}) به سقف خروجی ${EXTRACTION_MAX_TOKENS.toLocaleString('fa-IR')} توکن رسید و نیمه‌کاره ماند؛ لیست برای یک بار خواندن خیلی طولانی است.`);
+  }
   const text = responseText(config.provider, json);
   if (!text.trim()) throw new SupplierAiError('هوش مصنوعی پاسخی برنگرداند.');
   const list = parseExtraction(text);

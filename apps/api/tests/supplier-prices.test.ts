@@ -269,3 +269,28 @@ test('gateway models: no made-up default, an explicit output budget, and an erro
   assert.match(refused.message, /فهرست مدل‌های همان سرویس/);
   assert.doesNotMatch(providerError(500, { error: { message: 'upstream down' } }, 'x').message, /فهرست مدل/);
 });
+
+test('compact grouped rows are read, the old shape still works, and a cut-off answer says so', async () => {
+  const { EXTRACTION_PROMPT, hitOutputLimit } = await import('../src/services/supplier-ai.js');
+  assert.match(EXTRACTION_PROMPT, /"sections"/);
+  const list = parseExtraction('{"date":"1405/09/22","sections":[{"name":"GALAXY A","rows":[["A17 6/128 Vietnam","Black","12450000","12,450,000",1],["A17 6/128 Vietnam","Blue",null,"ناموجود",0]]},{"name":"XIAOMI","rows":[["Redmi 15 8/256","","9800000","9,800,000 - 9,900,000",1]]}]}');
+  assert.equal(list.date, '1405/09/22');
+  assert.deepEqual(list.items.map((item) => [item.section, item.title, item.color, item.price, item.priceText, item.inStock]), [
+    ['GALAXY A', 'A17 6/128 Vietnam', 'Black', 12450000, '12,450,000', true],
+    ['GALAXY A', 'A17 6/128 Vietnam', 'Blue', null, 'ناموجود', false],
+    ['XIAOMI', 'Redmi 15 8/256', '', 9800000, '9,800,000 - 9,900,000', true],
+  ]);
+  assert.equal(parseExtraction('{"date":"","items":[{"section":"S","title":"A17","price":"100","in_stock":true}]}').items[0]!.price, 100);
+
+  assert.equal(hitOutputLimit('openai_compatible', { choices: [{ finish_reason: 'length' }] }), true);
+  assert.equal(hitOutputLimit('anthropic', { stop_reason: 'max_tokens' }), true);
+  assert.equal(hitOutputLimit('gemini', { candidates: [{ finishReason: 'MAX_TOKENS' }] }), true);
+  assert.equal(hitOutputLimit('openai_compatible', { choices: [{ finish_reason: 'stop' }] }), false);
+
+  const image = await sharp({ create: { width: 300, height: 300, channels: 3, background: '#fff' } }).png().toBuffer();
+  const tars: AiConfig = { provider: 'openai_compatible', model: 'claude-sonnet-5-5', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.tars.chat/v1', proxyUrl: '' };
+  await assert.rejects(
+    extractPriceList(image, tars, async () => ({ status: 200, json: { choices: [{ finish_reason: 'length', message: { content: '{"date":"","sections":[{"name":"A","rows":[["A17"' } }] } })),
+    /سقف خروجی/,
+  );
+});
