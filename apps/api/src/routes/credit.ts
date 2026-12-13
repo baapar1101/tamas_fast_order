@@ -16,6 +16,7 @@ import { toCreditReportSnapshotDTO } from '../services/credit-reports.js';
 import { buildInstallmentOrderDTO, resolveInstallmentDueDate, toInstallmentReceiptDTO } from '../services/installment-receipts.js';
 import { claimPrivateFile } from '../services/private-files.js';
 import { latestCreditApplication, storeCreditReport, submitCreditApplication, toCreditApplicationDTO } from '../services/credit-applications.js';
+import { creditStanding } from '../services/credit-standing.js';
 
 const routes: FastifyPluginAsync = async (app) => {
   // Uploading an official ICS24 report always creates a new snapshot. Previous
@@ -98,11 +99,10 @@ const routes: FastifyPluginAsync = async (app) => {
 
     const totalCreditLimit = applicationDTO?.status === 'active' ? applicationDTO.assignedCreditLimit : 0;
     
-    // Used credit = sum of pending or bounced cheques
-    const usedCredit = chequesList
-      .filter((c) => c.status === 'pending' || c.status === 'bounced')
-      .reduce((sum, c) => sum + Number(c.amount), 0);
-
+    // Used credit: cheques not yet cleared plus unpaid credit orders without cheques yet —
+    // the same figure checkout holds a credit order against.
+    const standing = await creditStanding(db, user.id);
+    const usedCredit = standing.used;
     const remainingCredit = Math.max(0, totalCreditLimit - usedCredit);
 
     // Build notifications & reminders for cheques

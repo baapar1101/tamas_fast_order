@@ -73,6 +73,18 @@ export function PaymentTermsSettings({ value, categories, brands, onChange, onSa
           />
         </div>
 
+        <div className="a-field mb-4">
+          <label className="a-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={config.creditApprovalRequired !== false}
+              onChange={(event) => update({ ...config, creditApprovalRequired: event.target.checked ? undefined : false })}
+            />
+            <span>خرید اعتباری فقط با پروندهٔ اعتباری تأییدشده و در حد سقف اعتبار</span>
+          </label>
+          <p className="a-note">روشن: چک، سررسید هفتگی، اعتباری هفتگی و تسویهٔ مدت‌دار فقط برای مشتریانی است که پروندهٔ اعتباری‌شان تأیید شده و سقف دارند؛ مانده چک‌های پاس‌نشده و سفارش‌های اعتباری تسویه‌نشده به‌اضافهٔ سفارش جدید نباید از سقف بیشتر شود. پرداخت نقدی، کیف پول و درگاه برای همه باز است.</p>
+        </div>
+
         <div className="a-field">
           <label className="a-label">دسته‌های کالای موبایل</label>
           <p className="a-note">تمام دسته‌های انتخاب‌نشده، کالای جانبی محسوب می‌شوند.</p>

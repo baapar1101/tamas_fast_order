@@ -184,3 +184,14 @@ test('mixed settlement policies merge every month-two amount into one cheque', (
   assert.equal(repriced.schedule[0]?.amount, 870_000);
   assert.equal((repriced.upfrontAmount ?? 0) + repriced.schedule.reduce((sum, item) => sum + (item.amount ?? 0), 0), repriced.finalAmount);
 });
+
+test('weekly credit is only for accessories on instalment terms', async () => {
+  const { weeklyCreditAllowed } = await import('../src/payment-terms.js');
+  const plan = (kind: 'cash' | 'cheque' | 'daily') => ({ kind }) as never;
+  assert.equal(weeklyCreditAllowed({ audience: 'accessory', plans: [plan('cash'), plan('cheque')] }), true);
+  assert.equal(weeklyCreditAllowed({ audience: 'accessory', plans: [plan('cash')] }), true);
+  // Day-based (up to 20 days) Tamas Pay terms settle by days, not on Thursday.
+  assert.equal(weeklyCreditAllowed({ audience: 'accessory', plans: [plan('cash'), plan('daily')] }), false);
+  assert.equal(weeklyCreditAllowed({ audience: 'mobile', plans: [plan('cash')] }), false);
+  assert.equal(weeklyCreditAllowed({ audience: 'accessory', plans: [plan('cash')], enforcedSettlement: true }), false);
+});

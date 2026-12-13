@@ -11,6 +11,7 @@ import {
   tehranWeekWindow,
   hasWarehousePriceDifference,
   warehouseUnitPrice,
+  weeklyCreditAllowed,
 } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users, yaldaWalletRedemptions } from '../db/schema.js';
@@ -39,6 +40,7 @@ import {
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts, isCampaignPaymentPlan } from './campaign-payment-terms.js';
+import { creditApprovalRequired, creditPart, creditRefusal, creditStanding } from './credit-standing.js';
 
 type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
@@ -295,6 +297,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     if (!paymentPlan && input.paymentMethod?.trim() === 'credit_weekly') {
       const audiences = new Set(lines.map((line) => paymentAudienceForCategory(byId.get(line.productId)!.categoryId, paymentTermsConfig)));
       if (audiences.size !== 1 || !audiences.has('accessory')) throw badRequest('اعتبار هفتگی فقط برای کالاهای جانبی قابل استفاده است.');
+      if (!weeklyCreditAllowed(paymentQuote)) throw badRequest('اعتبار هفتگی برای این کالاها نیست؛ از تسویهٔ مدت‌دار یا پرداخت نقدی استفاده کنید.');
       await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update').limit(1);
       const week = tehranWeekWindow(new Date());
       const [weeklyUsage] = await tx
@@ -333,6 +336,14 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       paymentPlan = secured.plan;
       paymentInstructionsPending = secured.pending;
       total = paymentPlan.finalAmount;
+    }
+    // Credit (Tamas Pay) is for approved credit files, within their limit.
+    const creditAmount = creditPart(paymentPlan);
+    if (creditAmount > 0 && creditApprovalRequired(paymentTermsConfig)) {
+      // One credit order at a time per customer, so two cannot both fit the same remaining credit.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update').limit(1);
+      const refusal = creditRefusal(await creditStanding(tx, user.id), creditAmount);
+      if (refusal) throw badRequest(refusal);
     }
     if (paymentPlan?.kind === 'cheque') {
       const anchor = new Date();

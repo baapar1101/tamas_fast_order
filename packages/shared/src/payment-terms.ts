@@ -63,6 +63,11 @@ export interface PaymentTermsConfig {
   };
   /** When enabled, credit terms come from this category/brand/warehouse table instead of the rules above. */
   tamasPay?: TamasPayTerms;
+  /**
+   * Credit plans (cheque, weekly, day-based) only for customers whose credit
+   * file is approved, within their limit. On unless set to false.
+   */
+  creditApprovalRequired?: boolean;
 }
 
 export interface PaymentScheduleItem {
@@ -306,6 +311,7 @@ export function parsePaymentTermsConfig(raw: string | PaymentTermsConfig | null 
       })),
     },
     tamasPay: parseTamasPayTerms(parsed.tamasPay),
+    ...(parsed.creditApprovalRequired === false ? { creditApprovalRequired: false } : {}),
   };
 }
 
@@ -678,4 +684,13 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
         : roundedPercent(finalAmount, item.percent),
     })),
   };
+}
+
+/**
+ * Weekly credit (settled on Thursday) is for accessories bought on
+ * instalment terms only: never for phones, and not for products whose Tamas
+ * Pay terms are day-based settlement (up to 20 days) — those settle by days.
+ */
+export function weeklyCreditAllowed(quote: Pick<PaymentTermsQuoteResult, 'plans' | 'enforcedSettlement'> & { audience?: PaymentTermsQuoteResult['audience'] }): boolean {
+  return quote.audience === 'accessory' && !quote.enforcedSettlement && !quote.plans.some((plan) => plan.kind === 'daily');
 }

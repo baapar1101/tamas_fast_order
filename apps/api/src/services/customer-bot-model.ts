@@ -18,6 +18,7 @@ import {
   type ProductDTO,
   type SavedCartLineDTO,
   type Warehouse,
+  weeklyCreditAllowed,
 } from '@tamas/shared';
 
 /*
@@ -286,7 +287,7 @@ export function checkoutPaymentOptions(
     if (method.maxAmount && base > method.maxAmount) continue;
     if (quote.plans.length > 0 && !['wallet', 'aqayepardakht', 'credit_weekly'].includes(method.id)) continue;
     if (method.id === 'wallet' && !canUseWallet) continue;
-    if (method.id === 'credit_weekly' && quote.audience !== 'accessory') continue;
+    if (method.id === 'credit_weekly' && !weeklyCreditAllowed(quote)) continue;
     if (options.some((option) => option.id === method.id)) continue;
     options.push({ id: method.id, label: method.label, amount: base, plan: null, method });
   }

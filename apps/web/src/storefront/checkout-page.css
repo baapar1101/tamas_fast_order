@@ -1157,3 +1157,15 @@
   .co-section__num { transition: none; }
   .co-method--skeleton { animation: none; }
 }
+
+/* Why credit plans are not offered, with the way to the credit file. */
+.co-credit-note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ds-interactive-soft, rgba(19, 166, 160, .1));
+  color: var(--ds-text-secondary);
+  font-size: 13px;
+  line-height: 1.9;
+}
+.co-credit-note a { color: var(--ds-interactive); font-weight: 700; }

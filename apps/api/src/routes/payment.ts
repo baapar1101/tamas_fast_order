@@ -13,6 +13,8 @@ import { issueFirstPurchaseReward } from '../services/discounts.js';
 import { paymentReturnUrl } from '../lib/sites.js';
 import { assertCanViewPrices } from '../lib/price-visibility.js';
 import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-reward.js';
+import { getPaymentTermsConfig } from '../services/payment-terms.js';
+import { creditApprovalRequired, creditRefusal, creditStanding, planAllowed } from '../services/credit-standing.js';
 import { WAREHOUSES } from '@tamas/shared';
 
 const routes: FastifyPluginAsync = async (app) => {
@@ -35,7 +37,19 @@ const routes: FastifyPluginAsync = async (app) => {
       userId ? yaldaCreditBalance(db, userId) : null,
     ]);
     const yaldaCreditEligible = Boolean(credit && await yaldaCartCanUseCredit([...new Set(body.items.map((item) => item.productId))]));
-    return { ok: true, ...quote, yaldaCreditEligible };
+    // Whether this customer may buy on credit, so checkout can disable the plans the order would refuse.
+    const terms = await getPaymentTermsConfig();
+    const standing = userId && creditApprovalRequired(terms) ? await creditStanding(db, userId) : null;
+    const creditAccess = standing ? {
+      required: true,
+      approved: standing.approved,
+      status: standing.status,
+      limit: standing.limit,
+      remaining: standing.remaining,
+      message: creditRefusal(standing, 1),
+      blockedPlanIds: quote.plans.filter((plan) => !planAllowed(standing, plan)).map((plan) => plan.id),
+    } : { required: false, approved: true, status: null, limit: 0, remaining: 0, message: null, blockedPlanIds: [] as string[] };
+    return { ok: true, ...quote, yaldaCreditEligible, creditAccess };
   });
 
   // Create a payment transaction and return the bank URL

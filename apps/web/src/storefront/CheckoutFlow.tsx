@@ -2,7 +2,7 @@ import { StorefrontArtwork } from './StorefrontArtwork';
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { OrderDTO, PaymentAudience, PaymentPlanQuote, PaymentTermsQuoteResult } from "@tamas/shared";
-import { WAREHOUSE_LABELS, formatMoney, formatNumber, parsePaymentMethods, repricePaymentPlan } from "@tamas/shared";
+import { WAREHOUSE_LABELS, formatMoney, formatNumber, parsePaymentMethods, repricePaymentPlan, weeklyCreditAllowed } from "@tamas/shared";
 import { Price } from "../components/Price";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
@@ -22,6 +22,8 @@ interface Props {
   onFinished: () => void;
   /** Opens the profile step when the server says the account is incomplete. */
   onNeedsProfile: () => void;
+  /** Where a customer completes their credit file (Tamas Pay has its own page). */
+  creditFileHref?: string;
 }
 
 interface PayOption {
@@ -52,6 +54,8 @@ interface OrderResponse {
 
 type QuoteResponse = PaymentTermsQuoteResult & {
   yaldaCreditEligible?: boolean;
+  /** Credit plans need an approved credit file with enough credit left; the server refuses the rest. */
+  creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; message: string | null; blockedPlanIds: string[] };
   /** Mixed carts: which products belong to the mobile and the accessory invoice. */
   partitions?: Array<{ audience: PaymentAudience | 'mixed' | null; productIds: string[] }>;
 };
@@ -218,7 +222,7 @@ const SECONDARY_INFO: Record<
   },
 };
 
-export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
+export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileHref = '/account/credit' }: Props) {
   const toast = useToast();
   const user = useAuth((s) => s.user);
   const cartLines = useCart((s) => s.lines);
@@ -300,16 +304,22 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
   const configuredMethods = parsePaymentMethods(bootstrap.data?.settings.payment_methods);
   const productBaseAmount = termsQuery.data?.baseAmount ?? total;
   const quotedBaseAmount = Math.max(0, productBaseAmount - (discountQuote?.amount ?? 0));
-  const paymentPlans = (termsQuery.data?.plans ?? []).map((plan) =>
+  const quotedPlans = (termsQuery.data?.plans ?? []).map((plan) =>
     quotedBaseAmount === productBaseAmount ? plan : repricePaymentPlan(plan, quotedBaseAmount));
+  const creditAccess = termsQuery.data?.creditAccess;
+  const blockedPlanIds = new Set(creditAccess?.blockedPlanIds ?? []);
+  // Credit plans this customer may not use (no approved credit file, or not enough credit left) are not offered.
+  const paymentPlans = quotedPlans.filter((plan) => !blockedPlanIds.has(plan.id));
+  const creditBlocked = quotedPlans.some((plan) => blockedPlanIds.has(plan.id));
+  const weeklyCreditBlocked = Boolean(creditAccess?.required && (!creditAccess.approved || creditAccess.remaining < quotedBaseAmount));
   const availableMethods = configuredMethods.filter(
     (m) =>
       m.enabled !== false &&
       (!m.minAmount || quotedBaseAmount >= m.minAmount) &&
       (!m.maxAmount || quotedBaseAmount <= m.maxAmount) &&
-      (!termsQuery.data?.enforcedSettlement && (paymentPlans.length === 0 || ['wallet', 'aqayepardakht', 'credit_weekly'].includes(m.id))) &&
-      // Weekly credit is for accessories only; the server refuses it for a cart with a phone.
-      (m.id !== 'credit_weekly' || termsQuery.data?.audience === 'accessory')
+      (!termsQuery.data?.enforcedSettlement && (quotedPlans.length === 0 || ['wallet', 'aqayepardakht', 'credit_weekly'].includes(m.id))) &&
+      // Weekly credit: accessories on instalment terms only, never phones or day-based (20-day) terms. The server refuses the rest.
+      (m.id !== 'credit_weekly' || (termsQuery.data != null && weeklyCreditAllowed(termsQuery.data)))
   );
 
   const yaldaWalletAmount = termsQuery.data?.yaldaCreditEligible ? walletQuery.data?.yaldaCredit?.balance ?? 0 : 0;
@@ -832,16 +842,26 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
       amount: cheapest(dailyPlans), from: dailyPlans.length > 1, disabled: false,
     }] : []),
     ...availableMethods.map((method): PayOption => {
-      const disabled = method.id === 'wallet' && !canUseWallet;
+      const noWallet = method.id === 'wallet' && !canUseWallet;
+      const noCredit = method.id === 'credit_weekly' && weeklyCreditBlocked;
       return {
         value: `method:${method.id}`, title: method.label, icon: METHOD_ICONS[method.id] ?? 'money',
         desc: method.id === 'wallet' && walletQuery.data
           ? `موجودی قابل استفاده: ${formatMoney(walletBalance)}${yaldaWalletAmount ? ' (با اعتبار یلدا)' : ''}`
           : method.desc,
-        amount: quotedBaseAmount, from: false, disabled,
-        note: disabled ? 'موجودی کافی نیست' : undefined,
+        amount: quotedBaseAmount, from: false, disabled: noWallet || noCredit,
+        note: noWallet ? 'موجودی کافی نیست' : noCredit ? (creditAccess?.approved ? 'بیش از اعتبار باقی‌ماندهٔ شما' : 'نیاز به پروندهٔ اعتباری تأییدشده') : undefined,
       };
     }),
+    // Credit plans held back: one disabled row says why, instead of plans that would be refused.
+    ...(creditBlocked && !paymentPlans.some((plan) => plan.kind !== 'cash') ? [{
+      value: 'credit:blocked', title: 'خرید اعتباری (چک، هفتگی و مدت‌دار)', icon: 'calendar' as const,
+      desc: creditAccess?.message ?? 'بیش از اعتبار باقی‌ماندهٔ شما',
+      note: creditAccess?.approved
+        ? `اعتبار باقی‌مانده: ${formatMoney(creditAccess.remaining)}`
+        : creditAccess?.message ?? undefined,
+      amount: cheapest(quotedPlans.filter((plan) => plan.kind !== 'cash')), from: true, disabled: true,
+    }] : []),
   ];
   const pricedOptions = payOptions.filter((option) => !option.disabled);
   const lowestAmount = pricedOptions.length > 1 ? Math.min(...pricedOptions.map((option) => option.amount)) : null;
@@ -976,6 +996,15 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile }: Props) {
                   );
                 })}
               </div>
+            )}
+
+            {!termsLoading && creditBlocked && (
+              <p className="co-credit-note">
+                {creditAccess?.approved
+                  ? `برخی طرح‌های اعتباری بیشتر از اعتبار باقی‌ماندهٔ شما (${formatMoney(creditAccess.remaining)}) هستند و نمایش داده نمی‌شوند.`
+                  : 'برای خرید اعتباری، پروندهٔ اعتباری‌تان را تکمیل کنید؛ پس از تأیید واحد مالی، چک، سررسید هفتگی و تسویهٔ مدت‌دار فعال می‌شود.'}
+                {' '}<a href={creditFileHref}>پروندهٔ اعتباری</a>
+              </p>
             )}
 
             {!termsLoading && activePaymentPlan && planFamily(activePaymentPlan) === 'cheque' && chequePlans.length > 1 && (() => {

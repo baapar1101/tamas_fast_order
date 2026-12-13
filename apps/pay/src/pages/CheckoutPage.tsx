@@ -77,7 +77,7 @@ export function CheckoutPage() {
       </PayState>
     );
   } else {
-    body = <CheckoutFlow onCancel={() => window.location.assign(shopCart)} onFinished={finished} onNeedsProfile={() => setProfileOpen(true)} />;
+    body = <CheckoutFlow onCancel={() => window.location.assign(shopCart)} onFinished={finished} onNeedsProfile={() => setProfileOpen(true)} creditFileHref="/credit" />;
   }
 
   return (
