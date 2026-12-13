@@ -309,7 +309,9 @@ function ListsTab({ suppliers }: { suppliers: Supplier[] }) {
   const upload = useMutation({
     mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return api.upload<{ list: PriceList }>(`/admin/suppliers/${uploadFor}/lists`, form); },
     onSuccess: (res) => {
-      toast[res.list.status === 'failed' ? 'error' : 'ok'](res.list.status === 'failed' ? `خواندن لیست ناموفق بود: ${res.list.error ?? ''}` : 'لیست بارگذاری و خوانده شد.');
+      toast[res.list.status === 'failed' ? 'error' : 'ok'](res.list.status === 'failed'
+        ? `خواندن لیست ناموفق بود: ${res.list.error ?? ''}`
+        : 'لیست بارگذاری شد و در حال خواندن است؛ ممکن است چند دقیقه طول بکشد.');
       setOpenId(res.list.id);
       void client.invalidateQueries({ queryKey: ['admin', 'suppliers'] });
     },
@@ -334,7 +336,7 @@ function ListsTab({ suppliers }: { suppliers: Supplier[] }) {
             {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <label className={`a-btn a-btn--secondary${!uploadFor || upload.isPending ? ' is-disabled' : ''}`} aria-busy={upload.isPending || undefined}>
-            {upload.isPending ? 'در حال خواندن با هوش مصنوعی…' : 'بارگذاری عکس لیست'}
+            {upload.isPending ? 'در حال بارگذاری…' : 'بارگذاری عکس لیست'}
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={!uploadFor || upload.isPending} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) upload.mutate(file); }} />
           </label>
         </div>
@@ -402,8 +404,9 @@ function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) 
 
   const refresh = () => void client.invalidateQueries({ queryKey: ['admin', 'suppliers'] });
   const reprocess = useMutation({
-    mutationFn: () => api.post(`/admin/suppliers/lists/${listId}/process`, {}),
-    onSuccess: () => { toast.ok('لیست دوباره خوانده شد.'); refresh(); },
+    // The server starts reading and answers at once; the list polls while it reads.
+    mutationFn: () => api.post<{ message: string }>(`/admin/suppliers/lists/${listId}/process`, {}),
+    onSuccess: (res) => { toast.ok(res.message); refresh(); },
     onError: (err: Error) => toast.error(err.message),
   });
   const apply = useMutation({

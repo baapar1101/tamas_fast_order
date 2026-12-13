@@ -18,11 +18,11 @@ import {
   listPriceLists,
   listSuppliersWithLatest,
   loadRules,
-  processPriceList,
   recentPriceChanges,
   reviewList,
   searchProductsForMatch,
   setItemMatch,
+  startPriceListProcessing,
   testFormula,
 } from '../../services/suppliers.js';
 
@@ -146,15 +146,17 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
     const buffer = await file.toBuffer();
     const list = await createUploadedList(id, buffer, file.mimetype, file.filename ?? '');
     await logAction(req.currentUser!.id, 'upload', 'supplier_price_list', String(list.id), { supplierId: id });
-    const processed = await processPriceList(list.id, req.currentUser!.id);
-    return { ok: true, list: processed ?? list };
+    // Read in the background (minutes for a long list); the panel opens the list and polls it.
+    await startPriceListProcessing(list.id, req.currentUser!.id);
+    return { ok: true, list: { ...list, status: 'extracting' as const, error: null } };
   });
 
   app.post('/admin/suppliers/lists/:id/process', limited(10), async (req) => {
     const { id } = idParam.parse(req.params);
-    const list = await processPriceList(id, req.currentUser!.id);
-    if (!list) throw conflict('این لیست در حال خوانده شدن است.');
-    return { ok: true, list };
+    const started = await startPriceListProcessing(id, req.currentUser!.id);
+    if (started === null) throw notFound('این لیست پیدا نشد.');
+    if (!started) throw conflict('این لیست در حال خوانده شدن است.');
+    return { ok: true, message: 'خواندن لیست شروع شد؛ ممکن است چند دقیقه طول بکشد. نتیجه همین‌جا نمایش داده می‌شود.' };
   });
 
   app.get('/admin/suppliers/lists/:id/image', async (req, reply) => {

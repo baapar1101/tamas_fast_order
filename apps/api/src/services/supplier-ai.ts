@@ -148,10 +148,14 @@ function agentFor(proxyUrl: string): https.Agent | undefined {
   return new HttpsProxyAgent(proxyUrl) as unknown as https.Agent;
 }
 
-export type JsonPost = (url: string, headers: Record<string, string>, body: unknown, proxyUrl: string) => Promise<{ status: number; json: unknown }>;
+export type JsonPost = (url: string, headers: Record<string, string>, body: unknown, proxyUrl: string, timeoutMs?: number) => Promise<{ status: number; json: unknown }>;
+
+/** Connection tests answer in seconds; reading a long list can take a gateway several minutes. */
+export const DEFAULT_AI_TIMEOUT_MS = 180_000;
+export const EXTRACTION_TIMEOUT_MS = 600_000;
 
 /** POST JSON with a timeout; the error never contains the request headers (keys). */
-export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise((resolve, reject) => {
+export const postJson: JsonPost = (url, headers, body, proxyUrl, timeoutMs = DEFAULT_AI_TIMEOUT_MS) => new Promise((resolve, reject) => {
   const payload = Buffer.from(JSON.stringify(body));
   const target = new URL(url);
   const req = https.request({
@@ -161,7 +165,7 @@ export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise(
     method: 'POST',
     agent: agentFor(proxyUrl),
     headers: { 'content-type': 'application/json', 'content-length': String(payload.length), ...headers },
-    timeout: 180_000,
+    timeout: timeoutMs,
   }, (res) => {
     const chunks: Buffer[] = [];
     res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -172,7 +176,7 @@ export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise(
       resolve({ status: res.statusCode ?? 0, json });
     });
   });
-  req.setTimeout(180_000);
+  req.setTimeout(timeoutMs);
   req.on('timeout', () => req.destroy(new SupplierAiError('پاسخ هوش مصنوعی بیش از حد طول کشید.')));
   req.on('error', (error) => reject(error instanceof SupplierAiError ? error : new SupplierAiError(`اتصال به سرویس هوش مصنوعی ناموفق بود: ${error.message}`)));
   req.end(payload);
@@ -360,7 +364,7 @@ export async function extractPriceList(image: Buffer, config: AiConfig, post: Js
   requireModel(config);
   const slices = await sliceImage(image);
   const request = requestFor(config, slices);
-  const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
+  const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl, EXTRACTION_TIMEOUT_MS);
   if (status < 200 || status >= 300) throw providerError(status, json, config.model);
   if (hitOutputLimit(config.provider, json)) {
     throw new SupplierAiError(`پاسخ هوش مصنوعی (مدل ${config.model}) به سقف خروجی ${EXTRACTION_MAX_TOKENS.toLocaleString('fa-IR')} توکن رسید و نیمه‌کاره ماند؛ لیست برای یک بار خواندن خیلی طولانی است.`);

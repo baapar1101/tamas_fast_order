@@ -112,6 +112,23 @@ export async function saveExtraction(list: PriceListRow, supplier: SupplierRow, 
 
 const running = new Set<number>();
 
+/**
+ * Starts reading a list in the background and returns at once: a long list
+ * takes the AI minutes, longer than the proxy in front of the API waits. The
+ * list shows «در حال خواندن» until it is ready or failed (the panel polls).
+ * Returns null for an unknown list, false when it is already being read.
+ */
+export async function startPriceListProcessing(listId: number, actorId: number | null = null): Promise<boolean | null> {
+  if (running.has(listId)) return false;
+  const [list] = await db.update(supplierPriceLists)
+    .set({ status: 'extracting', error: null })
+    .where(eq(supplierPriceLists.id, listId))
+    .returning({ id: supplierPriceLists.id });
+  if (!list) return null;
+  void processPriceList(listId, actorId).catch((error) => console.error('[Suppliers] reading list failed:', error));
+  return true;
+}
+
 /** Reads a stored list image with the configured AI. Never throws: the error is saved on the list. */
 export async function processPriceList(listId: number, actorId: number | null = null): Promise<PriceListRow | null> {
   if (running.has(listId)) return null;

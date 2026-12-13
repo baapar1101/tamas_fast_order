@@ -294,3 +294,21 @@ test('compact grouped rows are read, the old shape still works, and a cut-off an
     /سقف خروجی/,
   );
 });
+
+test('reading a list waits for a slow gateway; a connection test does not', async () => {
+  const { EXTRACTION_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS, pingAi } = await import('../src/services/supplier-ai.js');
+  const image = await sharp({ create: { width: 300, height: 300, channels: 3, background: '#fff' } }).png().toBuffer();
+  const tars: AiConfig = { provider: 'openai_compatible', model: 'claude-sonnet-5-5', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.tars.chat/v1', proxyUrl: '' };
+  const timeouts: Array<number | undefined> = [];
+  await extractPriceList(image, tars, async (_url, _headers, _body, _proxy, timeoutMs) => {
+    timeouts.push(timeoutMs);
+    return { status: 200, json: { choices: [{ finish_reason: 'stop', message: { content: '{"date":"","sections":[{"name":"A","rows":[["A17","","100","100",1]]}]}' } }] } };
+  });
+  await pingAi(tars, async (_url, _headers, _body, _proxy, timeoutMs) => {
+    timeouts.push(timeoutMs);
+    return { status: 200, json: { choices: [{ message: { content: 'OK' } }] } };
+  });
+  assert.equal(timeouts[0], EXTRACTION_TIMEOUT_MS);
+  assert.equal(timeouts[1], undefined, 'the test keeps the default');
+  assert.ok(EXTRACTION_TIMEOUT_MS > DEFAULT_AI_TIMEOUT_MS);
+});
