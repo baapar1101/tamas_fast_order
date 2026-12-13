@@ -234,14 +234,48 @@ export function toToman(value: number | null, supplier: SupplierPriceUnit): numb
   return supplier.priceUnit === 'rial' ? Math.round(amount / 10) : amount;
 }
 
+/**
+ * Suppliers shorten the second number of a range: «150000-151» is 150,000 to
+ * 151,000. Taken literally, 151 was the lowest price and a 150-million phone
+ * was priced at 151 thousand. A shorter amount is read as the leading digits
+ * of the longer one when that lands next to it; a pair that fits neither way
+ * is not priced at all.
+ */
+function rangeAmounts(digits: string[]): number[] | null {
+  if (digits.length < 2) return digits.map(Number);
+  const [a, b] = digits as [string, string];
+  const longer = a.length >= b.length ? a : b;
+  const shorter = longer === a ? b : a;
+  const high = Number(longer);
+  const near = (value: number) => value > 0 && Math.abs(value - high) <= high * 0.2;
+  const raw = Number(shorter);
+  if (near(raw)) return [high, raw];
+  const expanded = raw * 10 ** (longer.length - shorter.length);
+  return near(expanded) ? [high, expanded] : null;
+}
+
 // The extracted numeric field can already have an assumed multiplier applied.
 // Use the printed amounts and the supplier's configured unit for mobile offers.
 export function printedMobileCost(priceText: string, supplier: SupplierPriceUnit): number | null {
   const amounts = normaliseText(priceText).split(/\s*(?:[-–—]|\bto\b|تا)\s*/);
   if (amounts.length > 2 || !amounts.every((amount) => /^(?:\d+|\d{1,3}(?:[,٬. ]\d{3})+)$/.test(amount))) return null;
-  const lowest = Math.min(...amounts.map((amount) => Number(amount.replace(/[,٬. ]/g, ''))));
-  const cost = toToman(lowest, supplier);
+  const values = rangeAmounts(amounts.map((amount) => amount.replace(/[,٬. ]/g, '')));
+  if (!values) return null;
+  const cost = toToman(Math.min(...values), supplier);
   return cost !== null && Number.isSafeInteger(cost) && cost > 0 ? cost : null;
+}
+
+/** No phone sells under this; a lower supplier price is a misread unit, never applied. */
+export const MIN_MOBILE_PRICE = 1_000_000;
+
+/**
+ * Whether an automatic supplier price may replace a phone's current price: not
+ * below the floor, and not under half of a price it already has. Anything else
+ * is left for the admin to check by hand.
+ */
+export function safeMobileReprice(currentPrice: number, newPrice: number): boolean {
+  if (newPrice < MIN_MOBILE_PRICE) return false;
+  return currentPrice <= 0 || newPrice >= currentPrice * 0.5;
 }
 
 export function ruleFits(rule: PriceRule, row: PricedRow): boolean {

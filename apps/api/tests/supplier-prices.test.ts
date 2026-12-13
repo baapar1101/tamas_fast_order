@@ -312,3 +312,24 @@ test('reading a list waits for a slow gateway; a connection test does not', asyn
   assert.equal(timeouts[1], undefined, 'the test keeps the default');
   assert.ok(EXTRACTION_TIMEOUT_MS > DEFAULT_AI_TIMEOUT_MS);
 });
+
+test('shortened ranges: «150000-151» is 150-151 thousand, not 151', async () => {
+  const fardad = { priceMultiplier: 1000, priceUnit: 'toman' };
+  assert.equal(printedMobileCost('150000-151', fardad), 150_000_000);
+  assert.equal(printedMobileCost('176000-177', fardad), 176_000_000);
+  assert.equal(printedMobileCost('134500-136', fardad), 134_500_000);
+  assert.equal(printedMobileCost('9900-10200', fardad), 9_900_000, 'a real range across a digit boundary stays as printed');
+  assert.equal(printedMobileCost('52500-53000', fardad), 52_500_000);
+  assert.equal(printedMobileCost('150000-9', fardad), null, 'a pair that fits neither way is not priced');
+});
+
+test('automatic phone repricing never applies a misread unit or a collapse in price', async () => {
+  const { MIN_MOBILE_PRICE, safeMobileReprice } = await import('../src/services/supplier-pricing.js');
+  assert.equal(safeMobileReprice(182_999_000, 199_000), false, 'the Poco X8 Pro case');
+  assert.equal(safeMobileReprice(0, 199_000), false, 'below the floor even without a current price');
+  assert.equal(safeMobileReprice(0, 64_799_000), true);
+  assert.equal(safeMobileReprice(50_099_000, 41_899_000), true, 'ordinary drops still apply');
+  assert.equal(safeMobileReprice(100_000_000, 49_000_000), false, 'more than half off waits for the admin');
+  assert.equal(safeMobileReprice(41_599_000, 41_899_000), true);
+  assert.ok(MIN_MOBILE_PRICE >= 1_000_000);
+});

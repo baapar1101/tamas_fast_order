@@ -5,7 +5,7 @@ import { categories, products, productTrackingLinks, supplierPriceChanges, suppl
 import { catalogCache } from '../lib/cache.js';
 import { enqueueCrmProductSync } from './crm-product-sync.js';
 import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
-import { mobileSupplierSellPrice, normaliseText, printedMobileCost } from './supplier-pricing.js';
+import { mobileSupplierSellPrice, normaliseText, printedMobileCost, safeMobileReprice } from './supplier-pricing.js';
 
 type Phone = { id: number; title: string; color: string | null; colorEn: string | null };
 type Offer = { cost: number; price: number; supplier: string; itemId: number | null };
@@ -65,7 +65,7 @@ export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<D
 }
 
 export async function applyMobileSupplierPrices(options: { ids?: number[]; actorId?: number | null; preview?: boolean }) {
-  if (options.ids?.length === 0) return { eligible: 0, changed: [] };
+  if (options.ids?.length === 0) return { eligible: 0, changed: [], skipped: [] };
   const result = await db.transaction(async (tx) => {
     const query = tx.select({ product: products }).from(products)
       .innerJoin(categories, eq(categories.id, products.categoryId))
@@ -77,9 +77,15 @@ export async function applyMobileSupplierPrices(options: { ids?: number[]; actor
     const phones = rows.map(({ product }) => product).filter((product) => product.ribbon !== BLACK_FRIDAY_RIBBON);
     const offers = await bestMobileSupplierOffers(phones, tx);
     const changed = [];
+    const skipped = [];
     for (const product of phones) {
       const offer = offers.get(product.id);
       if (!offer || (product.price === offer.price && product.costPrice === offer.cost)) continue;
+      if (!safeMobileReprice(product.price, offer.price)) {
+        // A unit or reading mistake must not reach the shop; the admin checks it by hand.
+        skipped.push({ productId: product.productId, oldPrice: product.price, ...offer });
+        continue;
+      }
       changed.push({ productId: product.productId, oldPrice: product.price, ...offer });
       if (options.preview) continue;
       const clearOld = product.oldPrice !== null && product.oldPrice <= offer.price;
@@ -92,8 +98,12 @@ export async function applyMobileSupplierPrices(options: { ids?: number[]; actor
         oldPrice: product.price, newPrice: offer.price, appliedBy: options.actorId ?? null,
       });
     }
-    return { eligible: offers.size, changed };
+    return { eligible: offers.size, changed, skipped };
   });
+  if (result.skipped.length) {
+    console.warn(`[Suppliers] ${result.skipped.length} implausible mobile price(s) not applied:`,
+      result.skipped.map((row) => `${row.productId} ${row.oldPrice}→${row.price}`).join(', '));
+  }
   if (!options.preview && result.changed.length) {
     catalogCache.clear();
     for (const row of result.changed) await enqueueCrmProductSync(row.productId, 'update', { source: 'supplier-price' }).catch(() => undefined);
