@@ -203,6 +203,9 @@ export function StorefrontPage() {
   }, [searchParams]);
 
   const [activeSlide, setActiveSlide] = useState(0);
+  // Only the first banner loads with the page; the rest follow shortly before
+  // the carousel first turns, so they do not compete with the product grid.
+  const [otherSlidesReady, setOtherSlidesReady] = useState(false);
   const [campaignExpired, setCampaignExpired] = useState(() => Date.now() >= GOLDEN_CAMPAIGN_END_AT);
 
   useEffect(() => {
@@ -263,7 +266,7 @@ export function StorefrontPage() {
 
   const products = useProducts(filters);
   const heroSlides = useMemo(
-    () => visibleCampaignSlides(bootstrap.data?.slides ?? FALLBACK_HERO_SLIDES, campaignExpired ? GOLDEN_CAMPAIGN_END_AT : Date.now()),
+    () => visibleCampaignSlides(bootstrap.data?.slides ?? (bootstrap.isError ? FALLBACK_HERO_SLIDES : []), campaignExpired ? GOLDEN_CAMPAIGN_END_AT : Date.now()),
     [bootstrap.data?.slides, campaignExpired],
   );
 
@@ -275,6 +278,12 @@ export function StorefrontPage() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [heroSlides.length]);
+
+  useEffect(() => {
+    if (otherSlidesReady || heroSlides.length < 2) return undefined;
+    const timer = window.setTimeout(() => setOtherSlidesReady(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [otherSlidesReady, heroSlides.length]);
 
   /** code/name → hex, so a variant swatch can be resolved without extra requests. */
   const colorMap = useMemo(() => createColorMap(bootstrap.data?.colors), [bootstrap.data?.colors]);
@@ -486,13 +495,14 @@ export function StorefrontPage() {
           )}
         </div>
         {/* Hero Carousel Slider */}
+        {heroSlides.length === 0 && bootstrap.isLoading && <div className="hero-slider" aria-hidden="true" />}
         {heroSlides.length > 0 && <section className={`hero-slider${heroSlides[activeSlide]?.imageUrl === GOLDEN_CAMPAIGN_IMAGE_URL ? ' hero-slider--golden' : ''}${/\/2026-11\/(phone-|festival-)/.test(heroSlides[activeSlide]?.imageUrl ?? '') ? ' hero-slider--phone-models' : ''}${activeFestivalSlide ? ' hero-slider--festival' : ''}`} aria-label="بنرهای فروشگاه" aria-roledescription="carousel">
           {heroSlides.map((slide, i) => {
             const isGoldenCampaign = isGoldenCampaignSlide(slide);
             const isFestivalSlide = festivalOffer?.slideIds.includes(slide.id);
             const imageUrl = isGoldenCampaign && !isDarkTheme ? GOLDEN_CAMPAIGN_LIGHT_IMAGE_URL : slide.imageUrl;
             const mobileImageUrl = isGoldenCampaign ? imageUrl : slide.mobileImageUrl;
-            const picture = (
+            const picture = i !== activeSlide && !otherSlidesReady ? null : (
               <picture>
                 {mobileImageUrl && <source media="(max-width: 768px)" srcSet={mobileImageUrl} />}
                 <img

@@ -5,7 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { ToastProvider } from './components/Toast';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { ApiRequestError, setCatalogViewer } from './lib/api';
+import { ApiRequestError, readToken, setCatalogViewer } from './lib/api';
 import { useAuth } from './store/auth';
 import { notifyAppUpdate, installForcedAppUpdates } from './lib/forceAppUpdate';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
@@ -57,9 +57,15 @@ const queryClient = new QueryClient({
 // A shared browser may log into several accounts. Discard both cached private
 // data and in-flight requests before subscribers render the new identity.
 // Approval counts too: the catalogue carries prices only for approved partners.
-setCatalogViewer(Boolean(useAuth.getState().user));
+// Until the stored token is checked, requests already carry it, so treat its
+// holder as signed in. The first check then confirms the same identity rather
+// than switching to it, and the shop does not fetch everything a second time.
+const bootToken = readToken();
+const viewerSignedIn = (state: ReturnType<typeof useAuth.getState>) => (state.ready ? Boolean(state.user) : Boolean(readToken()));
+setCatalogViewer(viewerSignedIn(useAuth.getState()));
 useAuth.subscribe((state, previous) => {
-  setCatalogViewer(Boolean(state.user));
+  setCatalogViewer(viewerSignedIn(state));
+  if (!previous.ready && state.ready && readToken() === bootToken) return;
   if (state.user?.id !== previous.user?.id || state.user?.role !== previous.user?.role || state.user?.isActive !== previous.user?.isActive) {
     void queryClient.cancelQueries();
     queryClient.clear();
