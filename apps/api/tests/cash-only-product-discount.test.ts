@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_TAMAS_PAY_TERMS, parsePaymentTermsConfig, repricePaymentPlan, type PaymentPlanQuote } from '@tamas/shared';
-import { cashOnlyOriginalPrice, quotePaymentTerms } from '../src/services/payment-terms.js';
+import { cashOnlyOriginalPrice, productCreditTerms, quotePaymentTerms } from '../src/services/payment-terms.js';
 
 const config = parsePaymentTermsConfig(undefined);
 // A product listed at 42M with its own discount to 38M (struck-out price 42M).
@@ -87,4 +87,24 @@ test('Tamas Pay: in a mixed invoice the fee applies to the regular total of ever
   assert.equal(m6.finalAmount, 62_400_000);
   assert.equal(m6.adjustmentAmount, 14_400_000);
   assert.equal(m6.restoredDiscountAmount, 4_000_000);
+});
+
+test('Tamas Pay: product cards are tagged per warehouse from the table', () => {
+  const product = { categoryId: 7, brandId: 3, sellType: null, ribbon: null };
+  assert.equal(productCreditTerms(product, config), undefined, 'no tags while the table is off');
+  assert.deepEqual(productCreditTerms(product, tamasPayConfig), { kerman: 'اعتباری تا ۶ ماه', tehran: 'اعتباری تا ۶ ماه' });
+  const table = {
+    ...tamasPayConfig,
+    mobileCategoryIds: [9],
+    tamasPay: {
+      ...tamasPayConfig.tamasPay,
+      rules: [
+        { categoryId: 7, brandId: 3, warehouse: 'tehran' as const, audience: 'accessory' as const, profileId: 'cash' },
+        { categoryId: 9, brandId: null, warehouse: 'any' as const, audience: 'mobile' as const, profileId: 'mobile-daily-10' },
+      ],
+    },
+  };
+  assert.deepEqual(productCreditTerms(product, table), { kerman: 'اعتباری تا ۶ ماه', tehran: null });
+  assert.deepEqual(productCreditTerms({ ...product, categoryId: 9 }, table), { kerman: 'اعتباری تا ۱۰ روز', tehran: null }, 'Tehran phones are cash');
+  assert.deepEqual(productCreditTerms({ ...product, sellType: 'فقط نقدی' }, table), { kerman: null, tehran: null });
 });

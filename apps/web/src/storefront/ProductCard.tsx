@@ -121,7 +121,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             {displayVariants.map((v) => {
               const whButtonsV = getWarehouseButtons(v);
               const unavailable = isProductUnavailable(v);
-              const types = hasMobileWarehouseStock(v) ? [] : sellTypes(v.sellType);
+              const types = hasMobileWarehouseStock(v) || v.creditTerms ? [] : sellTypes(v.sellType);
               return (
                 <div key={v.productId} className="variant">
                   <div className="variant-info">
@@ -279,7 +279,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
             {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(selectedVariant.discount)}</span>}
             <PointsBadge points={selectedVariant.campaignPoints} />
             <SupplierDispatchBadge product={selectedVariant} />
-            {!hasMobileWarehouseStock(selectedVariant) && sellTypes(selectedVariant.sellType).map((t) => (
+            {!hasMobileWarehouseStock(selectedVariant) && !selectedVariant.creditTerms && sellTypes(selectedVariant.sellType).map((t) => (
               <span key={t.label} className="sell-badge">
                 {t.icon === 'tag' ? <Icon name="tag" /> : <StorefrontArtwork name={t.icon} size={22} />} {t.label}
               </span>

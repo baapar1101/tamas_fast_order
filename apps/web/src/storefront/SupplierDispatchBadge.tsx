@@ -19,7 +19,17 @@ export function hasMobileWarehouseStock(product: ProductDTO): boolean {
   return product.status === 'active' && product.priced && (product.kermanStock > 0 || product.tehranStock > 0) && isPhoneProduct(product);
 }
 
+/** Payment tag beside a warehouse: from the Tamas Pay table when it is on, else the phone rule. */
 export function MobileWarehousePaymentBadge({ product, warehouse }: { product: ProductDTO; warehouse: Warehouse }) {
+  if (product.creditTerms) {
+    const label = product.creditTerms[warehouse === 'tehran' ? 'tehran' : 'kerman'];
+    return (
+      <span className="sell-badge">
+        <StorefrontArtwork name={label ? 'credit' : 'cash'} size={22} />
+        {label ?? 'فقط نقدی'}
+      </span>
+    );
+  }
   if (warehouse === 'site' || !hasMobileWarehouseStock(product)) return null;
   const cashOnly = warehouse === 'tehran' || product.ribbon === BLACK_FRIDAY_RIBBON
     || settlementPolicyFromSellType(product.sellType) === 'cash_only';

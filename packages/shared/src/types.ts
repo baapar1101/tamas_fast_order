@@ -127,6 +127,12 @@ export interface ProductDTO {
   trackingLinks?: ProductTrackingLinkDTO[];
   /** A confirmed supplier source can dispatch this sellable phone variant in one business day. */
   oneBusinessDayDispatch?: boolean;
+  /**
+   * Tamas Pay credit by warehouse from the Tamas Pay table: a short label
+   * («اعتباری تا ۶ ماه»), or null when that warehouse sells for cash only.
+   * Absent while the Tamas Pay table is off.
+   */
+  creditTerms?: { kerman: string | null; tehran: string | null };
   sortOrder: number;
   createdAt: string;
     updatedAt: string;

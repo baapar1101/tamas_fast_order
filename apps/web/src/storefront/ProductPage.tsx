@@ -677,7 +677,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                   const qty = lines.find((l) => l.key === cartKey)?.qty ?? 0;
                   return (
                     <div key={wh} className="pp-wh">
-                      {whButtons.length > 1 || n === 1 || hasMobileWarehouseStock(selected) ? (
+                      {whButtons.length > 1 || n === 1 || hasMobileWarehouseStock(selected) || selected.creditTerms ? (
                         <div className="pp-wh-head">
                           <span className={`wh-badge ${wh}`}>{WAREHOUSE_LABELS[wh]}</span>
                           {showWarehousePrices && <Price amount={warehouseUnitPrice(selected.price, selected, wh)} />}

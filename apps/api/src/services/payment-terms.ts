@@ -12,12 +12,15 @@ import {
   paymentAudienceForCategory,
   repricePaymentPlan,
   settlementPolicyFromSellType,
+  tamasPayCreditLabel,
+  tamasPayProfileFor,
   warehouseUnitPrice,
   type AccessoryPaymentCampaign,
   type FlashSaleConfig,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
+  type ProductDTO,
   type TamasPayWarehouse,
   type Warehouse,
 } from '@tamas/shared';
@@ -60,6 +63,21 @@ export function isTehranMobileCash(
 ): boolean {
   return paymentAudienceForCategory(product.categoryId, config) === 'mobile'
     && (warehouse === 'tehran' || ((warehouse === 'site' || warehouse === undefined) && product.tehranStock > 0));
+}
+
+/** The card's payment tag per warehouse, from the Tamas Pay table; undefined while the table is off. */
+export function productCreditTerms(
+  product: { categoryId: number | null; brandId: number | null; sellType: string | null; ribbon: string | null },
+  config: PaymentTermsConfig,
+): ProductDTO['creditTerms'] {
+  const terms = config.tamasPay;
+  if (!config.enabled || !terms?.enabled) return undefined;
+  const audience = paymentAudienceForCategory(product.categoryId, config);
+  const cashOnly = product.ribbon === BLACK_FRIDAY_RIBBON || settlementPolicyFromSellType(product.sellType) === 'cash_only';
+  const label = (warehouse: TamasPayWarehouse) => cashOnly || (audience === 'mobile' && warehouse === 'tehran')
+    ? null
+    : tamasPayCreditLabel(tamasPayProfileFor({ categoryId: product.categoryId, brandId: product.brandId, warehouse, audience }, terms));
+  return { kerman: label('kerman'), tehran: label('tehran') };
 }
 
 /** The product's struck-out price when its discount applies to this line's price, else null. */

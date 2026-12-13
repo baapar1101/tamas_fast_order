@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { ADMIN_BACKGROUND_SETTING_PREFIX, type DashboardStats } from '@tamas/shared';
+import { ADMIN_BACKGROUND_SETTING_PREFIX, PAYMENT_TERMS_SETTING_KEY, type DashboardStats } from '@tamas/shared';
 import { db } from '../../db/client.js';
 import { orderItems, orders, products, syncState, users } from '../../db/schema.js';
 import { deleteSetting, getAllSettings, setSetting, setSettings } from '../../services/settings.js';
@@ -10,6 +10,7 @@ import { configureTelegramWebhook, TELEGRAM_EVENTS, testTelegramGroup } from '..
 import { runTelegramBackup } from '../../services/telegram-backup.js';
 import { badRequest } from '../../lib/errors.js';
 import { isSupplierSettingKey } from '../../services/supplier-config.js';
+import { invalidateCatalog } from '../../services/catalog.js';
 
 /**
  * Each admin's own panel backdrop is managed from the panel itself, and the
@@ -217,6 +218,8 @@ const routes: FastifyPluginAsync = async (app) => {
     // Payment terms carry the Tamas Pay rule table (a few hundred rules).
     const body = z.record(z.string().max(120), z.string().max(100_000)).parse(req.body);
     await setSettings(body);
+    // Product cards carry payment tags from the Tamas Pay table.
+    if (PAYMENT_TERMS_SETTING_KEY in body) invalidateCatalog();
     return { ok: true, settings: visibleSettings(await getAllSettings()), message: 'تنظیمات ذخیره شد.' };
   });
 

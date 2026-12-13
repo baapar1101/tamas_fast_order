@@ -13,7 +13,7 @@ import { applyFlashSale, flashSaleCacheTag, getFlashSaleConfig } from './flash-s
 import { getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileCatalogProducts } from './yalda-reward.js';
 import { campaignPaymentEligibleProducts, matchesFestivalSettlement } from './campaign-payment-terms.js';
-import { getPaymentTermsConfig } from './payment-terms.js';
+import { getPaymentTermsConfig, productCreditTerms } from './payment-terms.js';
 import { markSupplierDispatch } from './supplier-dispatch.js';
 
 type ProductRow = typeof products.$inferSelect;
@@ -346,12 +346,14 @@ export async function queryProducts(q: CatalogQuery): Promise<{
     .orderBy(...(pointOrder === 'desc' ? [desc(products.campaignPoints)] : []), asc(products.sortOrder), asc(products.price));
 
   const byTitle = new Map<string, ProductGroupDTO>();
+  const paymentConfig = await getPaymentTermsConfig();
   const yaldaPoints = yalda && !q.campaignPoints
     ? await yaldaNonMobileCatalogProducts(variantRows.filter((row) => row.product.campaignPoints > 0).map((row) => row.product))
     : undefined;
   for (const row of variantRows) {
     const dto = applyFlashSale(toProductDTO(row.product, row.category, row.brand), flashSale, saleNow);
     if (yaldaPoints && !yaldaPoints.has(row.product.productId)) dto.campaignPoints = 0;
+    withCreditTerms(dto, row.product, paymentConfig);
     if (campaignActive && !dto.promotion) {
       dto.stock = 0;
       dto.kermanStock = 0;
@@ -457,6 +459,17 @@ export async function listColors(): Promise<ColorDTO[]> {
   }) as Promise<ColorDTO[]>;
 }
 
+/** Payment tags from the Tamas Pay table, when it is on. */
+function withCreditTerms(
+  dto: ProductDTO,
+  row: Parameters<typeof productCreditTerms>[0],
+  config: Awaited<ReturnType<typeof getPaymentTermsConfig>>,
+): ProductDTO {
+  const creditTerms = productCreditTerms(row, config);
+  if (creditTerms) dto.creditTerms = creditTerms;
+  return dto;
+}
+
 export async function findProductByPublicId(
   productId: string,
   options: { adminPreview?: boolean } = {},
@@ -482,8 +495,9 @@ export async function findProductByPublicId(
 
   if (!row) return null;
 
-  const [festival, flashSale, pointsCampaign] = await Promise.all([
+  const [festival, flashSale, pointsCampaign, paymentConfig] = await Promise.all([
     options.adminPreview ? null : getFestivalState(), getFlashSaleConfig(), options.adminPreview ? null : getPointsCampaignConfig(),
+    getPaymentTermsConfig(),
   ]);
   const campaignActive = festival?.onlyFestivalProducts;
   const saleNow = new Date();
@@ -491,7 +505,7 @@ export async function findProductByPublicId(
     const product = applyFlashSale(dto, flashSale, saleNow);
     return campaignActive && !product.promotion ? { ...product, stock: 0, kermanStock: 0, tehranStock: 0 } : product;
   };
-  const mainProduct = maskUnavailable(toProductDTO(row.product, row.category, row.brand));
+  const mainProduct = withCreditTerms(maskUnavailable(toProductDTO(row.product, row.category, row.brand)), row.product, paymentConfig);
   let bundleContents: BundleContentDTO[] = [];
   if (mainProduct.bundleItems.length > 0) {
     const productIds = [...new Set(mainProduct.bundleItems.map((item) => item.productId))];
@@ -521,7 +535,7 @@ export async function findProductByPublicId(
     .leftJoin(brands, eq(brands.id, products.brandId))
     .where(and(visibleProduct, eq(productGroupKey, row.groupKey)));
 
-  const variants = variantRows.map((r) => maskUnavailable(toProductDTO(r.product, r.category, r.brand)));
+  const variants = variantRows.map((r) => withCreditTerms(maskUnavailable(toProductDTO(r.product, r.category, r.brand)), r.product, paymentConfig));
   await markSupplierDispatch([mainProduct, ...variants]);
   if (pointsCampaign?.enabled && pointsCampaign.theme === 'yalda-1405') {
     const eligible = await yaldaNonMobileCatalogProducts(variantRows.filter((variant) => variant.product.campaignPoints > 0).map((variant) => variant.product));

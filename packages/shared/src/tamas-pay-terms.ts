@@ -193,6 +193,16 @@ export function tamasPayProfileFor(product: TamasPayProductKey, terms: TamasPayT
     ?? { id: 'cash', label: 'فقط نقدی', kind: 'cash' };
 }
 
+/** The product-card label for a profile; null when it is cash only. */
+export function tamasPayCreditLabel(profile: TamasPayProfile): string | null {
+  if (profile.kind === 'installments') {
+    const months = Math.max(0, ...profile.terms.map((term) => term.months));
+    return months > 0 ? `اعتباری تا ${months.toLocaleString('fa-IR')} ماه` : null;
+  }
+  if (profile.kind === 'daily') return profile.maxDays > 0 ? `اعتباری تا ${profile.maxDays.toLocaleString('fa-IR')} روز` : null;
+  return null;
+}
+
 export interface TamasPayQuoteLine extends TamasPayProductKey {
   amount: number;
   /** A product-level cash-only restriction (sell type, Black Friday). */
