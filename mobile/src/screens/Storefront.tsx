@@ -27,7 +27,13 @@ import { api } from "../api";
 import { useStore } from "../state";
 import { useBootstrap, type Bootstrap } from "../hooks";
 import { useBrowse } from "../browse";
-import { ORIGIN, productImages, publicUrl, stockFor } from "../domain";
+import {
+  creditTermFor,
+  ORIGIN,
+  productImages,
+  publicUrl,
+  stockFor,
+} from "../domain";
 import {
   Button,
   Card,
@@ -187,6 +193,8 @@ export function PurchaseQuantity({
         l.product.productId === product.productId && l.warehouse === warehouse,
     )?.qty || 0;
   const stock = stockFor(product, warehouse);
+  const term = creditTermFor(product, warehouse);
+  const cash = term === "فقط نقدی";
   return (
     <Row style={{ gap: 6, flexWrap: "wrap" }}>
       <Txt muted size={12}>
@@ -196,6 +204,31 @@ export function PurchaseQuantity({
             ? "انبار تهران"
             : "موجودی فروشگاه"}
       </Txt>
+      {term ? (
+        <View
+          accessibilityLabel={`شرایط پرداخت: ${term}`}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: cash ? c.warning : c.primary,
+            backgroundColor: cash ? c.warningSoft : c.soft,
+          }}
+        >
+          <Ionicons
+            name={cash ? "cash-outline" : "card-outline"}
+            size={13}
+            color={cash ? c.warning : c.primary}
+          />
+          <Txt bold size={11} color={cash ? c.warning : c.primary}>
+            {term}
+          </Txt>
+        </View>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`افزایش تعداد از ${warehouse === "kerman" ? "کرمان" : warehouse === "tehran" ? "تهران" : "فروشگاه"}`}

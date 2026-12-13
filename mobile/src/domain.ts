@@ -90,6 +90,13 @@ export const stockFor = (p: ProductDTO, w: Warehouse) =>
         ? p.kermanStock
         : p.tehranStock
       : p.stock;
+/** Cash/credit tag for a warehouse from the Tamas Pay table, as on the website.
+ * Undefined when the server sends no table (the old sell-type text applies). */
+export const creditTermFor = (p: ProductDTO, w: Warehouse) =>
+  p.creditTerms
+    ? ((w === "tehran" ? p.creditTerms.tehran : p.creditTerms.kerman) ??
+      "فقط نقدی")
+    : undefined;
 export const total = (lines: CartLine[]) =>
   lines.reduce((s, l) => s + l.product.price * l.qty, 0);
 export function publicUrl(

@@ -11,7 +11,14 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useNavigation } from "@react-navigation/native";
 import { api } from "../api";
 import { useStore } from "../state";
-import { money, ORIGIN, plain, stockFor, total } from "../domain";
+import {
+  creditTermFor,
+  money,
+  ORIGIN,
+  plain,
+  stockFor,
+  total,
+} from "../domain";
 import {
   Button,
   Card,
@@ -121,7 +128,26 @@ export function ProductScreen({ route, navigation }: ScreenProps<"Product">) {
           </Txt>
         ) : null}
         <Txt>{p.warranty}</Txt>
-        <Txt muted>شرایط تسویه: {p.sellType || "طبق شرایط فروشگاه"}</Txt>
+        {p.creditTerms ? (
+          // Logged-in buyers see the tag beside each warehouse's quantity row.
+          user?.isActive ? null : (
+            <Txt muted>
+              شرایط پرداخت:{" "}
+              {(["kerman", "tehran"] as Warehouse[])
+                .filter(
+                  (w) =>
+                    p.kermanStock + p.tehranStock > 0 && stockFor(p, w) > 0,
+                )
+                .map(
+                  (w) =>
+                    `${w === "kerman" ? "انبار کرمان" : "انبار تهران"} ${creditTermFor(p, w)}`,
+                )
+                .join(" • ") || creditTermFor(p, "kerman")}
+            </Txt>
+          )
+        ) : (
+          <Txt muted>شرایط تسویه: {p.sellType || "طبق شرایط فروشگاه"}</Txt>
+        )}
         {user?.isActive ? (
           (p.kermanStock + p.tehranStock > 0
             ? (["kerman", "tehran"] as Warehouse[])

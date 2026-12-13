@@ -151,3 +151,13 @@ test("catalog inherits model images without promoting photo-only phone rows to p
   );
   assert.equal(catalogPrice({ ...product, price: 0 }), "استعلام قیمت");
 });
+
+test("warehouse cash/credit tags follow the Tamas Pay table", async () => {
+  const { creditTermFor } = await import("../src/domain");
+  const base = { kermanStock: 2, tehranStock: 1, stock: 3 } as unknown as ProductDTO;
+  assert.equal(creditTermFor(base, "kerman"), undefined);
+  const p = { ...base, creditTerms: { kerman: "اعتباری تا ۱۰ روز", tehran: null } } as ProductDTO;
+  assert.equal(creditTermFor(p, "kerman"), "اعتباری تا ۱۰ روز");
+  assert.equal(creditTermFor(p, "site"), "اعتباری تا ۱۰ روز");
+  assert.equal(creditTermFor(p, "tehran"), "فقط نقدی");
+});
