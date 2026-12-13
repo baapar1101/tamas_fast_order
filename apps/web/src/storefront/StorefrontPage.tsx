@@ -509,7 +509,7 @@ export function StorefrontPage() {
                   className="hero-slide-image"
                   src={imageUrl}
                   alt={isGoldenCampaign ? '' : slide.title || `بنر ${i + 1}`}
-                  loading={i === 0 ? 'eager' : 'lazy'}
+                  loading="eager"
                   fetchPriority={i === 0 ? 'high' : 'auto'}
                 />
               </picture>
