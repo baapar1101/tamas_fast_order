@@ -248,7 +248,7 @@ function installmentPlans(
       const remainingPercent = finalAmount > 0 ? remaining * 100 / finalAmount : 0;
       const parts = [
         upfrontAmount > 0 ? `پیش‌پرداخت ${fa(upfrontAmount)} تومان` : 'بدون پیش‌پرداخت',
-        feePercent > 0 ? `${fa(Math.round(feePercent * 100) / 100)}٪ هزینهٔ خدمات تماس پی` : 'بدون هزینهٔ خدمات',
+        finalAmount > base ? `${fa(finalAmount - base)} تومان هزینهٔ خدمات تماس پی` : 'بدون هزینهٔ خدمات',
       ];
       return {
         id: weekly ? `tp-w${weeks}` : `tp-m${months}`,
@@ -293,7 +293,7 @@ function dailyPlans(
       id: `tp-d${settlementDays}`,
       label: `تسویه ${fa(settlementDays)} روزه`,
       description: feePercent > 0
-        ? `تسویه تا ${fa(settlementDays)} روز پس از ثبت سفارش، ${fa(Math.round(feePercent * 100) / 100)}٪ هزینهٔ خدمات تماس پی`
+        ? `تسویه تا ${fa(settlementDays)} روز پس از ثبت سفارش، ${fa(finalAmount - base)} تومان هزینهٔ خدمات تماس پی`
         : `تسویه تا ${fa(settlementDays)} روز پس از ثبت سفارش، بدون هزینهٔ خدمات`,
       audience, kind: 'daily', baseAmount: base, finalAmount, adjustmentAmount: finalAmount - base,
       discountPercent: 0, serviceFeePercent: feePercent, upfrontPercent: null, upfrontAmount: null,

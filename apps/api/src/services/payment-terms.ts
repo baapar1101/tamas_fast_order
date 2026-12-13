@@ -194,7 +194,37 @@ function sameSettlementSchedule(a: PaymentPlanQuote, b: PaymentPlanQuote): boole
     && a.installmentIntervalMonths === b.installmentIntervalMonths;
 }
 
+/**
+ * With Tamas Pay a product discount (or special-sale price) is a cash price:
+ * credit plans charge those lines their regular price plus the Tamas Pay fee.
+ */
+function tamasPayQuote(lines: PaymentTermsProductLine[], config: PaymentTermsConfig): PaymentTermsQuoteResult {
+  const split = cashOnlyDiscountSplit(lines);
+  const regularPriced = lines.map((line) => (
+    line.originalPrice != null && line.originalPrice > line.price ? { ...line, price: line.originalPrice } : line
+  ));
+  const quote = quoteBeforeProductDiscounts(regularPriced, config);
+  if (split.discountedBase <= 0) return quote;
+  const cashBase = split.regularBase + split.discountedBase;
+  const restoredDiscountAmount = split.originalTotal - split.discountedBase;
+  return {
+    ...quote,
+    baseAmount: cashBase,
+    plans: quote.plans.map((plan) => plan.kind === 'cash'
+      ? { ...plan, baseAmount: cashBase, finalAmount: cashBase, adjustmentAmount: 0, upfrontAmount: cashBase }
+      : {
+        ...plan,
+        baseAmount: cashBase,
+        adjustmentAmount: plan.finalAmount - cashBase,
+        // Relative to the cash total, so repricing an order keeps the same amount.
+        serviceFeePercent: cashBase > 0 ? (plan.finalAmount - cashBase) * 100 / cashBase : 0,
+        restoredDiscountAmount,
+      }),
+  };
+}
+
 export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+  if (config.enabled && config.tamasPay?.enabled) return tamasPayQuote(lines, config);
   const quote = quoteBeforeProductDiscounts(lines, config, campaign);
   const split = cashOnlyDiscountSplit(lines);
   if (split.discountedBase <= 0) return quote;

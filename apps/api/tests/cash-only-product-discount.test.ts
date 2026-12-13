@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parsePaymentTermsConfig, repricePaymentPlan, type PaymentPlanQuote } from '@tamas/shared';
+import { DEFAULT_TAMAS_PAY_TERMS, parsePaymentTermsConfig, repricePaymentPlan, type PaymentPlanQuote } from '@tamas/shared';
 import { cashOnlyOriginalPrice, quotePaymentTerms } from '../src/services/payment-terms.js';
 
 const config = parsePaymentTermsConfig(undefined);
@@ -57,4 +57,34 @@ test('repricing a non-cash plan (discount code, admin edit) keeps restoring the 
 test('invoices without product discounts are priced exactly as before', () => {
   const quote = quotePaymentTerms([regular], config);
   assert.ok(quote.plans.every((plan) => plan.restoredDiscountAmount === undefined));
+});
+
+const tamasPayConfig = {
+  ...config,
+  enabled: true,
+  tamasPay: { ...DEFAULT_TAMAS_PAY_TERMS, enabled: true, defaultAccessoryProfileId: 'installments-6m' },
+};
+const fa = (value: number) => value.toLocaleString('fa-IR');
+
+test('Tamas Pay: a discounted product costs its regular price plus the Tamas Pay fee on credit', () => {
+  const quote = quotePaymentTerms([discounted], tamasPayConfig);
+  const plan = (id: string) => quote.plans.find((candidate) => candidate.id === id)!;
+  assert.equal(plan('tp-cash').finalAmount, 38_000_000, 'cash keeps the discount');
+  assert.equal(plan('tp-m1').finalAmount, 42_000_000, 'no fee: the regular price');
+  assert.equal(plan('tp-m6').finalAmount, 50_400_000, '42M + 20% fee');
+  assert.equal(plan('tp-m6').upfrontAmount, 12_600_000);
+  assert.equal(plan('tp-m6').baseAmount, 38_000_000);
+  assert.equal(plan('tp-m6').restoredDiscountAmount, 4_000_000);
+  assert.match(plan('tp-m6').description, new RegExp(`${fa(8_400_000)} تومان هزینهٔ خدمات تماس پی`));
+  assert.ok(new Set(nonCash(quote.plans).map((candidate) => candidate.finalAmount)).size > 1, 'terms differ');
+  assert.equal(repricePaymentPlan(plan('tp-m6'), 38_000_000).finalAmount, 50_400_000, 'an order keeps the amount');
+});
+
+test('Tamas Pay: in a mixed invoice the fee applies to the regular total of every line', () => {
+  const quote = quotePaymentTerms([discounted, regular], tamasPayConfig);
+  const m6 = quote.plans.find((plan) => plan.id === 'tp-m6')!;
+  assert.equal(quote.plans.find((plan) => plan.kind === 'cash')!.finalAmount, 48_000_000);
+  assert.equal(m6.finalAmount, 62_400_000);
+  assert.equal(m6.adjustmentAmount, 14_400_000);
+  assert.equal(m6.restoredDiscountAmount, 4_000_000);
 });
