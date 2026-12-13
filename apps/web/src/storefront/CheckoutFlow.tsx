@@ -344,6 +344,11 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const chequePlans = paymentPlans.filter((plan) => planFamily(plan) === 'cheque');
   const weeklyPlans = paymentPlans.filter((plan) => planFamily(plan) === 'weekly');
   const dailyPlans = paymentPlans.filter((plan) => plan.kind === 'daily');
+  // Every Tamas Pay option stays in view; those this customer cannot use yet are shown locked.
+  const quotedChequePlans = quotedPlans.filter((plan) => planFamily(plan) === 'cheque');
+  const quotedWeeklyPlans = quotedPlans.filter((plan) => planFamily(plan) === 'weekly');
+  const quotedDailyPlans = quotedPlans.filter((plan) => plan.kind === 'daily');
+  const lockedNote = creditAccess?.approved ? 'بیش از اعتبار باقی‌ماندهٔ شما' : 'ویژهٔ مشتریان تماس پی؛ نیاز به پروندهٔ اعتباری تأییدشده';
   const payableTotal = activePaymentPlan?.finalAmount ?? quotedBaseAmount;
   const paymentSavings = activePaymentPlan ? Math.max(0, activePaymentPlan.baseAmount - activePaymentPlan.finalAmount) : 0;
 
@@ -822,25 +827,37 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
       desc: cashPlan.description || 'پرداخت کامل مبلغ پیش از ارسال',
       amount: cashPlan.finalAmount, from: false, disabled: false,
     }] : []),
-    ...(chequePlans.length > 0 ? [{
-      value: 'plan:cheque', title: 'پرداخت با چک', icon: 'doc' as const,
-      desc: chequePlans.length > 1
-        ? `چک صیادی ${[...new Set(chequePlans.map(chequeInterval))].map((interval) => CHEQUE_INTERVAL_LABELS[interval]).join(' یا ')}`
-        : chequePlans[0]!.description,
-      amount: cheapest(chequePlans), from: chequePlans.length > 1, disabled: false,
-    }] : []),
-    ...(weeklyPlans.length > 0 ? [{
-      value: 'plan:weekly', title: 'سررسید هفتگی', icon: 'calendar' as const,
-      desc: weeklyPlans.length > 1
-        ? `${weeklyPlans.map((plan) => formatNumber(plan.termWeeks ?? 0)).join('، ')} هفته‌ای`
-        : weeklyPlans[0]!.description,
-      amount: cheapest(weeklyPlans), from: weeklyPlans.length > 1, disabled: false,
-    }] : []),
-    ...(dailyPlans.length > 0 ? [{
-      value: 'plan:daily', title: 'تسویه مدت‌دار', icon: 'calendar' as const,
-      desc: `تسویهٔ کامل ${dailyPlans.map((plan) => formatNumber(plan.settlementDays ?? 0)).join('، ')} روزه پس از ثبت سفارش`,
-      amount: cheapest(dailyPlans), from: dailyPlans.length > 1, disabled: false,
-    }] : []),
+    ...((() => {
+      const plans = chequePlans.length > 0 ? chequePlans : quotedChequePlans;
+      return plans.length > 0 ? [{
+        value: 'plan:cheque', title: 'پرداخت با چک', icon: 'doc' as const,
+        desc: plans.length > 1
+          ? `چک صیادی ${[...new Set(plans.map(chequeInterval))].map((interval) => CHEQUE_INTERVAL_LABELS[interval]).join(' یا ')}`
+          : plans[0]!.description,
+        amount: cheapest(plans), from: plans.length > 1, disabled: chequePlans.length === 0,
+        note: chequePlans.length === 0 ? lockedNote : undefined,
+      }] : [];
+    })()),
+    ...((() => {
+      const plans = weeklyPlans.length > 0 ? weeklyPlans : quotedWeeklyPlans;
+      return plans.length > 0 ? [{
+        value: 'plan:weekly', title: 'سررسید هفتگی', icon: 'calendar' as const,
+        desc: plans.length > 1
+          ? `${plans.map((plan) => formatNumber(plan.termWeeks ?? 0)).join('، ')} هفته‌ای`
+          : plans[0]!.description,
+        amount: cheapest(plans), from: plans.length > 1, disabled: weeklyPlans.length === 0,
+        note: weeklyPlans.length === 0 ? lockedNote : undefined,
+      }] : [];
+    })()),
+    ...((() => {
+      const plans = dailyPlans.length > 0 ? dailyPlans : quotedDailyPlans;
+      return plans.length > 0 ? [{
+        value: 'plan:daily', title: 'تسویه مدت‌دار', icon: 'calendar' as const,
+        desc: `تسویهٔ کامل ${plans.map((plan) => formatNumber(plan.settlementDays ?? 0)).join('، ')} روزه پس از ثبت سفارش`,
+        amount: cheapest(plans), from: plans.length > 1, disabled: dailyPlans.length === 0,
+        note: dailyPlans.length === 0 ? lockedNote : undefined,
+      }] : [];
+    })()),
     ...availableMethods.map((method): PayOption => {
       const noWallet = method.id === 'wallet' && !canUseWallet;
       const noCredit = method.id === 'credit_weekly' && weeklyCreditBlocked;
@@ -850,18 +867,9 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           ? `موجودی قابل استفاده: ${formatMoney(walletBalance)}${yaldaWalletAmount ? ' (با اعتبار یلدا)' : ''}`
           : method.desc,
         amount: quotedBaseAmount, from: false, disabled: noWallet || noCredit,
-        note: noWallet ? 'موجودی کافی نیست' : noCredit ? (creditAccess?.approved ? 'بیش از اعتبار باقی‌ماندهٔ شما' : 'نیاز به پروندهٔ اعتباری تأییدشده') : undefined,
+        note: noWallet ? 'موجودی کافی نیست' : noCredit ? lockedNote : undefined,
       };
     }),
-    // Credit plans held back: one disabled row says why, instead of plans that would be refused.
-    ...(creditBlocked && !paymentPlans.some((plan) => plan.kind !== 'cash') ? [{
-      value: 'credit:blocked', title: 'خرید اعتباری (چک، هفتگی و مدت‌دار)', icon: 'calendar' as const,
-      desc: creditAccess?.message ?? 'بیش از اعتبار باقی‌ماندهٔ شما',
-      note: creditAccess?.approved
-        ? `اعتبار باقی‌مانده: ${formatMoney(creditAccess.remaining)}`
-        : creditAccess?.message ?? undefined,
-      amount: cheapest(quotedPlans.filter((plan) => plan.kind !== 'cash')), from: true, disabled: true,
-    }] : []),
   ];
   const pricedOptions = payOptions.filter((option) => !option.disabled);
   const lowestAmount = pricedOptions.length > 1 ? Math.min(...pricedOptions.map((option) => option.amount)) : null;
@@ -998,12 +1006,12 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
               </div>
             )}
 
-            {!termsLoading && creditBlocked && (
+            {!termsLoading && (creditBlocked || weeklyCreditBlocked && availableMethods.some((m) => m.id === 'credit_weekly')) && (
               <p className="co-credit-note">
                 {creditAccess?.approved
-                  ? `برخی طرح‌های اعتباری بیشتر از اعتبار باقی‌ماندهٔ شما (${formatMoney(creditAccess.remaining)}) هستند و نمایش داده نمی‌شوند.`
-                  : 'برای خرید اعتباری، پروندهٔ اعتباری‌تان را تکمیل کنید؛ پس از تأیید واحد مالی، چک، سررسید هفتگی و تسویهٔ مدت‌دار فعال می‌شود.'}
-                {' '}<a href={creditFileHref}>پروندهٔ اعتباری</a>
+                  ? `برخی طرح‌های اعتباری بیشتر از اعتبار باقی‌ماندهٔ شما (${formatMoney(creditAccess.remaining)}) هستند. سفارش را کوچک‌تر کنید یا نقدی بپردازید.`
+                  : 'فعلاً فقط پرداخت نقدی برای شما فعال است. اگر خرید اقساطی یا اعتباری (چک، سررسید هفتگی، تسویهٔ مدت‌دار) می‌خواهید، پروندهٔ اعتباری‌تان را در تماس پی کامل کنید؛ پس از تأیید واحد مالی، حساب تماس پی شما فعال می‌شود.'}
+                {' '}<a href={creditFileHref}>تکمیل پروندهٔ اعتباری</a>
               </p>
             )}
 
