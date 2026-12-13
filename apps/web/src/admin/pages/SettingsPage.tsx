@@ -7,6 +7,7 @@ import './settings-layout.css';
 import { PaymentMethodsSettings } from '../components/PaymentMethodsSettings';
 import { PaymentTermsSettings } from '../components/PaymentTermsSettings';
 import { FestivalSettings } from '../components/FestivalSettings';
+import { AndroidReleaseSettings } from '../components/AndroidReleaseSettings';
 import { SupplierIntegrationSettings } from '../components/SupplierIntegrationSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState, TableState } from '../components/AdminState';
@@ -185,7 +186,7 @@ const KNOWN_SETTINGS = [
   { key: 'store_address', label: 'آدرس فروشگاه', textarea: true },
 ] as const;
 
-type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'tools' | 'logs';
+type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'android-app' | 'tools' | 'logs';
 
 const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: string; hint: string }[] }[] = [
   {
@@ -223,6 +224,7 @@ const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: stri
   {
     title: 'سیستم',
     tabs: [
+      { id: 'android-app', label: 'اپلیکیشن اندروید', hint: 'انتشار فایل APK برای دانلود از سایت' },
       { id: 'tools', label: 'کلیدهای پیشرفته', hint: 'کلیدهای پیکربندی دلخواه' },
       { id: 'logs', label: 'لاگ تغییرات', hint: 'تاریخچه عملیات مدیران' },
     ],
@@ -538,6 +540,8 @@ export function SettingsPage() {
       )}
 
       {activeTab === 'festival' && <FestivalSettings />}
+
+      {activeTab === 'android-app' && <AndroidReleaseSettings />}
 
       {activeTab === 'suppliers-ai' && <SupplierIntegrationSettings />}
 
