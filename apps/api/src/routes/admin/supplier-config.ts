@@ -56,8 +56,12 @@ export const supplierConfigRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/admin/settings/suppliers/test-ai', limited(10), async (req) => {
-    const { provider } = z.object({ provider: z.enum(AI_PROVIDERS) }).parse(req.body);
-    const config = await getAiConfig(provider);
+    const { provider, model } = z.object({
+      provider: z.enum(AI_PROVIDERS),
+      // The model typed in the form, tested before it is saved.
+      model: z.string().trim().max(120).optional(),
+    }).parse(req.body);
+    const config = await getAiConfig(provider, model);
     if (!config) throw badRequest('برای این سرویس کلید یا آدرس API تنظیم نشده است.');
     try {
       const result = await pingAi(config);

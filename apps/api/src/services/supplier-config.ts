@@ -12,11 +12,15 @@ import { deleteSetting, getAllSettings, setSettings } from './settings.js';
 export const AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'openai_compatible'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
+/**
+ * A gateway (Tars, AvalAI, OpenRouter…) offers its own model list, so the
+ * OpenAI-compatible service has no default: the admin names the model.
+ */
 export const DEFAULT_MODELS: Record<AiProvider, string> = {
   anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-4.1',
   gemini: 'gemini-2.5-flash',
-  openai_compatible: 'gpt-4.1',
+  openai_compatible: '',
 };
 
 export const DEFAULT_BASE_URLS: Record<AiProvider, string> = {

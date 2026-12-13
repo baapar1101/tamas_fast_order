@@ -84,7 +84,8 @@ function AiSection({ config }: { config: ConfigView }) {
   useEffect(() => { setProvider(config.provider ?? ''); setModel(config.model); }, [config.provider, config.model]);
 
   const test = useMutation({
-    mutationFn: (id: ProviderId) => api.post<{ message: string }>('/admin/settings/suppliers/test-ai', { provider: id }),
+    // The typed model goes with the test of the provider it was typed for, saved or not.
+    mutationFn: (id: ProviderId) => api.post<{ message: string }>('/admin/settings/suppliers/test-ai', { provider: id, ...(id === provider && model.trim() ? { model: model.trim() } : {}) }),
     onSuccess: (res, id) => setResults((r) => ({ ...r, [id]: { ok: true, text: res.message } })),
     onError: (err: Error, id) => setResults((r) => ({ ...r, [id]: { ok: false, text: err.message } })),
   });
@@ -121,7 +122,7 @@ function AiSection({ config }: { config: ConfigView }) {
           </select>
         </label>
         <label className="a-field"><span className="a-label">مدل</span>
-          <input className="a-input a-ltr" dir="ltr" value={model} onChange={(e) => setModel(e.target.value)} placeholder={chosen?.defaultModel ?? 'پیش‌فرض سرویس'} />
+          <input className="a-input a-ltr" dir="ltr" value={model} onChange={(e) => setModel(e.target.value)} placeholder={chosen?.defaultModel || 'نام مدل از فهرست سرویس (الزامی)'} />
         </label>
       </div>
 

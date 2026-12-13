@@ -34,14 +34,20 @@ export async function configuredProviders(config?: SupplierConfig): Promise<AiPr
   return AI_PROVIDERS.filter((provider) => providerReady(c, provider));
 }
 
-/** The config for one provider (for a test) or the admin's chosen one, falling back to the first ready provider. */
-export async function getAiConfig(only?: AiProvider): Promise<AiConfig | null> {
+/**
+ * The config for one provider (for a test) or the admin's chosen one, falling
+ * back to the first ready provider. The model field belongs to the chosen
+ * provider; with no provider chosen it is the only model the admin gave. A
+ * test may pass the model typed in the form before it is saved.
+ */
+export async function getAiConfig(only?: AiProvider, modelOverride?: string): Promise<AiConfig | null> {
   const config = await loadSupplierConfig();
   const available = await configuredProviders(config);
   const chosen = config.provider as AiProvider;
   const provider = only ?? (available.includes(chosen) ? chosen : available[0]);
   if (!provider || !available.includes(provider)) return null;
-  const model = (chosen === provider ? config.model : '') || DEFAULT_MODELS[provider];
+  const savedModel = !chosen || chosen === provider ? config.model : '';
+  const model = modelOverride?.trim() || savedModel || DEFAULT_MODELS[provider];
   return {
     provider,
     model,
@@ -69,6 +75,15 @@ export interface ExtractedList {
 }
 
 export class SupplierAiError extends Error {}
+
+/** Output budget of one extraction: a long list is a few hundred JSON rows. */
+export const EXTRACTION_MAX_TOKENS = 16000;
+
+function requireModel(config: AiConfig): void {
+  if (!config.model.trim()) {
+    throw new SupplierAiError('نام مدل تنظیم نشده است. در تنظیمات ← هوش مصنوعی، مدلی را که سرویس برای کلید شما مجاز می‌داند (مثلاً از فهرست مدل‌های آن) وارد کنید.');
+  }
+}
 
 /* ----------------------------- Prompt ----------------------------- */
 
@@ -160,10 +175,21 @@ export const postJson: JsonPost = (url, headers, body, proxyUrl) => new Promise(
 
 /* --------------------------- Providers --------------------------- */
 
-function providerError(status: number, json: unknown): SupplierAiError {
-  const body = json as { error?: { message?: string } | string; message?: string };
+/**
+ * The provider's error, with the model named and, for «model not allowed /
+ * output limit» answers (Tars: plan_model_or_output_limit), what to change.
+ */
+export function providerError(status: number, json: unknown, model = ''): SupplierAiError {
+  const body = json as { error?: { message?: string; code?: string } | string; message?: string; code?: string };
   const message = typeof body?.error === 'string' ? body.error : body?.error?.message ?? body?.message ?? '';
-  return new SupplierAiError(`سرویس هوش مصنوعی خطای ${status} داد${message ? `: ${String(message).slice(0, 300)}` : ''}`);
+  const code = (typeof body?.error === 'object' ? body?.error?.code : undefined) ?? body?.code ?? '';
+  const modelProblem = [403, 404].includes(status)
+    && /model|output limit|not permitted|plan|scope/i.test(`${message} ${code}`);
+  const hint = modelProblem
+    ? ' — این مدل برای کلید یا پلن شما مجاز نیست یا سقف خروجی بیش از حد مجاز است. در تنظیمات ← هوش مصنوعی، مدلی از فهرست مدل‌های همان سرویس وارد کنید و «تست» بزنید.'
+    : '';
+  const who = model ? ` (مدل ${model})` : '';
+  return new SupplierAiError(`سرویس هوش مصنوعی${who} خطای ${status} داد${message ? `: ${String(message).slice(0, 300)}` : ''}${hint}`);
 }
 
 export function requestFor(config: AiConfig, slices: ImageSlice[]): { url: string; headers: Record<string, string>; body: unknown } {
@@ -173,7 +199,7 @@ export function requestFor(config: AiConfig, slices: ImageSlice[]): { url: strin
       headers: { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01' },
       body: {
         model: config.model,
-        max_tokens: 16000,
+        max_tokens: EXTRACTION_MAX_TOKENS,
         messages: [{
           role: 'user',
           content: [
@@ -200,6 +226,9 @@ export function requestFor(config: AiConfig, slices: ImageSlice[]): { url: strin
     body: {
       model: config.model,
       temperature: 0,
+      // Gateways otherwise apply their own (possibly plan-exceeding) maximum.
+      // OpenAI itself is left alone: its newer models reject max_tokens.
+      ...(config.provider === 'openai_compatible' ? { max_tokens: EXTRACTION_MAX_TOKENS } : {}),
       response_format: { type: 'json_object' },
       messages: [{
         role: 'user',
@@ -299,19 +328,21 @@ export function pingRequest(config: AiConfig): { url: string; headers: Record<st
 
 /** Checks key, address, model and proxy with one tiny request. Throws SupplierAiError on failure. */
 export async function pingAi(config: AiConfig, post: JsonPost = postJson): Promise<{ reply: string; ms: number }> {
+  requireModel(config);
   const started = Date.now();
   const request = pingRequest(config);
   const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
-  if (status < 200 || status >= 300) throw providerError(status, json);
+  if (status < 200 || status >= 300) throw providerError(status, json, config.model);
   return { reply: responseText(config.provider, json).trim().slice(0, 80), ms: Date.now() - started };
 }
 
 /** Reads one price-list image. Throws SupplierAiError with a Persian message on failure. */
 export async function extractPriceList(image: Buffer, config: AiConfig, post: JsonPost = postJson): Promise<ExtractedList> {
+  requireModel(config);
   const slices = await sliceImage(image);
   const request = requestFor(config, slices);
   const { status, json } = await post(request.url, request.headers, request.body, config.proxyUrl);
-  if (status < 200 || status >= 300) throw providerError(status, json);
+  if (status < 200 || status >= 300) throw providerError(status, json, config.model);
   const text = responseText(config.provider, json);
   if (!text.trim()) throw new SupplierAiError('هوش مصنوعی پاسخی برنگرداند.');
   const list = parseExtraction(text);

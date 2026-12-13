@@ -252,3 +252,20 @@ test('the AI test is a tiny text request to the configured address', async () =>
   assert.equal(result.reply, 'OK');
   await assert.rejects(pingAi(relay, async () => ({ status: 404, json: { error: { message: 'model not found' } } })), /404/);
 });
+
+test('gateway models: no made-up default, an explicit output budget, and an error that says what to fix', async () => {
+  const { DEFAULT_MODELS, EXTRACTION_MAX_TOKENS, pingAi, providerError } = await import('../src/services/supplier-ai.js');
+  assert.equal(DEFAULT_MODELS.openai_compatible, '', 'a gateway names its own models');
+  const tars: AiConfig = { provider: 'openai_compatible', model: 'claude-sonnet-5-5', apiKey: 'YOUR_API_KEY', baseUrl: 'https://api.tars.chat/v1', proxyUrl: '' };
+  assert.equal((requestFor(tars, []).body as { max_tokens?: number }).max_tokens, EXTRACTION_MAX_TOKENS);
+  assert.equal((requestFor({ ...tars, provider: 'openai', baseUrl: 'https://api.openai.com/v1' }, []).body as { max_tokens?: number }).max_tokens, undefined);
+
+  let called = false;
+  await assert.rejects(pingAi({ ...tars, model: '' }, async () => { called = true; return { status: 200, json: {} }; }), /نام مدل تنظیم نشده/);
+  assert.equal(called, false, 'no request without a model');
+
+  const refused = providerError(403, { error: { message: 'This model or output limit is not permitted for your Tars key, plan or client.', code: 'plan_model_or_output_limit' } }, 'gpt-4.1');
+  assert.match(refused.message, /مدل gpt-4\.1/);
+  assert.match(refused.message, /فهرست مدل‌های همان سرویس/);
+  assert.doesNotMatch(providerError(500, { error: { message: 'upstream down' } }, 'x').message, /فهرست مدل/);
+});
