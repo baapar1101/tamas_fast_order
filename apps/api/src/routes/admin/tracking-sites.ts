@@ -35,7 +35,8 @@ async function syncProduct(productDbId: number) {
     }
     const results = [];
     for (const { site, link, snapshot } of observations) {
-      const price = snapshot.price == null ? null : site.priceUnit === 'rial' ? Math.round(snapshot.price / 10) : snapshot.price;
+      const unit = snapshot.priceUnit ?? site.priceUnit;
+      const price = snapshot.price == null ? null : unit === 'rial' ? Math.round(snapshot.price / 10) : snapshot.price;
       const [saved] = await tx.update(productTrackingLinks).set({
         lastPrice: price, inStock: snapshot.inStock, quantity: snapshot.quantity,
         statusText: snapshot.statusText, lastError: snapshot.error,

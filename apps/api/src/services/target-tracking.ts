@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
+import { HAMRAH_PRODUCT_QUERY, HAMRAH_PRODUCTS_API, hamrahProductSlug, verifiedHamrahSnapshot } from './hamrah-tracking.js';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -11,10 +12,11 @@ export interface TargetSiteSnapshot {
   quantity: number;
   statusText: string;
   price: number | null;
+  priceUnit?: 'toman' | 'rial';
   error: string | null;
 }
 
-type TrackedPhone = { title: string; color: string | null; colorEn: string | null };
+export type TrackedPhone = { title: string; color: string | null; colorEn: string | null };
 
 const exonProduct = z.object({
   name: z.string(),
@@ -23,6 +25,7 @@ const exonProduct = z.object({
     price: z.number().int().nonnegative(),
     purchasableQuantity: z.number().int().nonnegative(),
     isPurchasable: z.boolean(),
+    options: z.array(z.object({ groupName: z.string(), label: z.string() })).optional(),
   })),
 });
 
@@ -38,9 +41,15 @@ export function verifiedPhoneSnapshot(html: string, domain: string, phone: Track
         if (!Array.isArray(payload)) continue;
         const data = exonProduct.safeParse(payload[3]?.product);
         if (!data.success || !sameSupplierPhone(data.data.name, phone.title)) continue;
-        const variants = data.data.attributes.filter((variant) => sameSupplierColor(variant.name, phone));
-        if (variants.length !== 1) return null;
-        const variant = variants[0]!;
+        const exact = data.data.attributes.filter((variant) => sameSupplierColor(variant.name, phone));
+        const localColors = [phone.color, phone.colorEn].map((value) => value?.trim()).filter((value): value is string => Boolean(value));
+        const candidates = exact.length ? exact : data.data.attributes.filter((variant) =>
+          localColors.length > 0 && variant.options?.some((option) => option.groupName.trim() === 'رنگ'
+            && localColors.every((color) => !/[()（）]/.test(color)
+              && sameSupplierColor(option.label, { color, colorEn: null }))),
+        );
+        if (candidates.length !== 1) return null;
+        const variant = candidates[0]!;
         const quantity = variant.isPurchasable && variant.price > 0 ? variant.purchasableQuantity : 0;
         return {
           inStock: quantity > 0, quantity, price: variant.price || null,
@@ -140,8 +149,25 @@ function extractPrice(html: string): number | null {
   return null;
 }
 
+function unverifiedPhone(): TargetSiteSnapshot {
+  const error = 'مدل، حافظه، رنگ یا قیمت واریانت در سایت تأمین‌کننده تأیید نشد.';
+  return { inStock: false, quantity: 0, price: null, error, statusText: error };
+}
+
+async function fetchHamrahPhone(slug: string, phone: TrackedPhone): Promise<TargetSiteSnapshot> {
+  const endpoint = await validatePublicUrl(HAMRAH_PRODUCTS_API);
+  const response = await fetch(endpoint, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12_000),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ query: HAMRAH_PRODUCT_QUERY, variables: { slug } }),
+  });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return verifiedHamrahSnapshot(JSON.parse(await readLimitedText(response)), slug, phone) ?? unverifiedPhone();
+}
 export async function fetchTargetSiteSnapshot(targetUrl: string, phone?: TrackedPhone): Promise<TargetSiteSnapshot> {
   try {
+    const hamrahSlug = phone ? hamrahProductSlug(new URL(targetUrl)) : null;
+    if (phone && hamrahSlug) return await fetchHamrahPhone(hamrahSlug, phone);
     const response = await fetchPublic(targetUrl);
     if (!response.ok) return { inStock: false, quantity: 0, price: null, error: `HTTP ${response.status}`, statusText: `خطای HTTP ${response.status}` };
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
@@ -151,9 +177,7 @@ export async function fetchTargetSiteSnapshot(targetUrl: string, phone?: Tracked
     const html = await readLimitedText(response);
     if (phone) {
       const snapshot = verifiedPhoneSnapshot(html, new URL(response.url || targetUrl).hostname, phone);
-      if (snapshot) return snapshot;
-      const error = 'مدل، حافظه و رنگ در سایت تأمین‌کننده تأیید نشد.';
-      return { inStock: false, quantity: 0, price: null, error, statusText: error };
+      return snapshot ?? unverifiedPhone();
     }
     const lower = html.toLowerCase();
     const price = extractPrice(html);
