@@ -13,6 +13,7 @@ import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
+import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
 import { pruneFunnelEvents, runCartExpiryWarnings, runFunnelAutomation } from './services/funnel.js';
 
 /**
@@ -64,6 +65,22 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
     };
     timers.push(setTimeout(() => void supplierChannels(), 60_000));
     timers.push(setInterval(() => void supplierChannels(), env.SUPPLIER_TELEGRAM_POLL_SECONDS * 1000));
+  }
+
+  if (env.TRACKING_SYNC_INTERVAL_SECONDS > 0) {
+    // Tracking sites: their price sets phone prices and their stock the Tehran warehouse.
+    const trackingSync = async () => {
+      try {
+        const report = await syncAllTrackedProducts({ pauseMs: 1_000 });
+        if (report && report.total > 0) log.info({ total: report.total, failed: report.errors.length }, 'tracking sites read');
+        for (const error of report?.errors ?? []) log.warn(error, 'tracking site read failed');
+      } catch (err) {
+        log.warn({ err }, 'tracking sync failed');
+      }
+    };
+    timers.push(setTimeout(() => void trackingSync(), 90_000));
+    timers.push(setInterval(() => void trackingSync(), env.TRACKING_SYNC_INTERVAL_SECONDS * 1000));
+    log.info(`tracking sites read every ${env.TRACKING_SYNC_INTERVAL_SECONDS}s`);
   }
 
   if (env.SHEETS_ENABLED && env.SHEETS_SYNC_INTERVAL_SECONDS > 0) {

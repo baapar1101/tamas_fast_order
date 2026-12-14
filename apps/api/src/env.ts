@@ -64,6 +64,8 @@ const envSchema = z.object({
   TELEGRAM_USER_PROXY_URL: z.string().default(''),
   /** How often suppliers' channels are checked for a new list; 0 turns checking off. */
   SUPPLIER_TELEGRAM_POLL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(300),
+  /** How often every tracked product's sites are read for price and stock; 0 turns it off. */
+  TRACKING_SYNC_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(1800),
   MELIPAYAMAK_USERNAME: z.string().default(''),
   MELIPAYAMAK_API_KEY: z.string().default(''),
   MELIPAYAMAK_FROM: z.string().default(''),
