@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CreditApplicationDTO, CreditStatus, PaymentHealthDashboardDTO } from '@tamas/shared';
+import type { CreditApplicationDTO, CreditStatus, PaymentHealthDashboardDTO, UserDTO } from '@tamas/shared';
 import { CREDIT_STATUS_LABELS, MANUAL_CREDIT_BUSINESS_TYPE, formatMoney } from '@tamas/shared';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -9,12 +9,13 @@ import { CreditReportsDashboard } from '../components/CreditReportsDashboard';
 import type { AdminCreditReport } from '../components/creditReportAnalytics';
 import { DocumentRecoveryPanel } from '../components/DocumentRecoveryPanel';
 import { ManualCreditGrantModal } from '../components/ManualCreditGrantModal';
+import { ManualCreditCustomers } from '../components/ManualCreditCustomers';
 import { documentHasIssue, useDocumentHealth } from '../../lib/document-requests';
 import { AdminState, TableState } from '../components/AdminState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import './credit-applications.css';
 
-type CreditSection = 'applications' | 'reports' | 'health' | 'receipts' | 'documents';
+type CreditSection = 'applications' | 'manual' | 'reports' | 'health' | 'receipts' | 'documents';
 
 export function CreditApplicationsPage({ initialSection = 'applications' }: { initialSection?: CreditSection }) {
   const toast = useToast();
@@ -43,8 +44,13 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
   const [editReason, setEditReason] = useState<string>('');
   const [editNotes, setEditNotes] = useState<string>('');
   const [saving, setSaving] = useState(false);
-  // Manual credit grant: null = closed, 'new' = search a customer, or an existing file to top up
-  const [manualGrant, setManualGrant] = useState<'new' | CreditApplicationDTO | null>(null);
+  // Manual credit grant dialog: null = closed, otherwise the customer and their current file (if any)
+  type ManualGrantTarget = { user: Pick<UserDTO, 'id' | 'name' | 'lastName' | 'phone' | 'storeName'>; existing: CreditApplicationDTO | null };
+  const [manualGrant, setManualGrant] = useState<ManualGrantTarget | null>(null);
+  const grantForFile = (file: CreditApplicationDTO) => setManualGrant({
+    user: { id: file.userId, name: file.userName || '', lastName: '', phone: file.userPhone || '', storeName: file.userStoreName || '' },
+    existing: file,
+  });
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -176,7 +182,7 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
           <p className="a-subtitle">بررسی مدارک، تعیین سقف اعتبار خرید و اعتبارسنجی مشتریان</p>
         </div>
         <div className="a-page-actions">
-          <button type="button" className="a-btn a-btn--primary" onClick={() => setManualGrant('new')}>
+          <button type="button" className="a-btn a-btn--primary" onClick={() => setSection('manual')}>
             اعتبار دستی
           </button>
           <button type="button" className="a-btn a-btn--secondary" onClick={loadData} disabled={loading} aria-busy={loading || undefined}>
@@ -188,6 +194,7 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
       <nav className="a-segmented ca-sections" aria-label="بخش‌های اعتبارسنجی">
         <button type="button" className={`a-seg${section === 'documents' ? ' a-seg--on' : ''}`} aria-current={section === 'documents' ? 'true' : undefined} onClick={() => setSection('documents')}>مدارک مفقود و تکمیل پرونده {missingDocuments.length ? `(${missingDocuments.length.toLocaleString('fa-IR')})` : ''}</button>
         <button type="button" className={`a-seg${section === 'applications' ? ' a-seg--on' : ''}`} aria-current={section === 'applications' ? 'true' : undefined} onClick={() => setSection('applications')}>پرونده‌های اعتباری</button>
+        <button type="button" className={`a-seg${section === 'manual' ? ' a-seg--on' : ''}`} aria-current={section === 'manual' ? 'true' : undefined} onClick={() => setSection('manual')}>اعتبار دستی (همهٔ مشتریان)</button>
         <button type="button" className={`a-seg${section === 'reports' ? ' a-seg--on' : ''}`} aria-current={section === 'reports' ? 'true' : undefined} onClick={() => setSection('reports')}>گزارش‌های ICS24</button>
         <button type="button" className={`a-seg${section === 'health' ? ' a-seg--on' : ''}`} aria-current={section === 'health' ? 'true' : undefined} onClick={() => setSection('health')}>خوش‌حسابی مشتریان</button>
         <button type="button" className={`a-seg${section === 'receipts' ? ' a-seg--on' : ''}`} aria-current={section === 'receipts' ? 'true' : undefined} onClick={() => setSection('receipts')}>رسیدهای اقساط {health?.summary.pendingReceipts ? `(${health.summary.pendingReceipts.toLocaleString('fa-IR')})` : ''}</button>
@@ -290,7 +297,7 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
                     <button
                       type="button"
                       className="a-btn a-btn--ghost a-btn--sm"
-                      onClick={() => setManualGrant(item)}
+                      onClick={() => grantForFile(item)}
                       aria-label={`اعتبار دستی برای ${item.userName}`}
                     >
                       اعتبار دستی
@@ -303,6 +310,13 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
         </div>
       </section>
       </>}
+
+      {section === 'manual' && (
+        <ManualCreditCustomers
+          applications={items}
+          onGrant={(user, existing) => setManualGrant({ user, existing })}
+        />
+      )}
 
       {section === 'reports' && (
         <CreditReportsDashboard
@@ -434,14 +448,8 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
       {/* Review & Edit Modal */}
       {manualGrant && (
         <ManualCreditGrantModal
-          initialUser={manualGrant === 'new' ? null : {
-            id: manualGrant.userId,
-            name: manualGrant.userName || '',
-            lastName: '',
-            phone: manualGrant.userPhone || '',
-            storeName: manualGrant.userStoreName || '',
-          }}
-          existing={manualGrant === 'new' ? null : manualGrant}
+          initialUser={manualGrant.user}
+          existing={manualGrant.existing}
           applications={items}
           onClose={() => setManualGrant(null)}
           onGranted={() => { setManualGrant(null); loadData(); }}

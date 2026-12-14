@@ -188,3 +188,4 @@
   padding: 10px var(--ds-space-3); border: 1px solid var(--a-border, #e2e8f0); border-radius: var(--a-radius-inner, 10px); background: transparent; cursor: pointer; font: inherit; color: inherit;
 }
 .ca-manual-result:hover, .ca-manual-result:focus-visible { border-color: var(--a-brand); background: var(--a-surface-2, #f8fafc); }
+.ca-manual-intro { margin: 0; flex: 1 1 280px; }
