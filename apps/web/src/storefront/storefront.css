@@ -3878,7 +3878,7 @@
 .wh-badge.tehran {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px var(--ds-space-2);
   border-radius: 6px;
   font-weight: 700;
 }
