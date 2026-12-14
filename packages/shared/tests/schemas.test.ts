@@ -59,3 +59,20 @@ describe('shared schemas', () => {
     assert.throws(() => installmentReceiptWriteSchema.parse({ receiptUrl: 'javascript:alert(1)' }));
   });
 });
+
+describe('creditManualGrantSchema', () => {
+  it('accepts a customer, a whole-toman limit and a guarantee description', async () => {
+    const { creditManualGrantSchema } = await import('../src/schemas.js');
+    const parsed = creditManualGrantSchema.parse({ userId: '12', assignedCreditLimit: '50000000', guaranteeNote: ' چک صیادی ۱۲۳ بانک ملت ' });
+    assert.equal(parsed.userId, 12);
+    assert.equal(parsed.assignedCreditLimit, 50_000_000);
+    assert.equal(parsed.guaranteeNote, 'چک صیادی ۱۲۳ بانک ملت');
+  });
+
+  it('refuses a zero limit and a missing guarantee', async () => {
+    const { creditManualGrantSchema } = await import('../src/schemas.js');
+    assert.equal(creditManualGrantSchema.safeParse({ userId: 1, assignedCreditLimit: 0, guaranteeNote: 'چک ضمانت' }).success, false);
+    assert.equal(creditManualGrantSchema.safeParse({ userId: 1, assignedCreditLimit: 1000, guaranteeNote: ' ' }).success, false);
+    assert.equal(creditManualGrantSchema.safeParse({ assignedCreditLimit: 1000, guaranteeNote: 'چک ضمانت' }).success, false);
+  });
+});

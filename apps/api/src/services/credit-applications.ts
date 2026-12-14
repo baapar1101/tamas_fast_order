@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
-import type { CreditApplicationWrite } from '@tamas/shared';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { MANUAL_CREDIT_BUSINESS_TYPE, type CreditApplicationWrite, type CreditManualGrant } from '@tamas/shared';
 import { db, schema } from '../db/client.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import type { UserRow } from './auth.js';
@@ -243,4 +243,58 @@ export async function submitCreditApplication(user: UserRow, input: CreditApplic
   ).catch(err => log?.error({ err }, 'failed to send SMS'));
 
   return toCreditApplicationDTO(record);
+}
+
+/**
+ * An admin opens (or re-activates) a customer's credit file by hand, e.g. for a customer whose guarantee
+ * cheque the shop already holds. No uploads or ICS24 report are required; the file becomes active with the
+ * given limit, and the guarantee is written to the internal notes.
+ */
+export async function grantManualCredit(input: CreditManualGrant, actorId: number) {
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select().from(schema.users)
+      .where(and(eq(schema.users.id, input.userId), isNull(schema.users.deletedAt)))
+      .for('update')
+      .limit(1);
+    if (!user) throw notFound('مشتری پیدا نشد.');
+
+    const [existing] = await tx.select().from(schema.creditApplications)
+      .where(eq(schema.creditApplications.userId, user.id))
+      .orderBy(desc(schema.creditApplications.createdAt))
+      .limit(1);
+
+    const nationalId = input.nationalId?.replace(/\D/g, '') || existing?.nationalId || user.nationalCode || '';
+    const stamp = new Date().toISOString().slice(0, 10);
+    const noteLine = `[${stamp}] اعتبار دستی توسط مدیر #${actorId}: ${input.guaranteeNote}`;
+    const internalNotes = existing?.internalNotes ? `${existing.internalNotes}\n${noteLine}` : noteLine;
+
+    const values = {
+      nationalId,
+      status: 'active' as const,
+      assignedCreditLimit: input.assignedCreditLimit,
+      rejectionReason: null,
+      internalNotes,
+      updatedAt: new Date(),
+    };
+
+    const [row] = existing
+      ? await tx.update(schema.creditApplications).set(values)
+        .where(eq(schema.creditApplications.id, existing.id)).returning()
+      : await tx.insert(schema.creditApplications).values({
+        ...values,
+        userId: user.id,
+        businessType: MANUAL_CREDIT_BUSINESS_TYPE,
+        nationalCardUrl: '',
+        businessDocsUrl: '',
+        checkImageUrl: '',
+      }).returning();
+    if (!row) throw badRequest('ثبت اعتبار دستی انجام نشد.');
+
+    if (nationalId && !user.nationalCode) {
+      await tx.update(schema.users).set({ nationalCode: nationalId, updatedAt: new Date() })
+        .where(eq(schema.users.id, user.id));
+    }
+
+    return { application: row, user, previousStatus: existing?.status ?? null, created: !existing };
+  });
 }

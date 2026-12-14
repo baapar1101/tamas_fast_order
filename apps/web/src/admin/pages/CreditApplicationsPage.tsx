@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CreditApplicationDTO, CreditStatus, PaymentHealthDashboardDTO } from '@tamas/shared';
-import { CREDIT_STATUS_LABELS, formatMoney } from '@tamas/shared';
+import { CREDIT_STATUS_LABELS, MANUAL_CREDIT_BUSINESS_TYPE, formatMoney } from '@tamas/shared';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -8,6 +8,7 @@ import { CreditReportOverview } from '../components/CreditReportOverview';
 import { CreditReportsDashboard } from '../components/CreditReportsDashboard';
 import type { AdminCreditReport } from '../components/creditReportAnalytics';
 import { DocumentRecoveryPanel } from '../components/DocumentRecoveryPanel';
+import { ManualCreditGrantModal } from '../components/ManualCreditGrantModal';
 import { documentHasIssue, useDocumentHealth } from '../../lib/document-requests';
 import { AdminState, TableState } from '../components/AdminState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -42,6 +43,8 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
   const [editReason, setEditReason] = useState<string>('');
   const [editNotes, setEditNotes] = useState<string>('');
   const [saving, setSaving] = useState(false);
+  // Manual credit grant: null = closed, 'new' = search a customer, or an existing file to top up
+  const [manualGrant, setManualGrant] = useState<'new' | CreditApplicationDTO | null>(null);
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -173,6 +176,9 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
           <p className="a-subtitle">بررسی مدارک، تعیین سقف اعتبار خرید و اعتبارسنجی مشتریان</p>
         </div>
         <div className="a-page-actions">
+          <button type="button" className="a-btn a-btn--primary" onClick={() => setManualGrant('new')}>
+            اعتبار دستی
+          </button>
           <button type="button" className="a-btn a-btn--secondary" onClick={loadData} disabled={loading} aria-busy={loading || undefined}>
             {loading ? 'در حال به‌روزرسانی…' : 'به‌روزرسانی'}
           </button>
@@ -267,7 +273,7 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
                   </td>
                   <td className="a-ltr">{item.userPhone}</td>
                   <td className="a-ltr">{item.nationalId}</td>
-                  <td>{item.businessType}</td>
+                  <td>{item.businessType === MANUAL_CREDIT_BUSINESS_TYPE ? <span className="a-badge a-badge--info">ثبت دستی مدیر</span> : item.businessType}</td>
                   <td>{renderStatusBadge(item.status)}</td>
                   <td className="a-num">
                     {item.assignedCreditLimit > 0 ? <span className="a-money">{formatMoney(item.assignedCreditLimit)}</span> : <span className="a-hint">تعیین نشده</span>}
@@ -280,6 +286,14 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
                       aria-label={`بررسی پرونده اعتباری ${item.userName}`}
                     >
                       بررسی مدارک / تغییر وضعیت
+                    </button>
+                    <button
+                      type="button"
+                      className="a-btn a-btn--ghost a-btn--sm"
+                      onClick={() => setManualGrant(item)}
+                      aria-label={`اعتبار دستی برای ${item.userName}`}
+                    >
+                      اعتبار دستی
                     </button>
                   </td>
                 </tr>
@@ -418,6 +432,22 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
       )}
 
       {/* Review & Edit Modal */}
+      {manualGrant && (
+        <ManualCreditGrantModal
+          initialUser={manualGrant === 'new' ? null : {
+            id: manualGrant.userId,
+            name: manualGrant.userName || '',
+            lastName: '',
+            phone: manualGrant.userPhone || '',
+            storeName: manualGrant.userStoreName || '',
+          }}
+          existing={manualGrant === 'new' ? null : manualGrant}
+          applications={items}
+          onClose={() => setManualGrant(null)}
+          onGranted={() => { setManualGrant(null); loadData(); }}
+        />
+      )}
+
       {selectedApp && (
         <Modal open={true} onClose={() => setSelectedApp(null)} title={`بررسی پرونده اعتباری ${selectedApp.userName}`} wide>
           <div className="ca-review">
@@ -435,23 +465,26 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
             <section className="ca-section">
               <h4 className="ca-section-title">مدارک و تضامین بارگذاری‌شده</h4>
               <div className="ca-docs">
-                <a href={selectedApp.nationalCardUrl} target="_blank" rel="noreferrer" className="ca-doc">
+                {!selectedApp.nationalCardUrl && !selectedApp.businessDocsUrl && !selectedApp.checkImageUrl && (
+                  <p className="a-hint">این پرونده را مدیر به‌صورت دستی ساخته است و مدرکی بارگذاری نشده؛ مشخصات تضمین در یادداشت داخلی آمده است.</p>
+                )}
+                {selectedApp.nationalCardUrl && <a href={selectedApp.nationalCardUrl} target="_blank" rel="noreferrer" className="ca-doc">
                   <span className="ca-doc-icon" aria-hidden="true">🖼️</span>
                   <span className="ca-doc-title">کارت ملی</span>
                   <span className="ca-doc-action">مشاهده / دانلود</span>
-                </a>
+                </a>}
 
-                <a href={selectedApp.businessDocsUrl} target="_blank" rel="noreferrer" className="ca-doc">
+                {selectedApp.businessDocsUrl && <a href={selectedApp.businessDocsUrl} target="_blank" rel="noreferrer" className="ca-doc">
                   <span className="ca-doc-icon" aria-hidden="true">📜</span>
                   <span className="ca-doc-title">جواز / اجاره‌نامه</span>
                   <span className="ca-doc-action">مشاهده / دانلود</span>
-                </a>
+                </a>}
 
-                <a href={selectedApp.checkImageUrl} target="_blank" rel="noreferrer" className="ca-doc ca-doc--key">
+                {selectedApp.checkImageUrl && <a href={selectedApp.checkImageUrl} target="_blank" rel="noreferrer" className="ca-doc ca-doc--key">
                   <span className="ca-doc-icon" aria-hidden="true">💳</span>
                   <span className="ca-doc-title">برگ چک صیادی</span>
                   <span className="ca-doc-action">مشاهده / دانلود</span>
-                </a>
+                </a>}
 
                 {selectedApp.bankStatementUrl && (
                   <a href={selectedApp.bankStatementUrl} target="_blank" rel="noreferrer" className="ca-doc">

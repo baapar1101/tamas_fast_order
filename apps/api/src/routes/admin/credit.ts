@@ -1,10 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { eq, desc } from 'drizzle-orm';
-import { creditApplicationAdminPatchSchema, installmentReceiptReviewSchema } from '@tamas/shared';
+import { creditApplicationAdminPatchSchema, creditManualGrantSchema, installmentReceiptReviewSchema } from '@tamas/shared';
 import { db, schema } from '../../db/client.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { getPaymentHealthDashboard, toInstallmentReceiptDTO } from '../../services/installment-receipts.js';
 import { toCreditReportSnapshotDTO } from '../../services/credit-reports.js';
+import { grantManualCredit, toCreditApplicationDTO } from '../../services/credit-applications.js';
+import { logAction } from '../../services/audit.js';
 
 export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requirePermission('manage_users'));
@@ -216,6 +218,56 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
         createdAt: updated.createdAt.toISOString(),
         updatedAt: updated.updatedAt.toISOString(),
       },
+    });
+  });
+
+  // Admin grants Tamas Pay credit by hand (e.g. against a guarantee cheque held in the shop)
+  app.post('/admin/credit-applications/manual', async (req, reply) => {
+    const body = creditManualGrantSchema.parse(req.body);
+    const actorId = req.currentUser!.id;
+    const { application, user, previousStatus, created } = await grantManualCredit(body, actorId);
+    await logAction(actorId, 'credit_manual_grant', 'credit_application', String(application.id), {
+      userId: user.id,
+      assignedCreditLimit: application.assignedCreditLimit,
+      previousStatus,
+      created,
+    });
+
+    const limitText = Number(application.assignedCreditLimit).toLocaleString('fa-IR');
+    const customerName = [user.name, user.lastName].filter(Boolean).join(' ') || user.phone;
+    void import('../../services/telegram.js').then(({ sendTelegramNotification }) => sendTelegramNotification('credit.application_status_changed', {
+      title: '💳 اعتبار دستی تماس پی',
+      fields: [
+        { label: 'مشتری', value: customerName },
+        { label: 'تلفن', value: user.phone },
+        { label: 'سقف اعتبار', value: `${limitText} تومان` },
+        { label: 'تضمین', value: body.guaranteeNote },
+      ],
+    })).catch((err) => req.log.error({ err }, 'failed to send Telegram manual credit notification'));
+
+    if (previousStatus !== 'active') {
+      void import('../../services/customer-messaging.js').then(({ sendCustomerNotification }) => sendCustomerNotification(
+        user.id,
+        'credit.application_status_changed',
+        '💳 حساب تماس پی شما فعال شد',
+        `پروندهٔ اعتباری شما تأیید شد و سقف اعتبار ${limitText} تومان برایتان فعال است.`,
+      )).catch((err) => req.log.error({ err }, 'failed to notify customer about manual credit'));
+      if (user.phone) {
+        void import('../../services/sms.js').then(({ sendTemplatedSms }) => sendTemplatedSms(
+          user.phone,
+          'sms_template_credit_active',
+          { name: user.name || 'کاربر', status: 'active' },
+          `کاربر گرامی ${user.name || ''}، درخواست اعتباری شما تایید شد.`,
+        )).catch((err) => req.log.error({ err }, 'failed to send manual credit SMS'));
+      }
+    }
+
+    return reply.send({
+      ok: true,
+      application: toCreditApplicationDTO(application),
+      message: created
+        ? `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان ساخته و فعال شد.`
+        : `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان فعال شد.`,
     });
   });
 

@@ -407,6 +407,18 @@ export const creditApplicationAdminPatchSchema = z.object({
 });
 export type CreditApplicationAdminPatch = z.infer<typeof creditApplicationAdminPatchSchema>;
 
+/** Business type stored on credit files an admin opened by hand (e.g. against a guarantee cheque). */
+export const MANUAL_CREDIT_BUSINESS_TYPE = 'ثبت دستی مدیر';
+
+/** An admin grants Tamas Pay credit by hand, without the customer uploading documents. */
+export const creditManualGrantSchema = z.object({
+  userId: z.coerce.number().int().positive('مشتری را انتخاب کنید'),
+  assignedCreditLimit: z.coerce.number().int('سقف اعتبار را به تومان و بدون اعشار وارد کنید').positive('سقف اعتبار باید بیشتر از صفر باشد'),
+  guaranteeNote: z.string().trim().min(3, 'مشخصات تضمین (مثلاً شماره و بانک چک ضمانت) را بنویسید').max(1000),
+  nationalId: z.string().trim().max(20).optional().nullable(),
+});
+export type CreditManualGrant = z.infer<typeof creditManualGrantSchema>;
+
 export const CHEQUE_STATUSES = ['pending', 'passed', 'bounced', 'returned'] as const;
 export type ChequeStatus = (typeof CHEQUE_STATUSES)[number];
 
