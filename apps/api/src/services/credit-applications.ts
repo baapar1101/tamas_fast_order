@@ -248,7 +248,7 @@ export async function submitCreditApplication(user: UserRow, input: CreditApplic
 /**
  * An admin opens (or re-activates) a customer's credit file by hand, e.g. for a customer whose guarantee
  * cheque the shop already holds. No uploads or ICS24 report are required; the file becomes active with the
- * given limit, and the guarantee is written to the internal notes.
+ * given limit, the guarantee is written to the internal notes, and a not-yet-approved shop account is approved.
  */
 export async function grantManualCredit(input: CreditManualGrant, actorId: number) {
   return db.transaction(async (tx) => {
@@ -290,11 +290,16 @@ export async function grantManualCredit(input: CreditManualGrant, actorId: numbe
       }).returning();
     if (!row) throw badRequest('ثبت اعتبار دستی انجام نشد.');
 
-    if (nationalId && !user.nationalCode) {
-      await tx.update(schema.users).set({ nationalCode: nationalId, updatedAt: new Date() })
+    // Giving credit by hand also approves the shop account, so the customer can see prices and order.
+    const accountApproved = !user.isActive;
+    const userUpdates: { nationalCode?: string; isActive?: boolean } = {};
+    if (nationalId && !user.nationalCode) userUpdates.nationalCode = nationalId;
+    if (accountApproved) userUpdates.isActive = true;
+    if (Object.keys(userUpdates).length > 0) {
+      await tx.update(schema.users).set({ ...userUpdates, updatedAt: new Date() })
         .where(eq(schema.users.id, user.id));
     }
 
-    return { application: row, user, previousStatus: existing?.status ?? null, created: !existing };
+    return { application: row, user, previousStatus: existing?.status ?? null, created: !existing, accountApproved };
   });
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { CreditApplicationDTO, CreditStatus, PaymentHealthDashboardDTO, UserDTO } from '@tamas/shared';
 import { CREDIT_STATUS_LABELS, MANUAL_CREDIT_BUSINESS_TYPE, formatMoney } from '@tamas/shared';
 import { Modal } from '../../components/Modal';
@@ -19,6 +20,7 @@ type CreditSection = 'applications' | 'manual' | 'reports' | 'health' | 'receipt
 
 export function CreditApplicationsPage({ initialSection = 'applications' }: { initialSection?: CreditSection }) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const documentHealth = useDocumentHealth();
   const missingDocuments = documentHealth.data?.items.filter(documentHasIssue) ?? [];
   const [items, setItems] = useState<CreditApplicationDTO[]>([]);
@@ -452,7 +454,7 @@ export function CreditApplicationsPage({ initialSection = 'applications' }: { in
           existing={manualGrant.existing}
           applications={items}
           onClose={() => setManualGrant(null)}
-          onGranted={() => { setManualGrant(null); loadData(); }}
+          onGranted={() => { setManualGrant(null); loadData(); void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }); }}
         />
       )}
 

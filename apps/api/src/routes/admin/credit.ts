@@ -225,13 +225,22 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
   app.post('/admin/credit-applications/manual', async (req, reply) => {
     const body = creditManualGrantSchema.parse(req.body);
     const actorId = req.currentUser!.id;
-    const { application, user, previousStatus, created } = await grantManualCredit(body, actorId);
+    const { application, user, previousStatus, created, accountApproved } = await grantManualCredit(body, actorId);
     await logAction(actorId, 'credit_manual_grant', 'credit_application', String(application.id), {
       userId: user.id,
       assignedCreditLimit: application.assignedCreditLimit,
       previousStatus,
       created,
+      accountApproved,
     });
+    if (accountApproved) {
+      await logAction(actorId, 'update', 'user', user.phone, { isActive: true, reason: 'credit_manual_grant' });
+      void import('../../services/sms.js').then(({ sendUserApprovedSms }) => sendUserApprovedSms(user.phone))
+        .then((result) => {
+          if (!result.ok) req.log.error({ error: result.error, userId: user.id }, 'failed to send user approval sms');
+        })
+        .catch((err) => req.log.error({ err, userId: user.id }, 'failed to send user approval sms'));
+    }
 
     const limitText = Number(application.assignedCreditLimit).toLocaleString('fa-IR');
     const customerName = [user.name, user.lastName].filter(Boolean).join(' ') || user.phone;
@@ -242,6 +251,7 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
         { label: 'تلفن', value: user.phone },
         { label: 'سقف اعتبار', value: `${limitText} تومان` },
         { label: 'تضمین', value: body.guaranteeNote },
+        ...(accountApproved ? [{ label: 'حساب فروشگاه', value: 'همزمان تأیید شد' }] : []),
       ],
     })).catch((err) => req.log.error({ err }, 'failed to send Telegram manual credit notification'));
 
@@ -262,12 +272,14 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
+    const fileMessage = created
+      ? `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان ساخته و فعال شد.`
+      : `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان فعال شد.`;
     return reply.send({
       ok: true,
       application: toCreditApplicationDTO(application),
-      message: created
-        ? `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان ساخته و فعال شد.`
-        : `پروندهٔ اعتباری ${customerName} با سقف ${limitText} تومان فعال شد.`,
+      accountApproved,
+      message: accountApproved ? `${fileMessage} حساب فروشگاه او هم تأیید شد.` : fileMessage,
     });
   });
 

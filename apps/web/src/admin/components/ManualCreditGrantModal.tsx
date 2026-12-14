@@ -90,7 +90,7 @@ export function ManualCreditGrantModal({ initialUser = null, existing = null, ap
       <div className="ca-review">
         <p className="a-hint">
           برای مشتریانی که چک ضمانت یا تضمین دیگری نزد شما دارند. پروندهٔ اعتباری بدون نیاز به بارگذاری مدارک فعال می‌شود و مشتری
-          تا همین سقف می‌تواند با تماس پی خرید کند.
+          تا همین سقف می‌تواند با تماس پی خرید کند. اگر حساب فروشگاه مشتری هنوز تأیید نشده باشد، همزمان تأیید می‌شود.
         </p>
 
         <section className="ca-section">
