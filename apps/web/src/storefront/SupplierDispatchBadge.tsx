@@ -24,7 +24,7 @@ export function MobileWarehousePaymentBadge({ product, warehouse }: { product: P
   if (product.creditTerms) {
     const label = product.creditTerms[warehouse === 'tehran' ? 'tehran' : 'kerman'];
     return (
-      <span className="sell-badge">
+      <span className={`sell-badge sell-badge--${label ? 'credit' : 'cash'}`}>
         <StorefrontArtwork name={label ? 'credit' : 'cash'} size={22} />
         {label ?? 'فقط نقدی'}
       </span>
@@ -34,7 +34,7 @@ export function MobileWarehousePaymentBadge({ product, warehouse }: { product: P
   const cashOnly = warehouse === 'tehran' || product.ribbon === BLACK_FRIDAY_RIBBON
     || settlementPolicyFromSellType(product.sellType) === 'cash_only';
   return (
-    <span className="sell-badge">
+    <span className={`sell-badge sell-badge--${cashOnly ? 'cash' : 'credit'}`}>
       <StorefrontArtwork name={cashOnly ? 'cash' : 'credit'} size={22} />
       {cashOnly ? 'فقط نقدی' : 'نقدی و اعتباری'}
     </span>

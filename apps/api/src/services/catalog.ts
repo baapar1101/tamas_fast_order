@@ -13,7 +13,7 @@ import { applyFlashSale, flashSaleCacheTag, getFlashSaleConfig } from './flash-s
 import { getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileCatalogProducts } from './yalda-reward.js';
 import { campaignPaymentEligibleProducts, matchesFestivalSettlement } from './campaign-payment-terms.js';
-import { getPaymentTermsConfig, productCreditTerms } from './payment-terms.js';
+import { getPaymentTermsConfig, productCreditTerms, productCreditWarehouses } from './payment-terms.js';
 import { markSupplierDispatch } from './supplier-dispatch.js';
 
 type ProductRow = typeof products.$inferSelect;
@@ -120,6 +120,44 @@ const sellableProduct = () =>
     gt(products.price, 0),
     or(gt(products.stock, 0), gt(products.kermanStock, 0), gt(products.tehranStock, 0)),
   );
+
+/**
+ * Products whose card tags a warehouse as credit («اعتباری …»), per warehouse,
+ * from the same Tamas Pay table as the tags.
+ */
+async function creditProductIds(config: Awaited<ReturnType<typeof getPaymentTermsConfig>>) {
+  const rows = await db.select({
+    productId: products.productId, categoryId: products.categoryId, brandId: products.brandId,
+    sellType: products.sellType, ribbon: products.ribbon,
+  }).from(products).where(liveProduct());
+  const kerman: string[] = [];
+  const tehran: string[] = [];
+  for (const row of rows) {
+    const credit = productCreditWarehouses(row, config);
+    if (credit.kerman) kerman.push(row.productId);
+    if (credit.tehran) tehran.push(row.productId);
+  }
+  return { kerman, tehran };
+}
+
+/** Matches the warehouse rows a card shows: Kerman and Tehran stock, or the site stock tagged like Kerman. */
+async function warehousePaymentFilter(warehouse: CatalogQuery['warehouse'], payment: CatalogQuery['payment']): Promise<SQL> {
+  const atKerman = gt(products.kermanStock, 0);
+  const atTehran = gt(products.tehranStock, 0);
+  if (!payment) return warehouse === 'tehran' ? atTehran : atKerman;
+  const config = await getPaymentTermsConfig();
+  const ids = await catalogCache.wrap('credit-product-ids', () => creditProductIds(config)) as Awaited<ReturnType<typeof creditProductIds>>;
+  const tagged = (list: string[]) => {
+    const credit = list.length ? inArray(products.productId, list) : sql`false`;
+    return payment === 'credit' ? credit : not(credit);
+  };
+  const kermanRow = and(atKerman, tagged(ids.kerman))!;
+  const tehranRow = and(atTehran, tagged(ids.tehran))!;
+  if (warehouse === 'kerman') return kermanRow;
+  if (warehouse === 'tehran') return tehranRow;
+  const siteRow = and(sql`${products.kermanStock} + ${products.tehranStock} = 0`, tagged(ids.kerman))!;
+  return or(kermanRow, tehranRow, siteRow)!;
+}
 
 async function festivalProductIds(mode: NonNullable<CatalogQuery['festival']>, config: Awaited<ReturnType<typeof getPaymentTermsConfig>>) {
   if (!config.enabled || !config.accessory.enabled || config.activeAccessoryFestival !== 'not-16') return [];
@@ -271,6 +309,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
       )!,
     );
   }
+  if (q.warehouse || q.payment) filters.push(await warehousePaymentFilter(q.warehouse, q.payment));
   const searchMatch = q.q ? sql`${products.searchText} like ${'%' + q.q.toLowerCase() + '%'}` : undefined;
   if (q.category) {
     filters.push(or(eq(categories.name, q.category), eq(categories.faName, q.category))!);

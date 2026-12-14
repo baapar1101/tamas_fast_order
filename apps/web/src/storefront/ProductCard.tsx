@@ -87,7 +87,6 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
     if (!isPhone && group.imageUrl) raw.unshift(group.imageUrl);
     return [...new Set(raw.filter((item): item is string => Boolean(item?.trim())).map((item) => resolveImageUrl(item)))];
   }, [group.imageUrl, group.variants, isPhone, selectedVariant]);
-  const images = allImages.length ? allImages : ['/logo.png'];
   if (!selectedVariant) return null;
 
   const brand = selectedVariant.brandFaName || selectedVariant.brandName || 'متفرقه';
@@ -191,7 +190,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
           </div>
         </div>
 
-        <ProductImageGallery key={`${group.key}:${selectedVariant.productId}:list`} images={images} title={group.title} mode="list" onPreview={onPreview} />
+        <ProductImageGallery key={`${group.key}:${selectedVariant.productId}:list`} images={allImages} title={group.title} mode="list" onPreview={onPreview} />
       </article>
     );
   }
@@ -208,7 +207,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
         <Icon name={isFav ? 'heart-fill' : 'heart'} />
       </button>
 
-      <ProductImageGallery key={`${group.key}:${selectedVariant.productId}:grid`} images={images} title={group.title} mode="grid" onPreview={onPreview} />
+      <ProductImageGallery key={`${group.key}:${selectedVariant.productId}:grid`} images={allImages} title={group.title} mode="grid" onPreview={onPreview} />
 
       <div className="product-card-content">
         <div className={`card-title ${titleClass}`}>

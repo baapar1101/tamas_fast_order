@@ -168,6 +168,10 @@ export const catalogQuerySchema = z.object({
     z.enum(['true', 'false']).transform((value) => value === 'true'),
   ]).optional(),
   creditOnly: z.coerce.boolean().optional(),
+  /** Only products in stock at this warehouse. */
+  warehouse: z.enum(['kerman', 'tehran']).optional(),
+  /** By the card's per-warehouse tag from the Tamas Pay table: «فقط نقدی» or «اعتباری …». */
+  payment: z.enum(['cash', 'credit']).optional(),
   inStock: z.union([
     z.boolean(),
     z.enum(['true', 'false']).transform((value) => value === 'true'),

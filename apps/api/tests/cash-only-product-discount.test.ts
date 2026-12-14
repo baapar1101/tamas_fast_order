@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_TAMAS_PAY_TERMS, parsePaymentTermsConfig, repricePaymentPlan, type PaymentPlanQuote } from '@tamas/shared';
-import { cashOnlyOriginalPrice, productCreditTerms, quotePaymentTerms } from '../src/services/payment-terms.js';
+import { cashOnlyOriginalPrice, productCreditTerms, productCreditWarehouses, quotePaymentTerms } from '../src/services/payment-terms.js';
 
 const config = parsePaymentTermsConfig(undefined);
 // A product listed at 42M with its own discount to 38M (struck-out price 42M).
@@ -107,4 +107,20 @@ test('Tamas Pay: product cards are tagged per warehouse from the table', () => {
   assert.deepEqual(productCreditTerms(product, table), { kerman: 'اعتباری تا ۶ ماه', tehran: null });
   assert.deepEqual(productCreditTerms({ ...product, categoryId: 9 }, table), { kerman: 'اعتباری تا ۱۰ روز', tehran: null }, 'Tehran phones are cash');
   assert.deepEqual(productCreditTerms({ ...product, sellType: 'فقط نقدی' }, table), { kerman: null, tehran: null });
+});
+
+test('the cash / credit catalogue filter follows the same per-warehouse tags', () => {
+  const product = { categoryId: 7, brandId: 3, sellType: null, ribbon: null };
+  const table = {
+    ...tamasPayConfig,
+    tamasPay: {
+      ...tamasPayConfig.tamasPay,
+      rules: [{ categoryId: 7, brandId: 3, warehouse: 'tehran' as const, audience: 'accessory' as const, profileId: 'cash' }],
+    },
+  };
+  assert.deepEqual(productCreditWarehouses(product, table), { kerman: true, tehran: false });
+  assert.deepEqual(productCreditWarehouses({ ...product, sellType: 'فقط نقدی' }, table), { kerman: false, tehran: false });
+  // Table off: the free-text sell type decides.
+  assert.deepEqual(productCreditWarehouses({ ...product, sellType: 'نقدی، اعتباری' }, config), { kerman: true, tehran: true });
+  assert.deepEqual(productCreditWarehouses(product, config), { kerman: false, tehran: false });
 });

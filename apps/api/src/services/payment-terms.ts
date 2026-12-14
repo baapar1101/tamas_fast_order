@@ -80,6 +80,21 @@ export function productCreditTerms(
   return { kerman: label('kerman'), tehran: label('tehran') };
 }
 
+/**
+ * Which warehouses the card tags as credit («اعتباری …») rather than «فقط نقدی».
+ * While the Tamas Pay table is off, the free-text sell type decides, as the old
+ * credit filter did.
+ */
+export function productCreditWarehouses(
+  product: Parameters<typeof productCreditTerms>[0],
+  config: PaymentTermsConfig,
+): { kerman: boolean; tehran: boolean } {
+  const terms = productCreditTerms(product, config);
+  if (terms) return { kerman: terms.kerman != null, tehran: terms.tehran != null };
+  const credit = /اعتبار|چک/.test(product.sellType ?? '');
+  return { kerman: credit, tehran: credit };
+}
+
 /** The product's struck-out price when its discount applies to this line's price, else null. */
 export function cashOnlyOriginalPrice(product: { price: number; oldPrice: number | null }, linePrice: number): number | null {
   return product.oldPrice != null && product.oldPrice > product.price && linePrice === product.price ? product.oldPrice : null;

@@ -42,6 +42,27 @@ const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
 const FESTIVAL_FILTERS = ['all', 'cash', 'cheque', 'weekly'] as const;
 const INITIAL_BRAND_COUNT = 6;
 
+const WAREHOUSE_FILTERS = ['kerman', 'tehran'] as const;
+const PAYMENT_FILTERS = ['cash', 'credit'] as const;
+
+function warehouseFilterFromUrl(value: string | null): CatalogFilters['warehouse'] {
+  return WAREHOUSE_FILTERS.find((key) => key === value);
+}
+
+function paymentFilterFromUrl(value: string | null): CatalogFilters['payment'] {
+  return PAYMENT_FILTERS.find((key) => key === value);
+}
+
+/** An on/off filter: the whole row is the switch. */
+function FilterSwitch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="catalog-switch" onClick={() => onChange(!on)}>
+      <span>{label}</span>
+      <span className={`switch${on ? ' on' : ''}`} aria-hidden="true"><i /></span>
+    </button>
+  );
+}
+
 function festivalFilterFromUrl(value: string | null): CatalogFilters['festival'] {
   return FESTIVAL_FILTERS.find((key) => key === value);
 }
@@ -112,10 +133,12 @@ export function StorefrontPage() {
   const [basketOnly, setBasketOnly] = useState(searchParams.get('basket') === '1' || searchParams.get('credit') === '1');
   const [discounted, setDiscounted] = useState(searchParams.get('discounted') === '1');
   const [yaldaPoints, setYaldaPoints] = useState(searchParams.get('yaldaPoints') === '1');
+  const [warehouse, setWarehouse] = useState(() => warehouseFilterFromUrl(searchParams.get('wh')));
+  const [payment, setPayment] = useState(() => paymentFilterFromUrl(searchParams.get('pay')));
   const [festivalFilter, setFestivalFilter] = useState(() => festivalFilterFromUrl(searchParams.get('festival')));
   const effectiveFestivalFilter = festivalOffer ? festivalFilter : undefined;
   const urlFestivalFilter = bootstrap.data ? effectiveFestivalFilter : festivalFilter;
-  const hasProductFilters = Boolean(search || category || brands.length || promotion || basketOnly || effectiveFestivalFilter || discounted || yaldaPoints);
+  const hasProductFilters = Boolean(search || category || brands.length || promotion || basketOnly || effectiveFestivalFilter || discounted || yaldaPoints || warehouse || payment);
   const [sort, setSort] = useState<CatalogFilters['sort']>((searchParams.get('sort') as CatalogFilters['sort']) || 'featured');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>((searchParams.get('view') as 'list' | 'grid') || 'grid');
   const [mobileTab, setMobileTab] = useState<MobileAppTab>(() => (
@@ -149,6 +172,8 @@ export function StorefrontPage() {
     if (basketOnly) params.set('basket', '1'); else params.delete('basket');
     if (discounted) params.set('discounted', '1'); else params.delete('discounted');
     if (yaldaPoints) params.set('yaldaPoints', '1'); else params.delete('yaldaPoints');
+    if (warehouse) params.set('wh', warehouse); else params.delete('wh');
+    if (payment) params.set('pay', payment); else params.delete('pay');
     if (urlFestivalFilter) params.set('festival', urlFestivalFilter); else params.delete('festival');
     params.delete('credit');
     // Legacy links: stock is always enforced and the list loads endlessly.
@@ -161,7 +186,7 @@ export function StorefrontPage() {
     if (params.toString() !== searchParams.toString()) {
       setSearchParams(params, { replace: true });
     }
-  }, [search, category, brandsStr, promotion, basketOnly, discounted, yaldaPoints, urlFestivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
+  }, [search, category, brandsStr, promotion, basketOnly, discounted, yaldaPoints, warehouse, payment, urlFestivalFilter, sort, viewMode, mobileTab, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (searchParams.toString() === observedUrlRef.current) return;
@@ -188,6 +213,12 @@ export function StorefrontPage() {
 
     const pointsParam = searchParams.get('yaldaPoints') === '1';
     if (yaldaPoints !== pointsParam) setYaldaPoints(pointsParam);
+
+    const warehouseParam = warehouseFilterFromUrl(searchParams.get('wh'));
+    if (warehouse !== warehouseParam) setWarehouse(warehouseParam);
+
+    const paymentParam = paymentFilterFromUrl(searchParams.get('pay'));
+    if (payment !== paymentParam) setPayment(paymentParam);
 
     const festivalParam = festivalFilterFromUrl(searchParams.get('festival'));
     if (festivalFilter !== festivalParam) setFestivalFilter(festivalParam);
@@ -260,8 +291,8 @@ export function StorefrontPage() {
   }
 
   const filters: CatalogFilters = useMemo(
-    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, festival: effectiveFestivalFilter, sort }),
-    [debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, effectiveFestivalFilter, sort],
+    () => ({ q: debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, warehouse, payment, festival: effectiveFestivalFilter, sort }),
+    [debouncedSearch, category, brands, promotion, basketOnly, discounted, yaldaPoints, warehouse, payment, effectiveFestivalFilter, sort],
   );
 
   const products = useProducts(filters);
@@ -332,6 +363,8 @@ export function StorefrontPage() {
     setBasketOnly(false);
     setDiscounted(false);
     setYaldaPoints(false);
+    setWarehouse(undefined);
+    setPayment(undefined);
     setFestivalFilter(undefined);
   }
 
@@ -657,12 +690,15 @@ export function StorefrontPage() {
                 </div>
               </div>
               <div className="catalog-side-filters" role="group" aria-label="فیلترهای کالا">
-                <button type="button" className="festival-filter" aria-pressed={discounted} onClick={() => setDiscounted(!discounted)}>
-                  کالاهای تخفیف‌دار
-                </button>
-                <button type="button" className="festival-filter" aria-pressed={yaldaPoints} onClick={() => setYaldaPoints(!yaldaPoints)}>
-                  بیشترین امتیاز یلدایی
-                </button>
+                <p className="filter-group-title">انبار</p>
+                <FilterSwitch label="انبار کرمان" on={warehouse === 'kerman'} onChange={(on) => setWarehouse(on ? 'kerman' : undefined)} />
+                <FilterSwitch label="انبار تهران" on={warehouse === 'tehran'} onChange={(on) => setWarehouse(on ? 'tehran' : undefined)} />
+                <p className="filter-group-title">نوع پرداخت</p>
+                <FilterSwitch label="نقدی" on={payment === 'cash'} onChange={(on) => setPayment(on ? 'cash' : undefined)} />
+                <FilterSwitch label="اعتباری" on={payment === 'credit'} onChange={(on) => setPayment(on ? 'credit' : undefined)} />
+                <p className="filter-group-title">پیشنهادها</p>
+                <FilterSwitch label="کالاهای تخفیف‌دار" on={discounted} onChange={setDiscounted} />
+                <FilterSwitch label="بیشترین امتیاز یلدایی" on={yaldaPoints} onChange={setYaldaPoints} />
               </div>
             </div>
           </aside>

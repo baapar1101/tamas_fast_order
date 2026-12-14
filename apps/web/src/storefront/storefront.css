@@ -706,27 +706,6 @@
   border-block-start: 1px solid var(--tamas-border);
 }
 
-.festival-filter {
-  min-height: var(--ds-control-h-md);
-  padding-inline: var(--ds-space-3);
-  border: 1px solid color-mix(in srgb, var(--ds-warning) 28%, var(--tamas-border));
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-warning-soft);
-  color: var(--tamas-fg);
-  font-size: var(--ds-text-sm);
-  cursor: pointer;
-}
-
-.festival-filter:is(:hover, [aria-pressed='true']) {
-  border-color: var(--tamas-accent);
-  background: var(--tamas-info-bg);
-  color: var(--tamas-accent-deep);
-}
-
-.festival-filter[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--tamas-accent);
-}
-
 .brand-icon-btn {
   min-height: 74px;
   padding: var(--tamas-radius-sm) var(--ds-space-1);
@@ -3892,4 +3871,102 @@
   .tabbar-item .tabbar-art,
   .view-btn .view-btn-art { transition: none; }
   .tabbar-item.active .tabbar-art { transform: none; }
+}
+
+/* Warehouse chips beside each stock row: Kerman teal, Tehran blue. */
+.wh-badge.kerman,
+.wh-badge.tehran {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.wh-badge.kerman {
+  background: var(--ds-interactive-soft);
+  color: var(--ds-interactive);
+  border: 1px solid color-mix(in srgb, var(--ds-interactive) 28%, var(--ds-border));
+}
+.wh-badge.tehran {
+  background: var(--ds-info-soft);
+  color: var(--ds-info);
+  border: 1px solid color-mix(in srgb, var(--ds-info) 28%, var(--ds-border));
+}
+
+/* Tamas Pay tag per warehouse: credit green, cash-only amber. */
+.sell-badge.sell-badge--credit {
+  background: var(--ds-success-soft);
+  color: var(--ds-success);
+  border-color: color-mix(in srgb, var(--ds-success) 30%, var(--ds-border));
+}
+.sell-badge.sell-badge--cash {
+  background: var(--ds-warning-soft);
+  color: var(--ds-warning);
+  border-color: color-mix(in srgb, var(--ds-warning) 30%, var(--ds-border));
+}
+
+/* A product without a photo: an empty frame instead of the shop logo. */
+.catalog-image-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-1);
+  aspect-ratio: 1;
+  border: 1px dashed var(--tamas-border);
+  border-radius: 12px;
+  background: var(--ds-surface-subtle);
+  color: var(--tamas-muted);
+  font-size: var(--ds-text-2xs);
+  mix-blend-mode: normal;
+  cursor: default;
+}
+.catalog-image-empty .icon,
+.catalog-image-empty svg {
+  font-size: var(--ds-text-2xl);
+  opacity: 0.55;
+}
+.product-card:hover .catalog-image-empty {
+  transform: none;
+}
+
+/* Catalogue filters as on/off switches. */
+.catalog-side-filters .filter-group-title {
+  margin: var(--ds-space-2) 0 0;
+  font-size: var(--ds-text-caption);
+  font-weight: 800;
+  color: var(--tamas-muted);
+}
+.catalog-side-filters .filter-group-title:first-child {
+  margin-top: 0;
+}
+.catalog-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--tamas-border);
+  border-radius: 12px;
+  background: var(--ds-surface-subtle);
+  color: var(--tamas-fg);
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.catalog-switch[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--tamas-accent) 45%, var(--tamas-border));
+  background: var(--tamas-info-bg);
+}
+.catalog-switch:focus-visible {
+  outline: 2px solid var(--tamas-accent);
+  outline-offset: 2px;
+}
+.catalog-switch .switch {
+  display: inline-block;
+  pointer-events: none;
 }
