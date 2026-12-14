@@ -1,10 +1,10 @@
 /** Public release information only. Never include signing keys or FCM credentials. */
 export const ANDROID_APP = {
-  version: '1.1.1',
-  url: '/downloads/tamas-market-1.1.1.apk',
-  filename: 'tamas-market-1.1.1.apk',
-  bytes: 63_013_157,
-  sha256: '4e19eeada7841c388ed603c98248428d70699aa8abfc6cd033d014d0e73a4e6d',
+  version: '1.1.2',
+  url: '/downloads/tamas-market-1.1.2.apk',
+  filename: 'tamas-market-1.1.2.apk',
+  bytes: 63_016_553,
+  sha256: '54f409a1b3a46d3f07eb8f9ebe5983c0d78b32af53405f97a7064a037fe55019',
   minimumAndroid: 7,
 } as const;
 
