@@ -135,8 +135,10 @@ export function sameSupplierPhone(sourceTitle: string, productTitle: string): bo
       .replace(/(\d{2,4})\s*(?:gb|گیگابایت|گیگ)\s*(?:ram|رم)\s*(\d{1,2})(?:\s*gb)?/g, '$1/$2')
       .replace(/\b(\d{2,4})\s*gb\s+(\d{1,2})\s*gb\b/g, '$1/$2')
       .replace(/به همراه شارژر/g, 'big box');
-    const spec = parse(text);
     const network = /\b[45]g\b/.exec(text)?.[0];
+    // The title parser treats «G» as a memory unit. Read network generation
+    // separately so an explicit 5G marker never becomes a stray model digit.
+    const spec = parse(text.replace(/\b[45]g\b/g, ' '));
     const family = /\b(iphone|poco|redmi)\b/.exec(text)?.[0]
       ?? (/\b(galaxy|samsung)\b/.test(text) ? 'galaxy' : null);
     const region = new Set([...spec.regions].filter((entry) => entry !== 'global'));

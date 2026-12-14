@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { verifiedPhoneSnapshot } from '../src/services/target-tracking.js';
+import { sameSupplierPhone } from '../src/services/supplier-matching.js';
 import { hamrahProductSlug, verifiedHamrahSnapshot } from '../src/services/hamrah-tracking.js';
 
 const slug = 'galaxy-a07-64gb-ram-4gb';
@@ -66,4 +67,17 @@ test('Exon accepts its explicit color label for a generic local color only', () 
   assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', green)?.quantity, 2);
   assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...green, colorEn: 'Light Green' }), null);
   assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...green, color: 'سبز روشن' }), null);
+});
+
+test('Exon S25 FE Vietnam matches the same capacity when the shop title omits 5G', () => {
+  const title = 'Galaxy S25 FE 256/8 GB Vietnam';
+  const product = {
+    name: 'Samsung Galaxy S25 FE 256GB RAM 8 5G Vietnam',
+    attributes: [{ name: 'مشکی (Jetblack)', price: 205_490_000, purchasableQuantity: 3, isPurchasable: true }],
+  };
+  const frame = JSON.stringify('1:' + JSON.stringify([null, null, null, { product }]));
+  assert.equal(verifiedPhoneSnapshot(`self.__next_f.push([1,${frame}])`, 'exontel.com', { ...phone, title })?.price, 205_490_000);
+  assert.equal(sameSupplierPhone(product.name, 'Galaxy S25 FE 128/8 GB Vietnam'), false);
+  assert.equal(sameSupplierPhone(product.name, 'Galaxy S25 FE 256/8 GB India'), false);
+  assert.equal(sameSupplierPhone(product.name, 'Galaxy S25 FE 4G 256/8 GB Vietnam'), false);
 });
