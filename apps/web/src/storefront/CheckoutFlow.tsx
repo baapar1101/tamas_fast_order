@@ -1209,7 +1209,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                   <div className={planAdjustment < 0 ? 'is-minus' : 'is-plus'}>
                     <dt>{planAdjustment < 0
                       ? activePaymentPlan.kind === 'cash' ? 'تخفیف خرید نقدی' : 'تخفیف شرایط پرداخت'
-                      : activePaymentPlan.kind === 'cheque' ? 'سود اقساط' : 'هزینهٔ خدمات'}</dt>
+                      : 'هزینهٔ خدمات تماس پی'}</dt>
                     <dd>{planAdjustment < 0 ? '−' : '+'}<Price amount={Math.abs(planAdjustment)} /></dd>
                   </div>
                 );
