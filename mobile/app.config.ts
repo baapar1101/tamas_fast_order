@@ -8,14 +8,14 @@ const config: ExpoConfig = {
       ? "تماس مارکت آزمایشی"
       : "تماس مارکت",
   slug: "tamas-market",
-  version: "1.1.1",
+  version: "1.1.2",
   scheme: "tamasmarket",
   orientation: "default",
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",
   android: {
     package: "com.tamasmarket.customer",
-    versionCode: 5,
+    versionCode: 6,
     ...(fs.existsSync(googleServices)
       ? { googleServicesFile: googleServices }
       : {}),

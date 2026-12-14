@@ -19,6 +19,8 @@ export const palette = {
     "successSoft": "#ecfdf5",
     "warning": "#b65d05",
     "warningSoft": "#fff8e8",
+    "info": "#0564c4",
+    "infoSoft": "#eff7ff",
     "campaign": "#d7795b",
     "campaignSoft": "#fff3ee",
     "overlay": "rgba(8, 17, 30, 0.62)"
@@ -41,6 +43,8 @@ export const palette = {
     "successSoft": "rgba(18, 167, 127, 0.16)",
     "warning": "#ffba52",
     "warningSoft": "rgba(217, 130, 8, 0.16)",
+    "info": "#6bb5ff",
+    "infoSoft": "rgba(22, 135, 248, 0.16)",
     "campaign": "#f09a7d",
     "campaignSoft": "rgba(215, 121, 91, 0.16)",
     "overlay": "rgba(2, 6, 13, 0.78)"

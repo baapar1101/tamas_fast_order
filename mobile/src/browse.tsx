@@ -8,6 +8,10 @@ function useBrowseState() {
   const [inStock, setInStock] = useState(true);
   const [quick, setQuick] = useState(false);
   const [flag, setFlag] = useState("all");
+  const [warehouse, setWarehouse] = useState<"" | "kerman" | "tehran">("");
+  const [payment, setPayment] = useState<"" | "cash" | "credit">("");
+  const [discounted, setDiscounted] = useState(false);
+  const [yaldaPoints, setYaldaPoints] = useState(false);
   return {
     search,
     setSearch,
@@ -23,6 +27,14 @@ function useBrowseState() {
     setQuick,
     flag,
     setFlag,
+    warehouse,
+    setWarehouse,
+    payment,
+    setPayment,
+    discounted,
+    setDiscounted,
+    yaldaPoints,
+    setYaldaPoints,
   };
 }
 const Context = createContext<ReturnType<typeof useBrowseState> | null>(null);

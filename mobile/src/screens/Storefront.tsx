@@ -80,7 +80,30 @@ export function ProductGallery({
   const [preview, setPreview] = useState(false);
   const c = useColors();
   const { width, height: screenHeight } = useWindowDimensions();
-  const uri = images[active] || images[0] || `${ORIGIN}/logo.png`;
+  const uri = images[active] || images[0];
+  if (!uri)
+    return (
+      <View
+        accessible
+        accessibilityLabel="بدون تصویر"
+        style={{
+          height: height || (compact ? 96 : 280),
+          borderWidth: 1,
+          borderStyle: "dashed",
+          borderColor: c.border,
+          borderRadius: 14,
+          backgroundColor: c.subtle,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 4,
+        }}
+      >
+        <Ionicons name="cube-outline" size={compact ? 26 : 44} color={c.muted} />
+        <Txt muted size={compact ? 10 : 12}>
+          بدون تصویر
+        </Txt>
+      </View>
+    );
   return (
     <View style={{ gap: 6 }}>
       <Pressable
@@ -195,15 +218,37 @@ export function PurchaseQuantity({
   const stock = stockFor(product, warehouse);
   const term = creditTermFor(product, warehouse);
   const cash = term === "فقط نقدی";
+  const tone = cash ? c.warning : c.success;
+  const chip =
+    warehouse === "kerman"
+      ? { fg: c.primary, bg: c.soft }
+      : warehouse === "tehran"
+        ? { fg: c.info, bg: c.infoSoft }
+        : undefined;
   return (
     <Row style={{ gap: 6, flexWrap: "wrap" }}>
-      <Txt muted size={12}>
-        {warehouse === "kerman"
-          ? "انبار کرمان"
-          : warehouse === "tehran"
-            ? "انبار تهران"
-            : "موجودی فروشگاه"}
-      </Txt>
+      <View
+        style={
+          chip
+            ? {
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: chip.fg,
+                backgroundColor: chip.bg,
+              }
+            : undefined
+        }
+      >
+        <Txt bold={!!chip} muted={!chip} size={12} color={chip?.fg}>
+          {warehouse === "kerman"
+            ? "انبار کرمان"
+            : warehouse === "tehran"
+              ? "انبار تهران"
+              : "موجودی فروشگاه"}
+        </Txt>
+      </View>
       {term ? (
         <View
           accessibilityLabel={`شرایط پرداخت: ${term}`}
@@ -215,16 +260,16 @@ export function PurchaseQuantity({
             paddingVertical: 3,
             borderRadius: 8,
             borderWidth: 1,
-            borderColor: cash ? c.warning : c.primary,
-            backgroundColor: cash ? c.warningSoft : c.soft,
+            borderColor: tone,
+            backgroundColor: cash ? c.warningSoft : c.successSoft,
           }}
         >
           <Ionicons
             name={cash ? "cash-outline" : "card-outline"}
             size={13}
-            color={cash ? c.warning : c.primary}
+            color={tone}
           />
-          <Txt bold size={11} color={cash ? c.warning : c.primary}>
+          <Txt bold size={11} color={tone}>
             {term}
           </Txt>
         </View>
@@ -338,6 +383,21 @@ export function NativeProductTile({
             <Txt muted size={10}>
               {p.warranty}
             </Txt>
+          ) : null}
+          {p.campaignPoints > 0 ? (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 8,
+                backgroundColor: c.campaign,
+              }}
+            >
+              <Txt bold size={11} color={c.onPrimary}>
+                ★ {p.campaignPoints.toLocaleString("fa-IR")} امتیاز
+              </Txt>
+            </View>
           ) : null}
         </View>
         <Pressable
@@ -670,6 +730,38 @@ function Hero({ slides }: { slides: Bootstrap["slides"] }) {
     </View>
   );
 }
+function FilterSwitch({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const c = useColors();
+  return (
+    <Row
+      style={{
+        justifyContent: "space-between",
+        backgroundColor: value ? c.soft : c.subtle,
+        borderWidth: 1,
+        borderColor: value ? c.primary : c.border,
+        paddingHorizontal: 12,
+        minHeight: 44,
+        borderRadius: 12,
+      }}
+    >
+      <Txt size={13}>{label}</Txt>
+      <Switch
+        accessibilityLabel={label}
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ true: c.primary }}
+      />
+    </Row>
+  );
+}
 export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
   const c = useColors();
   const browse = useBrowse();
@@ -691,6 +783,10 @@ export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
     browse.sort,
     browse.inStock,
     browse.flag,
+    browse.warehouse,
+    browse.payment,
+    browse.discounted,
+    browse.yaldaPoints,
   ]);
   const page = pagination.signature === signature ? pagination.page : 1;
   const products = useQuery({
@@ -711,7 +807,11 @@ export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
           inStock: browse.inStock,
           promotion: browse.flag === "promotion" ? true : undefined,
           basketOnly: browse.flag === "basket" ? true : undefined,
-          creditOnly: browse.flag === "credit" ? true : undefined,
+          warehouse: browse.warehouse || undefined,
+          payment: browse.payment || undefined,
+          discounted: browse.discounted || undefined,
+          campaignPoints: browse.yaldaPoints || undefined,
+          campaignPointOrder: browse.yaldaPoints ? "desc" : undefined,
           page,
           perPage: 24,
         },
@@ -723,7 +823,8 @@ export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
     const raw = JSON.parse(boot.data?.settings.storefront_filters || "[]");
     if (Array.isArray(raw))
       filters = raw.filter(
-        (f) => f.enabled && ["promotion", "basket", "credit"].includes(f.type),
+        // «اعتباری» is its own switch now, from the Tamas Pay table.
+        (f) => f.enabled && ["promotion", "basket"].includes(f.type),
       );
   } catch {
     /* Invalid optional settings leave the default filters usable. */
@@ -860,38 +961,65 @@ export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
                 </View>
               ) : null}
               <Txt bold size={13}>
+                انبار
+              </Txt>
+              <FilterSwitch
+                label="انبار کرمان"
+                value={browse.warehouse === "kerman"}
+                onChange={(on) => browse.setWarehouse(on ? "kerman" : "")}
+              />
+              <FilterSwitch
+                label="انبار تهران"
+                value={browse.warehouse === "tehran"}
+                onChange={(on) => browse.setWarehouse(on ? "tehran" : "")}
+              />
+              <Txt bold size={13}>
+                نوع پرداخت
+              </Txt>
+              <FilterSwitch
+                label="نقدی"
+                value={browse.payment === "cash"}
+                onChange={(on) => browse.setPayment(on ? "cash" : "")}
+              />
+              <FilterSwitch
+                label="اعتباری"
+                value={browse.payment === "credit"}
+                onChange={(on) => browse.setPayment(on ? "credit" : "")}
+              />
+              <Txt bold size={13}>
                 فیلترهای سریع
               </Txt>
-              <Row
-                style={{
-                  justifyContent: "space-between",
-                  backgroundColor: c.soft,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                  paddingHorizontal: 12,
-                  borderRadius: 12,
-                }}
-              >
-                <Txt size={13}>موجودها</Txt>
-                <Switch
-                  accessibilityLabel="موجودها"
-                  value={browse.inStock}
-                  onValueChange={browse.setInStock}
-                  trackColor={{ true: c.primary }}
+              <FilterSwitch
+                label="موجودها"
+                value={browse.inStock}
+                onChange={browse.setInStock}
+              />
+              <FilterSwitch
+                label="کالاهای تخفیف‌دار"
+                value={browse.discounted}
+                onChange={browse.setDiscounted}
+              />
+              <FilterSwitch
+                label="بیشترین امتیاز یلدایی"
+                value={browse.yaldaPoints}
+                onChange={browse.setYaldaPoints}
+              />
+              {filters.map((f) => (
+                <FilterSwitch
+                  key={f.type}
+                  label={f.label}
+                  value={browse.flag === f.type}
+                  onChange={(on) => browse.setFlag(on ? f.type : "all")}
                 />
-              </Row>
-              {filters.length ? (
-                <Select
-                  label="فیلتر فروشگاه"
-                  value={browse.flag}
-                  options={[
-                    { label: "همه کالاها", value: "all" },
-                    ...filters.map((f) => ({ label: f.label, value: f.type })),
-                  ]}
-                  onChange={browse.setFlag}
-                />
-              ) : null}
-              {browse.category || browse.brands.length || q ? (
+              ))}
+              {browse.category ||
+              browse.brands.length ||
+              q ||
+              browse.warehouse ||
+              browse.payment ||
+              browse.discounted ||
+              browse.yaldaPoints ||
+              browse.flag !== "all" ? (
                 <Button
                   secondary
                   label="پاک‌سازی فیلترها"
@@ -900,6 +1028,10 @@ export function StoreScreen({ searchOnly = false }: { searchOnly?: boolean }) {
                     browse.setBrands([]);
                     browse.setSearch("");
                     browse.setFlag("all");
+                    browse.setWarehouse("");
+                    browse.setPayment("");
+                    browse.setDiscounted(false);
+                    browse.setYaldaPoints(false);
                   }}
                 />
               ) : null}
