@@ -58,6 +58,12 @@ type QuoteResponse = PaymentTermsQuoteResult & {
   creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; message: string | null; blockedPlanIds: string[] };
   /** Mixed carts: which products belong to the mobile and the accessory invoice. */
   partitions?: Array<{ audience: PaymentAudience | 'mixed' | null; productIds: string[] }>;
+  /**
+   * The invoice is cash only because of some of its items. Choosing one of
+   * these credit plans places the other items on credit and the cash-only
+   * items as a separate cash invoice, in one step. Indexes are into the quoted items.
+   */
+  creditSplit?: { cashItems: number[]; creditItems: number[]; cashBaseAmount: number; creditBaseAmount: number; plans: PaymentPlanQuote[] };
 };
 
 interface Invoice {
@@ -262,6 +268,8 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const [placedInvoices, setPlacedInvoices] = useState(0);
   const [deferredGateway, setDeferredGateway] = useState<OrderDTO | null>(null);
   const [completedMethod, setCompletedMethod] = useState("");
+  // A split cart: the payment step of its second invoice, shown after the first.
+  const [secondaryQueue, setSecondaryQueue] = useState<Array<{ order: OrderDTO; method: string }>>([]);
   const [secondaryData, setSecondaryData] = useState<Record<string, string>>({});
   const [secondaryBusy, setSecondaryBusy] = useState(false);
 
@@ -304,8 +312,17 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const configuredMethods = parsePaymentMethods(bootstrap.data?.settings.payment_methods);
   const productBaseAmount = termsQuery.data?.baseAmount ?? total;
   const quotedBaseAmount = Math.max(0, productBaseAmount - (discountQuote?.amount ?? 0));
-  const quotedPlans = (termsQuery.data?.plans ?? []).map((plan) =>
-    quotedBaseAmount === productBaseAmount ? plan : repricePaymentPlan(plan, quotedBaseAmount));
+  const creditSplit = termsQuery.data?.creditSplit;
+  // A discount code goes with the credit invoice of a split cart.
+  const splitCreditBase = creditSplit ? Math.max(0, creditSplit.creditBaseAmount - (discountQuote?.amount ?? 0)) : 0;
+  const splitPlans = (creditSplit?.plans ?? []).map((plan) =>
+    splitCreditBase === creditSplit!.creditBaseAmount ? plan : repricePaymentPlan(plan, splitCreditBase));
+  const splitPlanIds = new Set(splitPlans.map((plan) => plan.id));
+  const quotedPlans = [
+    ...(termsQuery.data?.plans ?? []).map((plan) =>
+      quotedBaseAmount === productBaseAmount ? plan : repricePaymentPlan(plan, quotedBaseAmount)),
+    ...splitPlans,
+  ];
   const creditAccess = termsQuery.data?.creditAccess;
   const blockedPlanIds = new Set(creditAccess?.blockedPlanIds ?? []);
   // Credit plans this customer may not use (no approved credit file, or not enough credit left) are not offered.
@@ -349,7 +366,10 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const quotedWeeklyPlans = quotedPlans.filter((plan) => planFamily(plan) === 'weekly');
   const quotedDailyPlans = quotedPlans.filter((plan) => plan.kind === 'daily');
   const lockedNote = creditAccess?.approved ? 'بیش از اعتبار باقی‌ماندهٔ شما' : 'ویژهٔ مشتریان تماس پی؛ نیاز به پروندهٔ اعتباری تأییدشده';
-  const payableTotal = activePaymentPlan?.finalAmount ?? quotedBaseAmount;
+  const activeSplitPlan = activePaymentPlan && splitPlanIds.has(activePaymentPlan.id) ? activePaymentPlan : null;
+  /** What the customer pays in all: a split plan also places the cash-only items' cash invoice. */
+  const planTotal = (plan: PaymentPlanQuote) => plan.finalAmount + (creditSplit && splitPlanIds.has(plan.id) ? creditSplit.cashBaseAmount : 0);
+  const payableTotal = activePaymentPlan ? planTotal(activePaymentPlan) : quotedBaseAmount;
   const paymentSavings = activePaymentPlan ? Math.max(0, activePaymentPlan.baseAmount - activePaymentPlan.finalAmount) : 0;
 
   function selectPaymentKind(value: string) {
@@ -411,11 +431,74 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
     onFinished();
   }
 
-  function handleClose() {
-    setCompletedOrder(null);
-    setCompletedMethod("");
+  /** Payment details of each placed invoice in turn, then the next step of checkout. */
+  function showSecondary(queue: Array<{ order: OrderDTO; method: string }>) {
+    const [next, ...rest] = queue;
+    setSecondaryQueue(rest);
     setSecondaryData({});
-    afterInvoice();
+    if (!next) {
+      setCompletedOrder(null);
+      setCompletedMethod("");
+      afterInvoice();
+      return;
+    }
+    setCompletedOrder(next.order);
+    setCompletedMethod(next.method);
+  }
+
+  function handleClose() {
+    showSecondary(secondaryQueue);
+  }
+
+  function orderBody(orderLines: CartLine[], method: string, planId: string | undefined, withDiscount: boolean) {
+    return {
+      items: orderLines.map((l) => ({ productId: l.productId, warehouse: l.warehouse, qty: l.qty })),
+      address: address.trim() || undefined,
+      note: note.trim() || undefined,
+      paymentMethod: method,
+      paymentPlanId: planId,
+      discountCode: withDiscount && discountQuote ? discountCode.trim() : undefined,
+      attribution: readAttribution(),
+    };
+  }
+
+  function resetPaymentForm() {
+    setPaymentMethod('');
+    setAgreeTerms(false);
+    setDiscountCode('');
+    setDiscountQuote(null);
+  }
+
+  /**
+   * A credit plan on a cart with cash-only items: the credit items and the
+   * cash-only items are placed as two invoices, credit first so a refused
+   * credit order leaves nothing half placed.
+   */
+  async function submitSplit(plan: PaymentPlanQuote, split: NonNullable<QuoteResponse['creditSplit']>) {
+    const creditLines = split.creditItems.map((index) => lines[index]);
+    const cashLines = split.cashItems.map((index) => lines[index]);
+    const cashPlanId = termsQuery.data?.plans.find((item) => item.kind === 'cash')?.id;
+    if (!cashPlanId || creditLines.some((line) => !line) || cashLines.some((line) => !line)) {
+      showError('شرایط پرداخت سبد تغییر کرد؛ صفحه را تازه کنید و دوباره تلاش کنید.');
+      return;
+    }
+    const credit = await api.post<OrderResponse>('/orders', orderBody(creditLines as CartLine[], plan.id, plan.id, true));
+    for (const line of creditLines) removeLine(line!.key);
+    resetPaymentForm();
+    let cash: OrderResponse;
+    try {
+      cash = await api.post<OrderResponse>('/orders', orderBody(cashLines as CartLine[], cashPlanId, cashPlanId, false));
+    } catch (err) {
+      showError(`فاکتور اعتباری ${credit.order.orderCode} ثبت شد، ولی ثبت فاکتور نقدی کالاهای فقط نقدی انجام نشد${err instanceof Error ? `: ${err.message}` : '.'} این کالاها در سبد مانده‌اند؛ برای ثبتشان دوباره «ثبت سفارش» را بزنید.`);
+      setCompletedOrder(credit.order);
+      setCompletedMethod(plan.id);
+      setSecondaryData({});
+      return;
+    }
+    for (const line of cashLines) removeLine(line!.key);
+    if (invoices) setPlacedInvoices((count) => count + 1);
+    toast.ok(`دو فاکتور ثبت شد: اعتباری ${credit.order.orderCode} و نقدی ${cash.order.orderCode}.`);
+    showSecondary([{ order: credit.order, method: plan.id }, { order: cash.order, method: cashPlanId }]);
   }
 
   async function submit() {
@@ -442,19 +525,11 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
     setError("");
     setBusy(true);
     try {
-      const res = await api.post<OrderResponse>("/orders", {
-        items: lines.map((l) => ({
-          productId: l.productId,
-          warehouse: l.warehouse,
-          qty: l.qty,
-        })),
-        address: address.trim() || undefined,
-        note: note.trim() || undefined,
-        paymentMethod: activePaymentMethod,
-        paymentPlanId: activePaymentPlan?.id,
-        discountCode: discountQuote ? discountCode.trim() : undefined,
-        attribution: readAttribution(),
-      });
+      if (activeSplitPlan && creditSplit) {
+        await submitSplit(activeSplitPlan, creditSplit);
+        return;
+      }
+      const res = await api.post<OrderResponse>("/orders", orderBody(lines, activePaymentMethod, activePaymentPlan?.id, true));
       // A mixed cart keeps the other invoice's items for the next step.
       const moreInvoices = Boolean(invoices);
       if (moreInvoices) {
@@ -820,7 +895,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
 
   // ── Main checkout form ──────────────────────────────────────────
   const cashPlan = paymentPlans.find((plan) => plan.kind === 'cash') ?? null;
-  const cheapest = (plans: typeof paymentPlans) => Math.min(...plans.map((plan) => plan.finalAmount));
+  const cheapest = (plans: typeof paymentPlans) => Math.min(...plans.map(planTotal));
   const payOptions: PayOption[] = [
     ...(cashPlan ? [{
       value: 'plan:cash', title: 'پرداخت نقدی', icon: 'cash' as const,
@@ -970,7 +1045,11 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
               </div>
             )}
             {termsQuery.isError && <div className="alert warn">محاسبهٔ شرایط پرداخت انجام نشد؛ روش‌های عادی همچنان در دسترس هستند.</div>}
-            {termsQuery.data?.message && <div className="alert warn">{termsQuery.data.message}</div>}
+            {creditSplit ? (
+              <div className="alert success">
+                این سبد {formatNumber(creditSplit.cashItems.length)} کالای فقط نقدی دارد. اگر روش اعتباری انتخاب کنید، سیستم خودش کالاهای فقط نقدی را در یک فاکتور نقدی جدا ثبت می‌کند و بقیه را با همان روش اعتباری؛ لازم نیست سفارش را دو بار ثبت کنید.
+              </div>
+            ) : termsQuery.data?.message && <div className="alert warn">{termsQuery.data.message}</div>}
 
             {termsLoading ? (
               <div className="co-methods" aria-busy="true" aria-label="در حال محاسبهٔ شرایط پرداخت">
@@ -1043,7 +1122,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                           <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
                             <input type="radio" name="co-cheque-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
                             <b>{plan.termMonths ? `${formatNumber(plan.termMonths)} ماهه` : plan.label}</b>
-                            <small><Price amount={plan.finalAmount} /></small>
+                            <small><Price amount={planTotal(plan)} /></small>
                           </label>
                         ))}
                       </div>
@@ -1061,7 +1140,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                     <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
                       <input type="radio" name="co-weekly-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
                       <b>{formatNumber(plan.termWeeks ?? 0)} هفته</b>
-                      <small><Price amount={plan.finalAmount} /></small>
+                      <small><Price amount={planTotal(plan)} /></small>
                     </label>
                   ))}
                 </div>
@@ -1076,7 +1155,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                     <label key={plan.id} className={`co-chip${plan.id === activePaymentPlan.id ? ' is-selected' : ''}`}>
                       <input type="radio" name="co-daily-plan" value={plan.id} checked={plan.id === activePaymentPlan.id} onChange={() => setPaymentMethod(plan.id)} />
                       <b>{formatNumber(plan.settlementDays ?? 0)} روزه</b>
-                      <small><Price amount={plan.finalAmount} /></small>
+                      <small><Price amount={planTotal(plan)} /></small>
                     </label>
                   ))}
                 </div>
@@ -1093,6 +1172,18 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                   </div>
                 </div>
                 {activePaymentPlan.description && activePaymentPlan.kind !== 'cash' && <p className="co-plan__desc">{activePaymentPlan.description}</p>}
+                {activeSplitPlan && creditSplit && (
+                  <ul className="co-split" aria-label="فاکتورهایی که ثبت می‌شوند">
+                    <li>
+                      <span><b>فاکتور ۱ — {activeSplitPlan.label}</b><small>{formatNumber(creditSplit.creditItems.length)} کالا</small></span>
+                      <Price amount={activeSplitPlan.finalAmount} />
+                    </li>
+                    <li>
+                      <span><b>فاکتور ۲ — نقدی (کالاهای فقط نقدی)</b><small>{formatNumber(creditSplit.cashItems.length)} کالا</small></span>
+                      <Price amount={creditSplit.cashBaseAmount} />
+                    </li>
+                  </ul>
+                )}
                 {paymentSavings > 0 && (
                   <div className="co-plan__savings">
                     <Icon name="tag" />

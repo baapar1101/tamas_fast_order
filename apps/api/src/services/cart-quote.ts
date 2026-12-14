@@ -15,10 +15,49 @@ export interface CartQuoteItem {
   warehouse?: Warehouse;
 }
 
+/**
+ * A cart that is cash only because of some of its lines. Checkout offers the
+ * credit plans of the other lines and places those lines and the cash-only
+ * ones as two invoices in one step.
+ */
+export interface CartCreditSplit {
+  /** Indexes into the quoted items. */
+  cashItems: number[];
+  creditItems: number[];
+  cashBaseAmount: number;
+  creditBaseAmount: number;
+  /** Credit plans for the credit items only (never the cash plan). */
+  plans: PaymentPlanQuote[];
+}
+
 export type CartPaymentQuote = PaymentTermsQuoteResult & {
   plans: PaymentPlanQuote[];
   partitions: Array<PaymentTermsQuoteResult & { productIds: string[] }>;
+  creditSplit?: CartCreditSplit;
 };
+
+type QuotedLine = Parameters<typeof quotePaymentTerms>[0][number];
+
+/** Splits a cash-only quote into its cash-only lines and lines that could go on credit. */
+export function creditSplitFor(
+  quote: PaymentTermsQuoteResult,
+  lines: QuotedLine[],
+  quoteLines: (lines: QuotedLine[]) => PaymentTermsQuoteResult,
+): CartCreditSplit | undefined {
+  if (quote.audience === 'mixed' || lines.length < 2) return undefined;
+  if (quote.plans.some((plan) => plan.kind !== 'cash')) return undefined;
+  const creditItems: number[] = [];
+  const cashItems: number[] = [];
+  lines.forEach((line, index) => {
+    (quoteLines([line]).plans.some((plan) => plan.kind !== 'cash') ? creditItems : cashItems).push(index);
+  });
+  if (creditItems.length === 0 || cashItems.length === 0) return undefined;
+  const creditQuote = quoteLines(creditItems.map((index) => lines[index]!));
+  const plans = creditQuote.plans.filter((plan) => plan.kind !== 'cash');
+  if (plans.length === 0) return undefined;
+  const cashQuote = quoteLines(cashItems.map((index) => lines[index]!));
+  return { cashItems, creditItems, cashBaseAmount: cashQuote.baseAmount, creditBaseAmount: creditQuote.baseAmount, plans };
+}
 
 /**
  * The settlement options of a cart, priced from the database. The storefront
@@ -87,5 +126,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     return [{ ...partitionQuote, productIds: [...new Set(partitionRows.map((row) => row.productId))],
       plans: partitionQuote.plans.map((plan) => securePaymentPlan(plan, routing).plan) }];
   });
-  return { ...quote, plans: quote.plans.map((plan) => securePaymentPlan(plan, routing).plan), partitions };
+  const split = creditSplitFor(quote, paymentLines, (subset) => quotePaymentTerms(subset, config, paymentCampaign));
+  const creditSplit = split && { ...split, plans: split.plans.map((plan) => securePaymentPlan(plan, routing).plan) };
+  return { ...quote, plans: quote.plans.map((plan) => securePaymentPlan(plan, routing).plan), partitions, ...(creditSplit ? { creditSplit } : {}) };
 }

@@ -646,6 +646,28 @@
   line-height: 1.8;
 }
 
+.co-split {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.co-split li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--tamas-border);
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-text-caption);
+}
+
+.co-split li > span:first-child { display: grid; gap: 2px; }
+.co-split small { color: var(--tamas-muted); }
+
 .co-plan__savings {
   display: flex;
   align-items: center;
@@ -1160,12 +1182,12 @@
 
 /* Why credit plans are not offered, with the way to the credit file. */
 .co-credit-note {
-  margin: 12px 0 0;
-  padding: 10px 12px;
+  margin: var(--ds-space-3) 0 0;
+  padding: 10px var(--ds-space-3);
   border-radius: 12px;
   background: var(--ds-interactive-soft, rgba(19, 166, 160, .1));
   color: var(--ds-text-secondary);
-  font-size: 13px;
+  font-size: var(--ds-text-sm);
   line-height: 1.9;
 }
 .co-credit-note a { color: var(--ds-interactive); font-weight: 700; }

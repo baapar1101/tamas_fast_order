@@ -74,7 +74,7 @@ export function PaymentTermsSettings({ value, categories, brands, onChange, onSa
         </div>
 
         <div className="a-field mb-4">
-          <label className="a-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label className="a-label" style={{ display: 'flex', alignItems: 'center', gap: "var(--ds-space-2)" }}>
             <input
               type="checkbox"
               checked={config.creditApprovalRequired !== false}
