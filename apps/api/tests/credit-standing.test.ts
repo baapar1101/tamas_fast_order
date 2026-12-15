@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creditApprovalRequired, creditPart, creditRefusal, planAllowed, type CreditStanding } from '../src/services/credit-standing.js';
+import { creditApprovalRequired, creditPart, creditRefusal, planAllowed, planCreditKind, type CreditStanding } from '../src/services/credit-standing.js';
 
-const approved: CreditStanding = { status: 'active', approved: true, limit: 100_000_000, used: 30_000_000, remaining: 70_000_000 };
-const pending: CreditStanding = { status: 'pending', approved: false, limit: 0, used: 0, remaining: 0 };
-const noFile: CreditStanding = { status: null, approved: false, limit: 0, used: 0, remaining: 0 };
-const noLimit: CreditStanding = { status: 'active', approved: false, limit: 0, used: 0, remaining: 0 };
+const approved: CreditStanding = { status: 'active', approved: true, limit: 100_000_000, used: 30_000_000, remaining: 70_000_000, allowCheque: true, allowWeekly: true };
+const pending: CreditStanding = { status: 'pending', approved: false, limit: 0, used: 0, remaining: 0, allowCheque: true, allowWeekly: true };
+const noFile: CreditStanding = { status: null, approved: false, limit: 0, used: 0, remaining: 0, allowCheque: true, allowWeekly: true };
+const noLimit: CreditStanding = { status: 'active', approved: false, limit: 0, used: 0, remaining: 0, allowCheque: true, allowWeekly: true };
 
 test('only the part paid later counts against credit', () => {
   assert.equal(creditPart(null), 0);
@@ -34,4 +34,33 @@ test('the check is on unless an admin turns it off', () => {
   assert.equal(creditApprovalRequired({}), true);
   assert.equal(creditApprovalRequired({ creditApprovalRequired: true }), true);
   assert.equal(creditApprovalRequired({ creditApprovalRequired: false }), false);
+});
+
+test('cheque plans and plans without a cheque (weekly, day-based) are separate kinds', () => {
+  assert.equal(planCreditKind(null), null);
+  assert.equal(planCreditKind({ kind: 'cash', finalAmount: 1, upfrontAmount: 1 }), null);
+  assert.equal(planCreditKind({ kind: 'cheque', finalAmount: 1, upfrontAmount: 0, termWeeks: null }), 'cheque');
+  assert.equal(planCreditKind({ kind: 'cheque', finalAmount: 1, upfrontAmount: 0, termWeeks: 16 }), 'weekly');
+  assert.equal(planCreditKind({ kind: 'daily', finalAmount: 1, upfrontAmount: null }), 'weekly');
+});
+
+test('a credit file may allow only cheque or only weekly credit', () => {
+  const chequeOnly: CreditStanding = { ...approved, allowWeekly: false };
+  const weeklyOnly: CreditStanding = { ...approved, allowCheque: false };
+  const cheque = { kind: 'cheque' as const, finalAmount: 10_000_000, upfrontAmount: 0 };
+  const weekly = { kind: 'cheque' as const, finalAmount: 10_000_000, upfrontAmount: 0, termWeeks: 16 };
+  const daily = { kind: 'daily' as const, finalAmount: 10_000_000, upfrontAmount: null };
+
+  assert.equal(planAllowed(chequeOnly, cheque), true);
+  assert.equal(planAllowed(chequeOnly, weekly), false);
+  assert.equal(planAllowed(chequeOnly, daily), false);
+  assert.match(creditRefusal(chequeOnly, 1_000_000, 'weekly')!, /چک ضمانت/);
+
+  assert.equal(planAllowed(weeklyOnly, cheque), false);
+  assert.equal(planAllowed(weeklyOnly, weekly), true);
+  assert.match(creditRefusal(weeklyOnly, 1_000_000, 'cheque')!, /خرید چکی/);
+
+  // Cash is never limited, and without a kind only the file and the limit are checked.
+  assert.equal(planAllowed(chequeOnly, { kind: 'cash', finalAmount: 1, upfrontAmount: 1 }), true);
+  assert.equal(creditRefusal(chequeOnly, 1_000_000), null);
 });

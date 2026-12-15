@@ -46,10 +46,12 @@ const routes: FastifyPluginAsync = async (app) => {
       status: standing.status,
       limit: standing.limit,
       remaining: standing.remaining,
+      allowCheque: standing.allowCheque,
+      allowWeekly: standing.allowWeekly,
       message: creditRefusal(standing, 1),
       blockedPlanIds: [...quote.plans, ...(quote.creditSplit?.plans ?? [])]
         .filter((plan) => !planAllowed(standing, plan)).map((plan) => plan.id),
-    } : { required: false, approved: true, status: null, limit: 0, remaining: 0, message: null, blockedPlanIds: [] as string[] };
+    } : { required: false, approved: true, status: null, limit: 0, remaining: 0, allowCheque: true, allowWeekly: true, message: null, blockedPlanIds: [] as string[] };
     return { ok: true, ...quote, yaldaCreditEligible, creditAccess };
   });
 

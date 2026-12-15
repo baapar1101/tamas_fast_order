@@ -55,7 +55,7 @@ interface OrderResponse {
 type QuoteResponse = PaymentTermsQuoteResult & {
   yaldaCreditEligible?: boolean;
   /** Credit plans need an approved credit file with enough credit left; the server refuses the rest. */
-  creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; message: string | null; blockedPlanIds: string[] };
+  creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; allowCheque?: boolean; allowWeekly?: boolean; message: string | null; blockedPlanIds: string[] };
   /** Mixed carts: which products belong to the mobile and the accessory invoice. */
   partitions?: Array<{ audience: PaymentAudience | 'mixed' | null; productIds: string[] }>;
   /**
@@ -328,7 +328,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   // Credit plans this customer may not use (no approved credit file, or not enough credit left) are not offered.
   const paymentPlans = quotedPlans.filter((plan) => !blockedPlanIds.has(plan.id));
   const creditBlocked = quotedPlans.some((plan) => blockedPlanIds.has(plan.id));
-  const weeklyCreditBlocked = Boolean(creditAccess?.required && (!creditAccess.approved || creditAccess.remaining < quotedBaseAmount));
+  const weeklyCreditBlocked = Boolean(creditAccess?.required && (!creditAccess.approved || creditAccess.allowWeekly === false || creditAccess.remaining < quotedBaseAmount));
   const availableMethods = configuredMethods.filter(
     (m) =>
       m.enabled !== false &&
@@ -366,6 +366,10 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const quotedWeeklyPlans = quotedPlans.filter((plan) => planFamily(plan) === 'weekly');
   const quotedDailyPlans = quotedPlans.filter((plan) => plan.kind === 'daily');
   const lockedNote = creditAccess?.approved ? 'بیش از اعتبار باقی‌ماندهٔ شما' : 'ویژهٔ مشتریان تماس پی؛ نیاز به پروندهٔ اعتباری تأییدشده';
+  // An approved file can still allow only cheque or only no-cheque (weekly/day-based) credit.
+  const chequeLockedNote = creditAccess?.approved && creditAccess.allowCheque === false ? 'برای حساب شما فعال نیست' : lockedNote;
+  const weeklyLockedNote = creditAccess?.approved && creditAccess.allowWeekly === false ? 'نیاز به چک ضمانت؛ برای حساب شما فعال نیست' : lockedNote;
+  const creditKindLimited = Boolean(creditAccess?.approved && (creditAccess.allowCheque === false || creditAccess.allowWeekly === false));
   const activeSplitPlan = activePaymentPlan && splitPlanIds.has(activePaymentPlan.id) ? activePaymentPlan : null;
   /** What the customer pays in all: a split plan also places the cash-only items' cash invoice. */
   const planTotal = (plan: PaymentPlanQuote) => plan.finalAmount + (creditSplit && splitPlanIds.has(plan.id) ? creditSplit.cashBaseAmount : 0);
@@ -910,7 +914,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           ? `چک صیادی ${[...new Set(plans.map(chequeInterval))].map((interval) => CHEQUE_INTERVAL_LABELS[interval]).join(' یا ')}`
           : plans[0]!.description,
         amount: cheapest(plans), from: plans.length > 1, disabled: chequePlans.length === 0,
-        note: chequePlans.length === 0 ? lockedNote : undefined,
+        note: chequePlans.length === 0 ? chequeLockedNote : undefined,
       }] : [];
     })()),
     ...((() => {
@@ -921,7 +925,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           ? `${plans.map((plan) => formatNumber(plan.termWeeks ?? 0)).join('، ')} هفته‌ای`
           : plans[0]!.description,
         amount: cheapest(plans), from: plans.length > 1, disabled: weeklyPlans.length === 0,
-        note: weeklyPlans.length === 0 ? lockedNote : undefined,
+        note: weeklyPlans.length === 0 ? weeklyLockedNote : undefined,
       }] : [];
     })()),
     ...((() => {
@@ -930,7 +934,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
         value: 'plan:daily', title: 'تسویه مدت‌دار', icon: 'calendar' as const,
         desc: `تسویهٔ کامل ${plans.map((plan) => formatNumber(plan.settlementDays ?? 0)).join('، ')} روزه پس از ثبت سفارش`,
         amount: cheapest(plans), from: plans.length > 1, disabled: dailyPlans.length === 0,
-        note: dailyPlans.length === 0 ? lockedNote : undefined,
+        note: dailyPlans.length === 0 ? weeklyLockedNote : undefined,
       }] : [];
     })()),
     ...availableMethods.map((method): PayOption => {
@@ -942,7 +946,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           ? `موجودی قابل استفاده: ${formatMoney(walletBalance)}${yaldaWalletAmount ? ' (با اعتبار یلدا)' : ''}`
           : method.desc,
         amount: quotedBaseAmount, from: false, disabled: noWallet || noCredit,
-        note: noWallet ? 'موجودی کافی نیست' : noCredit ? lockedNote : undefined,
+        note: noWallet ? 'موجودی کافی نیست' : noCredit ? weeklyLockedNote : undefined,
       };
     }),
   ];
@@ -1087,10 +1091,14 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
 
             {!termsLoading && (creditBlocked || weeklyCreditBlocked && availableMethods.some((m) => m.id === 'credit_weekly')) && (
               <p className="co-credit-note">
-                {creditAccess?.approved
+                {creditKindLimited
+                  ? (creditAccess?.allowWeekly === false
+                    ? 'برای حساب تماس پی شما فقط خرید چکی (و نقدی) فعال است. خرید هفتگی و مدت‌دار بدون چک، پس از تحویل چک ضمانت به تماس مارکت فعال می‌شود.'
+                    : 'برای حساب تماس پی شما خرید چکی فعال نیست؛ از سررسید هفتگی، تسویهٔ مدت‌دار یا پرداخت نقدی استفاده کنید.')
+                  : creditAccess?.approved
                   ? `برخی طرح‌های اعتباری بیشتر از اعتبار باقی‌ماندهٔ شما (${formatMoney(creditAccess.remaining)}) هستند. سفارش را کوچک‌تر کنید یا نقدی بپردازید.`
                   : 'فعلاً فقط پرداخت نقدی برای شما فعال است. اگر خرید اقساطی یا اعتباری (چک، سررسید هفتگی، تسویهٔ مدت‌دار) می‌خواهید، پروندهٔ اعتباری‌تان را در تماس پی کامل کنید؛ پس از تأیید واحد مالی، حساب تماس پی شما فعال می‌شود.'}
-                {' '}<a href={creditFileHref}>تکمیل پروندهٔ اعتباری</a>
+                {!creditAccess?.approved && <>{' '}<a href={creditFileHref}>تکمیل پروندهٔ اعتباری</a></>}
               </p>
             )}
 

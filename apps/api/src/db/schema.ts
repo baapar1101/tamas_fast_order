@@ -99,6 +99,10 @@ export const creditApplications = pgTable(
     adminCreditScore: integer('admin_credit_score').notNull().default(0),
     assignedCreditLimit: bigint('assigned_credit_limit', { mode: 'number' }).notNull().default(0),
     internalNotes: text('internal_notes'),
+    /** May buy with cheque plans. */
+    allowCheque: boolean('allow_cheque').notNull().default(true),
+    /** May buy without a cheque: weekly and day-based plans. */
+    allowWeekly: boolean('allow_weekly').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

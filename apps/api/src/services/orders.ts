@@ -40,7 +40,7 @@ import {
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts, isCampaignPaymentPlan } from './campaign-payment-terms.js';
-import { creditApprovalRequired, creditPart, creditRefusal, creditStanding } from './credit-standing.js';
+import { creditApprovalRequired, creditPart, creditRefusal, creditStanding, planCreditKind } from './credit-standing.js';
 
 type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
@@ -342,7 +342,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     if (creditAmount > 0 && creditApprovalRequired(paymentTermsConfig)) {
       // One credit order at a time per customer, so two cannot both fit the same remaining credit.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update').limit(1);
-      const refusal = creditRefusal(await creditStanding(tx, user.id), creditAmount);
+      const refusal = creditRefusal(await creditStanding(tx, user.id), creditAmount, planCreditKind(paymentPlan));
       if (refusal) throw badRequest(refusal);
     }
     if (paymentPlan?.kind === 'cheque') {

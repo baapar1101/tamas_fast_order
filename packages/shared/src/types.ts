@@ -380,6 +380,10 @@ export interface CreditApplicationDTO {
   rejectionReason: string | null;
   adminCreditScore: number;
   assignedCreditLimit: number;
+  /** May buy with cheque plans (absent on older payloads = allowed). */
+  allowCheque?: boolean;
+  /** May buy without a cheque: weekly and day-based plans. */
+  allowWeekly?: boolean;
   internalNotes: string | null;
   createdAt: string;
   updatedAt: string;

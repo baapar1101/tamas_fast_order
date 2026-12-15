@@ -76,3 +76,15 @@ describe('creditManualGrantSchema', () => {
     assert.equal(creditManualGrantSchema.safeParse({ assignedCreditLimit: 1000, guaranteeNote: 'چک ضمانت' }).success, false);
   });
 });
+
+describe('creditManualGrantSchema credit kinds', () => {
+  it('allows both kinds by default and needs at least one', async () => {
+    const { creditManualGrantSchema } = await import('../src/schemas.js');
+    const base = { userId: 1, assignedCreditLimit: 1000, guaranteeNote: 'چک ضمانت' };
+    const parsed = creditManualGrantSchema.parse(base);
+    assert.equal(parsed.allowCheque, true);
+    assert.equal(parsed.allowWeekly, true);
+    assert.equal(creditManualGrantSchema.parse({ ...base, allowWeekly: false }).allowWeekly, false);
+    assert.equal(creditManualGrantSchema.safeParse({ ...base, allowCheque: false, allowWeekly: false }).success, false);
+  });
+});

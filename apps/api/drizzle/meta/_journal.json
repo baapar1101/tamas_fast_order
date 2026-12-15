@@ -295,6 +295,13 @@
       "when": 1796900000000,
       "tag": "0041_yalda_phone_points",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0042_credit_kinds",
+      "breakpoints": true
     }
   ]
 }

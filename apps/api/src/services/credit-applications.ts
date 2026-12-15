@@ -29,6 +29,8 @@ export function toCreditApplicationDTO(row: CreditApplicationRow) {
     rejectionReason: row.rejectionReason,
     adminCreditScore: row.adminCreditScore,
     assignedCreditLimit: Number(row.assignedCreditLimit),
+    allowCheque: row.allowCheque,
+    allowWeekly: row.allowWeekly,
     internalNotes: row.internalNotes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -265,13 +267,16 @@ export async function grantManualCredit(input: CreditManualGrant, actorId: numbe
 
     const nationalId = input.nationalId?.replace(/\D/g, '') || existing?.nationalId || user.nationalCode || '';
     const stamp = new Date().toISOString().slice(0, 10);
-    const noteLine = `[${stamp}] اعتبار دستی توسط مدیر #${actorId}: ${input.guaranteeNote}`;
+    const kinds = [input.allowCheque && 'چکی', input.allowWeekly && 'هفتگی/مدت‌دار'].filter(Boolean).join(' و ');
+    const noteLine = `[${stamp}] اعتبار دستی توسط مدیر #${actorId} (مجاز: ${kinds}): ${input.guaranteeNote}`;
     const internalNotes = existing?.internalNotes ? `${existing.internalNotes}\n${noteLine}` : noteLine;
 
     const values = {
       nationalId,
       status: 'active' as const,
       assignedCreditLimit: input.assignedCreditLimit,
+      allowCheque: input.allowCheque,
+      allowWeekly: input.allowWeekly,
       rejectionReason: null,
       internalNotes,
       updatedAt: new Date(),

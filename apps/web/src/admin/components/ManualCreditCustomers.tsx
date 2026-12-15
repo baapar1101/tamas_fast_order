@@ -80,16 +80,17 @@ export function ManualCreditCustomers({ applications, onGrant }: Props) {
                 <th>حساب فروشگاه</th>
                 <th>پروندهٔ اعتباری</th>
                 <th className="a-num">سقف اعتبار</th>
+                <th>خرید مجاز</th>
                 <th>عملیات</th>
               </tr>
             </thead>
             <tbody>
               {customers.isLoading ? (
-                <TableState colSpan={7} kind="loading" />
+                <TableState colSpan={8} kind="loading" />
               ) : customers.isError && items.length === 0 ? (
-                <TableState colSpan={7} kind="error" error={customers.error} onRetry={() => void customers.refetch()} />
+                <TableState colSpan={8} kind="error" error={customers.error} onRetry={() => void customers.refetch()} />
               ) : items.length === 0 ? (
-                <TableState colSpan={7} kind={debounced ? 'filtered' : 'empty'} noun="مشتری" />
+                <TableState colSpan={8} kind={debounced ? 'filtered' : 'empty'} noun="مشتری" />
               ) : items.map((user) => {
                 const file = fileByUser.get(user.id) ?? null;
                 const name = `${user.name || ''} ${user.lastName || ''}`.trim() || 'بدون نام';
@@ -116,6 +117,14 @@ export function ManualCreditCustomers({ applications, onGrant }: Props) {
                       {active && file.assignedCreditLimit > 0
                         ? <span className="a-money">{formatMoney(file.assignedCreditLimit)}</span>
                         : <span className="a-hint">—</span>}
+                    </td>
+                    <td>
+                      {active ? (
+                        <span className="ca-manual-kind-badges">
+                          {file.allowCheque !== false && <span className="a-badge a-badge--info">چکی</span>}
+                          {file.allowWeekly !== false && <span className="a-badge a-badge--info">هفتگی</span>}
+                        </span>
+                      ) : <span className="a-hint">—</span>}
                     </td>
                     <td>
                       <button

@@ -420,6 +420,13 @@ export const creditManualGrantSchema = z.object({
   assignedCreditLimit: z.coerce.number().int('سقف اعتبار را به تومان و بدون اعشار وارد کنید').positive('سقف اعتبار باید بیشتر از صفر باشد'),
   guaranteeNote: z.string().trim().min(3, 'مشخصات تضمین (مثلاً شماره و بانک چک ضمانت) را بنویسید').max(1000),
   nationalId: z.string().trim().max(20).optional().nullable(),
+  /** May buy with cheque plans. */
+  allowCheque: z.boolean().default(true),
+  /** May buy without a cheque: weekly and day-based plans. */
+  allowWeekly: z.boolean().default(true),
+}).refine((value) => value.allowCheque || value.allowWeekly, {
+  message: 'دست‌کم یکی از خرید چکی یا خرید هفتگی را فعال کنید',
+  path: ['allowCheque'],
 });
 export type CreditManualGrant = z.infer<typeof creditManualGrantSchema>;
 

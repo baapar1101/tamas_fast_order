@@ -29,6 +29,8 @@ export function ManualCreditGrantModal({ initialUser = null, existing = null, ap
   const [limit, setLimit] = useState<string>(existing?.assignedCreditLimit ? String(existing.assignedCreditLimit) : '');
   const [guaranteeNote, setGuaranteeNote] = useState('');
   const [nationalId, setNationalId] = useState(existing?.nationalId || '');
+  const [allowCheque, setAllowCheque] = useState(existing?.allowCheque ?? true);
+  const [allowWeekly, setAllowWeekly] = useState(existing?.allowWeekly ?? true);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -56,18 +58,22 @@ export function ManualCreditGrantModal({ initialUser = null, existing = null, ap
   const currentFile = customer ? (existing?.userId === customer.id ? existing : applications.find((item) => item.userId === customer.id)) : null;
   const limitNumber = Number(limit.replace(/[^\d]/g, ''));
   const limitError = touched && !(limitNumber > 0) ? 'سقف اعتبار را به تومان وارد کنید.' : '';
-  const noteError = touched && guaranteeNote.trim().length < 3 ? 'مشخصات تضمین را بنویسید؛ مثلاً شماره، بانک و مبلغ چک ضمانت.' : '';
+  const noteError = touched && guaranteeNote.trim().length < 3 ? 'مشخصات تضمین یا دلیل اعتبار را بنویسید؛ مثلاً شماره، بانک و مبلغ چک ضمانت، یا «بدون چک ضمانت».' : '';
 
   const pickCustomer = (user: CustomerOption) => {
     setCustomer(user);
     const file = applications.find((item) => item.userId === user.id);
     if (file?.assignedCreditLimit) setLimit(String(file.assignedCreditLimit));
     if (file?.nationalId) setNationalId(file.nationalId);
+    if (file) {
+      setAllowCheque(file.allowCheque ?? true);
+      setAllowWeekly(file.allowWeekly ?? true);
+    }
   };
 
   const submit = async () => {
     setTouched(true);
-    if (!customer || !(limitNumber > 0) || guaranteeNote.trim().length < 3) return;
+    if (!customer || !(limitNumber > 0) || guaranteeNote.trim().length < 3 || !(allowCheque || allowWeekly)) return;
     setSaving(true);
     try {
       const res = await api.post<{ ok: true; message: string }>('/admin/credit-applications/manual', {
@@ -75,6 +81,8 @@ export function ManualCreditGrantModal({ initialUser = null, existing = null, ap
         assignedCreditLimit: limitNumber,
         guaranteeNote: guaranteeNote.trim(),
         nationalId: nationalId.trim() || null,
+        allowCheque,
+        allowWeekly,
       });
       toast.ok(res.message);
       onGranted();
@@ -179,8 +187,27 @@ export function ManualCreditGrantModal({ initialUser = null, existing = null, ap
               />
             </div>
           </div>
+          <fieldset className="a-field ca-manual-kinds">
+            <legend className="a-label">خرید مجاز برای این مشتری</legend>
+            <label className="ca-manual-kind">
+              <input type="checkbox" checked={allowCheque} onChange={(e) => setAllowCheque(e.target.checked)} />
+              <span>
+                <span className="a-strong">خرید چکی</span>
+                <span className="a-hint">پرداخت با چک صیادی (تا ۶ ماه)</span>
+              </span>
+            </label>
+            <label className="ca-manual-kind">
+              <input type="checkbox" checked={allowWeekly} onChange={(e) => setAllowWeekly(e.target.checked)} />
+              <span>
+                <span className="a-strong">خرید هفتگی بدون چک</span>
+                <span className="a-hint">سررسید هفتگی، اعتباری هفتگی و تسویهٔ مدت‌دار؛ فقط برای مشتریانی که چک ضمانت داده‌اند</span>
+              </span>
+            </label>
+            {touched && !(allowCheque || allowWeekly) && <span className="a-field-error">دست‌کم یکی از خرید چکی یا خرید هفتگی را فعال کنید.</span>}
+          </fieldset>
+
           <div className="a-field">
-            <label className="a-label" htmlFor="manual-credit-guarantee">تضمین دریافتی</label>
+            <label className="a-label" htmlFor="manual-credit-guarantee">تضمین دریافتی یا توضیح</label>
             <textarea
               id="manual-credit-guarantee"
               rows={3}
