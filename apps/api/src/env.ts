@@ -66,6 +66,8 @@ const envSchema = z.object({
   SUPPLIER_TELEGRAM_POLL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(300),
   /** How often every tracked product's sites are read for price and stock; 0 turns it off. */
   TRACKING_SYNC_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(1800),
+  /** Tehran units shown for a phone priced from a supplier's Telegram list, which gives no quantity. */
+  SUPPLIER_LIST_TEHRAN_STOCK: z.coerce.number().int().min(0).max(10_000).default(5),
   MELIPAYAMAK_USERNAME: z.string().default(''),
   MELIPAYAMAK_API_KEY: z.string().default(''),
   MELIPAYAMAK_FROM: z.string().default(''),

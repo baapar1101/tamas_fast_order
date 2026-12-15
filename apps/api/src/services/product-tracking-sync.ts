@@ -114,6 +114,8 @@ export async function syncAllTrackedProducts(options: { pauseMs?: number } = {})
         errors.push({ id: row.id, error: error instanceof Error ? error.message : 'خطای نامشخص' });
       }
     }
+    // Phones priced only from suppliers' Telegram lists get their Tehran stock here too.
+    await applyMobileSupplierPrices({});
     return { total: productRows.length, results, errors };
   } finally {
     running = false;
