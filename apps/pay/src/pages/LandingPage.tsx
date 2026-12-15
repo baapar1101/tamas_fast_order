@@ -29,14 +29,20 @@ import landingCss from '../landing.css?inline';
 // Every claim below matches how the system works today (see apps/api/src/services).
 const SERVICES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   { icon: Wallet, title: 'کیف پول', text: 'موجودی را از درگاه بانکی شارژ کنید و سفارش‌ها را در یک لحظه بپردازید. اگر سفارشی لغو شود، مبلغش خودکار به کیف پول برمی‌گردد.' },
-  { icon: FileText, title: 'خرید چکی', text: 'سفارش‌های عمده را با چک صیادی دو یا چهار ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
-  { icon: CalendarClock, title: 'اعتبار هفتگی', text: 'با تأیید واحد مالی، خرید کنید و هر پنجشنبه تسویه کنید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
+  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'سفارش‌های عمده را با چک صیادی تا شش ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
+  { icon: CalendarClock, title: 'سررسید هفتگی بدون چک', text: 'بدون نیاز به چک، مبلغ خرید را در سررسیدهای هفتگی تا ۱۶ هفته بپردازید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
   { icon: Receipt, title: 'اقساط و رسیدها', text: 'سررسید اقساط را ببینید، رسید پرداخت را بارگذاری کنید و وضعیت بررسی هر قسط را دنبال کنید.' },
   { icon: CreditCard, title: 'پرداخت سفارش‌ها', text: 'روش پرداخت سفارش‌های تماس مارکت را این‌جا انتخاب کنید: کیف پول، درگاه بانکی، چکی یا اعتباری.' },
   { icon: ChartLine, title: 'گزارش اعتبارسنجی', text: 'گزارش رسمی ICS24 را بارگذاری کنید. اطلاعاتش خودکار خوانده می‌شود و تا دو ماه برای پرونده‌تان معتبر است.' },
 ];
 
-const PAYMENT_METHODS = ['کیف پول تماس پی', 'درگاه بانکی', 'چک صیادی دو ماهه', 'چک صیادی چهار ماهه', 'اعتبار هفتگی', 'پرداخت اقساط', 'شارژ آنلاین کیف پول'];
+/** The two headline credit offers, shown as a banner in the hero. */
+const OFFERS: Array<{ icon: LucideIcon; title: string; text: string }> = [
+  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'با چک صیادی، سررسید تا شش ماه' },
+  { icon: CalendarClock, title: 'سررسید هفتگی تا ۱۶ هفته', text: 'بدون چک، پرداخت هفته به هفته' },
+];
+
+const PAYMENT_METHODS = ['کیف پول تماس پی', 'درگاه بانکی', 'خرید چکی تا ۶ ماه', 'سررسید هفتگی بدون چک تا ۱۶ هفته', 'اعتبار هفتگی', 'پرداخت اقساط', 'شارژ آنلاین کیف پول'];
 
 const CHECKOUT_FLOW = [
   { title: 'سبد خرید در فروشگاه', text: 'کالاها را در تماس مارکت انتخاب کنید.' },
@@ -62,12 +68,13 @@ const FAQ = [
   { q: 'برای استفاده باید حساب جدیدی بسازم؟', a: 'خیر. حساب شما همان حساب تماس مارکت است. از فروشگاه با یک کلیک وارد تماس پی می‌شوید، یا مستقیم با شمارهٔ موبایل و کد پیامکی وارد شوید.' },
   { q: 'برای خرید چکی یا اعتباری چه مدارکی لازم است؟', a: 'اطلاعات هویتی و کسب‌وکار، تصویر کارت ملی و جواز کسب یا اجاره‌نامه، و گزارش اعتبارسنجی ICS24 به‌صورت فایل PDF. واحد مالی ممکن است مدارک تکمیلی هم بخواهد.' },
   { q: 'گزارش اعتبارسنجی تا کی معتبر است؟', a: 'هر گزارش ICS24 تا دو ماه پس از بارگذاری معتبر است. پس از آن برای درخواست یا تمدید اعتبار باید گزارش تازه بارگذاری کنید.' },
+  { q: 'خرید چکی و سررسید هفتگی تا چه مدتی است؟', a: 'خرید چکی تا ۶ ماه و سررسید هفتگی بدون چک تا ۱۶ هفته، برای مشتریانی که پروندهٔ اعتباری‌شان تأیید شده است. شرایط دقیق هر سفارش پیش از پرداخت نمایش داده می‌شود.' },
   { q: 'اعتبار هفتگی چطور تسویه می‌شود؟', a: 'خریدهای اعتباری هفتگی، پس از تأیید واحد مالی، هر پنجشنبه تسویه می‌شوند.' },
   { q: 'اگر سفارشی که با کیف پول پرداخت کرده‌ام لغو شود چه می‌شود؟', a: 'مبلغ سفارش لغوشده خودکار به موجودی کیف پول شما برمی‌گردد.' },
   { q: 'اطلاعات و مدارک من کجا نگهداری می‌شود؟', a: 'مدارک و گزارش‌های اعتباری به‌صورت محرمانه ذخیره می‌شوند و فقط خود شما و کارشناسان مجاز تماس مارکت به آن‌ها دسترسی دارند.' },
 ];
 
-const ROTATING_WORDS = ['کیف پول', 'خرید چکی', 'اعتبار هفتگی', 'اقساط'];
+const ROTATING_WORDS = ['خرید چکی', 'سررسید هفتگی', 'کیف پول', 'اقساط'];
 
 const ANCHORS = [
   { id: 'services', label: 'خدمات' },
@@ -178,7 +185,7 @@ function Showcase() {
             <span className="lp-pulse size-3 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_6px_rgba(52,211,153,.18)]" />
             <div>
               <div className="whitespace-nowrap text-sm font-black text-white">چک دوم · ثبت شد</div>
-              <div className="text-xs text-slate-400">طرح چکی دو ماهه</div>
+              <div className="text-xs text-slate-400">طرح چکی شش ماهه</div>
             </div>
           </div>
         </div>
@@ -207,8 +214,22 @@ function Hero() {
             <br className="hidden md:block" /> با اعتبار و آرامش
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-slate-300 md:text-lg">
-            کیف پول، خرید چکی، اعتبار هفتگی و اقساط همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
+            خرید چکی تا ۶ ماه، سررسید هفتگی بدون چک تا ۱۶ هفته، کیف پول و اقساط همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
           </p>
+
+          <ul className="mx-auto mt-8 grid max-w-2xl gap-3 sm:grid-cols-2" aria-label="شرایط خرید اعتباری">
+            {OFFERS.map((offer) => (
+              <li key={offer.title} className="relative flex items-center gap-4 overflow-hidden rounded-2xl border border-pay-teal/30 bg-[linear-gradient(135deg,rgba(19,166,160,.22),rgba(20,43,79,.55))] px-5 py-4 text-start shadow-[0_20px_50px_-24px_rgba(19,166,160,.7)]">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-pay-teal/25 text-pay-mint ring-1 ring-pay-teal/40">
+                  <offer.icon className="size-6" />
+                </span>
+                <span>
+                  <span className="block whitespace-nowrap text-base font-black text-white md:text-lg">{offer.title}</span>
+                  <span className="block text-sm text-pay-mist">{offer.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
 
           <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <PrimaryButton to="/login?next=%2Fcredit" label="درخواست اعتبار خرید" size="lg" />
@@ -226,8 +247,8 @@ function Hero() {
           </div>
 
           <dl className="mx-auto mt-8 flex max-w-xl flex-wrap justify-center gap-x-8 gap-y-4 text-center">
-            <div><dt className="text-xs text-slate-400">خرید چکی</dt><dd className="text-xl font-black text-white">۲ و ۴ ماهه</dd></div>
-            <div><dt className="text-xs text-slate-400">تسویهٔ اعتبار هفتگی</dt><dd className="text-xl font-black text-white">پنجشنبه‌ها</dd></div>
+            <div><dt className="text-xs text-slate-400">خرید چکی</dt><dd className="text-xl font-black text-white">تا ۶ ماه</dd></div>
+            <div><dt className="text-xs text-slate-400">سررسید هفتگی بدون چک</dt><dd className="text-xl font-black text-white">تا ۱۶ هفته</dd></div>
             <div><dt className="text-xs text-slate-400">اعتبار گزارش ICS24</dt><dd className="text-xl font-black text-white">۲ ماه</dd></div>
           </dl>
         </Reveal>
