@@ -11,6 +11,7 @@ import { sendDueInstallmentReceiptReminders } from './services/installment-recei
 import { runScheduledTelegramBackup } from './services/telegram-backup.js';
 import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
+import { runRankSms } from './services/campaign-rank-sms.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
 import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
@@ -34,6 +35,14 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   };
   timers.push(setTimeout(() => void smsCampaigns(), 7_000));
   timers.push(setInterval(() => void smsCampaigns(), 3_000));
+  const rankSms = async () => {
+    try {
+      const result = await runRankSms();
+      if (result?.queued) log.info({ queued: result.queued }, 'campaign rank sms queued');
+    } catch (err) { log.error({ err }, 'campaign rank sms failed'); }
+  };
+  timers.push(setTimeout(() => void rankSms(), 120_000));
+  timers.push(setInterval(() => void rankSms(), 10 * 60 * 1000));
 
   if (env.PAYAMRESAN_INBOX_POLL_SECONDS > 0) {
     const smsInbox = async () => {

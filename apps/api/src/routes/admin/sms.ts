@@ -5,6 +5,7 @@ import { badRequest } from '../../lib/errors.js';
 import { sendSms, testSmsProvider } from '../../services/sms.js';
 import { cancelSmsCampaign, listSmsCampaigns, previewSmsCampaign, queueSmsCampaign, searchSmsCustomers, smsCampaignDeliveriesPage, smsCampaignInput } from '../../services/sms-campaigns.js';
 import { logAction } from '../../services/audit.js';
+import { previewRankSms, rankSmsConfigSchema, saveRankSmsConfig } from '../../services/campaign-rank-sms.js';
 import {
   getSmsRuntimeConfig,
   smsConfigForAdmin,
@@ -80,6 +81,13 @@ export const smsRoutes: FastifyPluginAsync = async (app) => {
     const campaign = await queueSmsCampaign(smsCampaignInput.parse(draft), previewToken, requestId, req.currentUser!.id);
     await logAction(req.currentUser!.id, 'queue', 'sms_campaign', String(campaign.id), { total: campaign.total, audience: draft.audience });
     return { ok: true, campaign };
+  });
+
+  app.get('/admin/sms/rank-auto', async () => ({ ok: true, ...await previewRankSms() }));
+  app.put('/admin/sms/rank-auto', async (req) => {
+    const config = await saveRankSmsConfig(rankSmsConfigSchema.parse(req.body));
+    await logAction(req.currentUser!.id, 'update', 'sms_rank_auto', 'config', { enabled: config.enabled, maxRank: config.maxRank });
+    return { ok: true, ...await previewRankSms() };
   });
 
   app.get('/admin/sms/campaigns', async () => ({ ok: true, items: await listSmsCampaigns() }));

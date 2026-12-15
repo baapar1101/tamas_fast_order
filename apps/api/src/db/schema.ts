@@ -1297,6 +1297,8 @@ export const smsCampaignDeliveries = pgTable('sms_campaign_deliveries', {
   phoneHash: varchar('phone_hash', { length: 64 }).notNull(),
   status: varchar('status', { length: 20 }).notNull().default('queued'),
   error: varchar('error', { length: 200 }),
+  /** This recipient's own text; null sends the campaign body. */
+  body: text('body'),
   processingAt: timestamp('processing_at', { withTimezone: true }),
   sentAt: timestamp('sent_at', { withTimezone: true }),
 }, t => [
@@ -1304,6 +1306,16 @@ export const smsCampaignDeliveries = pgTable('sms_campaign_deliveries', {
   index('sms_campaign_delivery_queue_idx').on(t.status, t.id),
   index('sms_campaign_delivery_campaign_idx').on(t.campaignId),
 ]);
+
+/** The last leaderboard rank each customer was told about by the automatic campaign rank SMS. */
+export const campaignRankNotices = pgTable('campaign_rank_notices', {
+  /** The campaign's start time, so a later campaign starts with nobody notified. */
+  campaignKey: varchar('campaign_key', { length: 40 }).notNull(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  rank: integer('rank').notNull(),
+  /** When the last rank SMS was queued; null when the rank was only recorded. */
+  smsAt: timestamp('sms_at', { withTimezone: true }),
+}, t => [primaryKey({ columns: [t.campaignKey, t.userId] })]);
 
 /** Incoming SMS pulled from the provider inbox; the provider id is kept as text and is unique per provider. */
 export const smsInboxMessages = pgTable('sms_inbox_messages', {

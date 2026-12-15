@@ -4,6 +4,7 @@ import { ORDER_STATUSES, ORDER_STATUS_LABELS } from '@tamas/shared';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { SmsCampaignPanel } from './SmsCampaignPanel';
+import { RankSmsPanel } from './RankSmsPanel';
 import { AdminState } from '../components/AdminState';
 import './sms-page.css';
 
@@ -342,6 +343,7 @@ export function SmsPage() {
         <AdminState compact kind="loading" title="در حال دریافت تنظیمات پیامک…" />
       ) : null}
 
+      <RankSmsPanel />
       <SmsCampaignPanel />
 
       {/* SMS providers */}

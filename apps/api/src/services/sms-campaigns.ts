@@ -160,7 +160,7 @@ export async function processSmsCampaigns(send: typeof sendSms = sendSms) {
       if (currentCampaign[0]?.status === 'cancelled') { status = 'cancelled'; error = null; }
       else if (currentUser[0] && matchesQueuedPhone(currentUser[0].phone, delivery.phoneHash)) {
         try {
-          const result = await send(normalizePhone(currentUser[0].phone), campaign.body);
+          const result = await send(normalizePhone(currentUser[0].phone), delivery.body ?? campaign.body);
           status = result.ok ? 'accepted' : 'unknown';
           error = result.ok ? null : 'GATEWAY_RESULT_UNKNOWN';
         } catch { status = 'unknown'; error = 'NETWORK_RESULT_UNKNOWN'; }
