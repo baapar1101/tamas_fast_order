@@ -11,7 +11,6 @@ import { jsonArray, productAttributes, productGallery } from '../lib/catalog-jso
 import { getFestivalState } from './festival.js';
 import { applyFlashSale, flashSaleCacheTag, getFlashSaleConfig } from './flash-sale.js';
 import { getPointsCampaignConfig } from './points-campaign.js';
-import { yaldaNonMobileCatalogProducts } from './yalda-reward.js';
 import { campaignPaymentEligibleProducts, matchesFestivalSettlement } from './campaign-payment-terms.js';
 import { getPaymentTermsConfig, productCreditTerms, productCreditWarehouses } from './payment-terms.js';
 import { markSupplierDispatch } from './supplier-dispatch.js';
@@ -290,17 +289,7 @@ export async function queryProducts(q: CatalogQuery): Promise<{
     filters.push(or(regularDiscount, ...timedDiscounts)!);
   }
   if (q.basketOnly) filters.push(and(isBasket, eq(products.promotion, true))!);
-  if (q.campaignPoints) {
-    filters.push(gt(products.campaignPoints, 0));
-    if (yalda) {
-      const candidates = await db.select({
-        productId: products.productId, categoryId: products.categoryId, type: products.type,
-        deletedAt: products.deletedAt, bundleItems: products.bundleItems,
-      }).from(products).where(and(liveProduct(), gt(products.campaignPoints, 0)));
-      const eligible = await yaldaNonMobileCatalogProducts(candidates);
-      filters.push(eligible.size ? inArray(products.productId, [...eligible]) : sql`false`);
-    }
-  }
+  if (q.campaignPoints) filters.push(gt(products.campaignPoints, 0));
   if (q.creditOnly) {
     filters.push(
       or(
@@ -386,12 +375,8 @@ export async function queryProducts(q: CatalogQuery): Promise<{
 
   const byTitle = new Map<string, ProductGroupDTO>();
   const paymentConfig = await getPaymentTermsConfig();
-  const yaldaPoints = yalda && !q.campaignPoints
-    ? await yaldaNonMobileCatalogProducts(variantRows.filter((row) => row.product.campaignPoints > 0).map((row) => row.product))
-    : undefined;
   for (const row of variantRows) {
     const dto = applyFlashSale(toProductDTO(row.product, row.category, row.brand), flashSale, saleNow);
-    if (yaldaPoints && !yaldaPoints.has(row.product.productId)) dto.campaignPoints = 0;
     withCreditTerms(dto, row.product, paymentConfig);
     if (campaignActive && !dto.promotion) {
       dto.stock = 0;
@@ -534,9 +519,8 @@ export async function findProductByPublicId(
 
   if (!row) return null;
 
-  const [festival, flashSale, pointsCampaign, paymentConfig] = await Promise.all([
-    options.adminPreview ? null : getFestivalState(), getFlashSaleConfig(), options.adminPreview ? null : getPointsCampaignConfig(),
-    getPaymentTermsConfig(),
+  const [festival, flashSale, paymentConfig] = await Promise.all([
+    options.adminPreview ? null : getFestivalState(), getFlashSaleConfig(), getPaymentTermsConfig(),
   ]);
   const campaignActive = festival?.onlyFestivalProducts;
   const saleNow = new Date();
@@ -576,12 +560,6 @@ export async function findProductByPublicId(
 
   const variants = variantRows.map((r) => withCreditTerms(maskUnavailable(toProductDTO(r.product, r.category, r.brand)), r.product, paymentConfig));
   await markSupplierDispatch([mainProduct, ...variants]);
-  if (pointsCampaign?.enabled && pointsCampaign.theme === 'yalda-1405') {
-    const eligible = await yaldaNonMobileCatalogProducts(variantRows.filter((variant) => variant.product.campaignPoints > 0).map((variant) => variant.product));
-    for (const product of [mainProduct, ...variants]) {
-      if (!eligible.has(product.productId)) product.campaignPoints = 0;
-    }
-  }
 
   return { product: mainProduct, variants, bundleContents };
 }

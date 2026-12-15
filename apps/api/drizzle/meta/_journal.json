@@ -288,6 +288,13 @@
       "when": 1796742500000,
       "tag": "0040_verified_supplier_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0041_yalda_phone_points",
+      "breakpoints": true
     }
   ]
 }

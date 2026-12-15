@@ -68,8 +68,8 @@ export function checkoutCampaignAt(config: PointsCampaignConfig, now: Date) {
   const yalda = running && config.theme === 'yalda-1405';
   return {
     yalda,
-    pointsFor: (productPoints: number, nonMobile: boolean) => running && (!yalda || nonMobile)
-      ? Math.max(0, Math.trunc(productPoints)) : 0,
+    // Phones earn Yalda points too; only the 25% lottery credit is limited to non-mobile spend.
+    pointsFor: (productPoints: number) => running ? Math.max(0, Math.trunc(productPoints)) : 0,
   };
 }
 
