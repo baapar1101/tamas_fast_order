@@ -16,7 +16,7 @@ import { enqueueCrmProductSync } from './crm-product-sync.js';
 import { openPrivateFile, putPrivateFile } from './private-storage.js';
 import { extractPriceList, getAiConfig, SupplierAiError, type ExtractedList } from './supplier-ai.js';
 import { bestMatch, supplierMatchKey, type MatchCandidate } from './supplier-matching.js';
-import { compileFormula, consumerPrice, FormulaError, printedMobileCost, toToman, type CompiledFormula, type PriceRule } from './supplier-pricing.js';
+import { compileFormula, consumerPrice, FormulaError, printedMobileCost, safeMobileReprice, toToman, type CompiledFormula, type PriceRule } from './supplier-pricing.js';
 import { isOriginalFileFor, isPriceListPost, telegramChannelReader, type ChannelReader } from './supplier-telegram.js';
 import { applyMobileSupplierPrices, bestMobileSupplierOffers } from './mobile-supplier-prices.js';
 
@@ -346,6 +346,7 @@ export async function reviewList(listId: number): Promise<ReviewRow[]> {
       if (offer) {
         newPrice = offer.price;
         ruleName = `کمترین قیمت فروش · ${offer.supplier}`;
+        if (!safeMobileReprice(live.price, offer.price)) blocked ??= 'قیمت غیرعادی است و باید دستی بررسی شود';
       } else blocked ??= 'پیشنهاد موجود و هم‌رنگ برای این نسخه تأیید نشده است';
     } else if (live && item.price !== null) {
       try {

@@ -267,15 +267,16 @@ export function printedMobileCost(priceText: string, supplier: SupplierPriceUnit
 
 /** No phone sells under this; a lower supplier price is a misread unit, never applied. */
 export const MIN_MOBILE_PRICE = 1_000_000;
+const MAX_AUTOMATIC_MOBILE_PRICE = 2_000_000_000;
 
 /**
- * Whether an automatic supplier price may replace a phone's current price: not
- * below the floor, and not under half of a price it already has. Anything else
- * is left for the admin to check by hand.
+ * Hold implausible prices and factor-of-two jumps for review. An old price
+ * outside the upper bound must not prevent recovery from a bad import.
  */
 export function safeMobileReprice(currentPrice: number, newPrice: number): boolean {
-  if (newPrice < MIN_MOBILE_PRICE) return false;
-  return currentPrice <= 0 || newPrice >= currentPrice * 0.5;
+  if (!Number.isSafeInteger(newPrice) || newPrice < MIN_MOBILE_PRICE || newPrice > MAX_AUTOMATIC_MOBILE_PRICE) return false;
+  if (currentPrice <= 0 || currentPrice > MAX_AUTOMATIC_MOBILE_PRICE) return true;
+  return newPrice >= currentPrice / 2 && newPrice <= currentPrice * 2;
 }
 
 export function ruleFits(rule: PriceRule, row: PricedRow): boolean {

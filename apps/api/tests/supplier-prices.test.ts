@@ -331,5 +331,11 @@ test('automatic phone repricing never applies a misread unit or a collapse in pr
   assert.equal(safeMobileReprice(50_099_000, 41_899_000), true, 'ordinary drops still apply');
   assert.equal(safeMobileReprice(100_000_000, 49_000_000), false, 'more than half off waits for the admin');
   assert.equal(safeMobileReprice(41_599_000, 41_899_000), true);
+  assert.equal(safeMobileReprice(74_299_000, 150_000_000), false);
+  const corruptA17Price = mobileSupplierSellPrice(12_450_000_000);
+  assert.equal(corruptA17Price, 12_599_399_000);
+  assert.equal(safeMobileReprice(73_999_000, corruptA17Price), false);
+  assert.equal(safeMobileReprice(0, corruptA17Price), false);
+  assert.equal(safeMobileReprice(corruptA17Price, 74_299_000), true);
   assert.ok(MIN_MOBILE_PRICE >= 1_000_000);
 });
