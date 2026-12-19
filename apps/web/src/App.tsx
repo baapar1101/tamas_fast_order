@@ -22,6 +22,7 @@ import { CreditPage } from './storefront/CreditPage';
 import { AccountLayout } from './storefront/AccountLayout';
 import { TelegramPage } from './storefront/TelegramPage';
 import { DocumentRequestsPage } from './storefront/DocumentRequestsPage';
+import { ReservationsPage } from './storefront/ReservationsPage';
 
 import { PaymentResultPage } from './storefront/PaymentResultPage';
 import { PayConnectPage, PayReturnPage, PaySiteGate } from './storefront/PaySitePages';
@@ -111,6 +112,7 @@ export function App() {
         <Route path="/account" element={<AccountLayout />}>
           <Route index element={<OrdersPage />} />
           <Route path="orders" element={<Navigate to="/account" replace />} />
+          <Route path="reservations" element={<ReservationsPage />} />
           <Route path="wallet" element={<PaySiteGate next="/wallet"><WalletPage /></PaySiteGate>} />
           <Route path="credit" element={<PaySiteGate next="/credit"><CreditPage /></PaySiteGate>} />
           <Route path="telegram" element={<TelegramPage />} />

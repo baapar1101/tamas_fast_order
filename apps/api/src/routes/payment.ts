@@ -16,6 +16,8 @@ import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-rew
 import { getPaymentTermsConfig } from '../services/payment-terms.js';
 import { creditApprovalRequired, creditRefusal, creditStanding, planAllowed } from '../services/credit-standing.js';
 import { WAREHOUSES } from '@tamas/shared';
+import { confirmSettlementPaymentInTx, markSettlementPaymentFailed } from '../services/settlement-groups.js';
+import { invalidateCatalog } from '../services/catalog.js';
 
 const routes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
@@ -87,8 +89,9 @@ const routes: FastifyPluginAsync = async (app) => {
     }
 
     const isWalletTopup = paymentRecord.note?.startsWith('wallet_topup:') && paymentRecord.userId;
+    const settlementPaymentId = paymentRecord.note?.startsWith('settlement:') ? Number(paymentRecord.note.slice('settlement:'.length)) : null;
     // Tamas Pay's result/wallet page when it is configured, else the shop's.
-    const returnKind = isWalletTopup ? 'wallet' : 'order';
+    const returnKind = settlementPaymentId ? 'reservation' : isWalletTopup ? 'wallet' : 'order';
 
     if (paymentRecord.status === 'success') {
        return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode: paymentRecord.trackingCode }));
@@ -113,6 +116,11 @@ const routes: FastifyPluginAsync = async (app) => {
              .returning({ id: payments.id });
            if (claimed.length === 0) return false;
              
+           if (settlementPaymentId) {
+             // A reservation deposit or a basket's upfront: never marks an order paid by itself.
+             await confirmSettlementPaymentInTx(tx, settlementPaymentId, trackingCode);
+             return true;
+           }
            if (paymentRecord.orderId) {
              await transitionOrderStatusInTransaction(tx, paymentRecord.orderId, 'confirmed');
              await tx.update(orders)
@@ -134,6 +142,10 @@ const routes: FastifyPluginAsync = async (app) => {
         });
 
         if (!newlySettled) return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId }));
+        if (settlementPaymentId) {
+          invalidateCatalog();
+          return reply.redirect(paymentReturnUrl('reservation', { status: 'success', trackingCode }));
+        }
 
         if (paymentRecord.orderId) {
           const [paidOrder] = await db.select().from(orders).where(eq(orders.id, paymentRecord.orderId)).limit(1);
@@ -171,6 +183,7 @@ const routes: FastifyPluginAsync = async (app) => {
         await db.update(payments)
            .set({ status: 'failed', updatedAt: new Date() })
              .where(and(eq(payments.id, paymentRecord.id), ne(payments.status, 'success')));
+        if (settlementPaymentId) await markSettlementPaymentFailed(settlementPaymentId);
 
         const { sendTelegramNotification } = await import('../services/telegram.js');
         void sendTelegramNotification('payment.failed', {
@@ -196,6 +209,7 @@ const routes: FastifyPluginAsync = async (app) => {
       await db.update(payments)
          .set({ status: 'failed', updatedAt: new Date() })
          .where(and(eq(payments.id, paymentRecord.id), ne(payments.status, 'success')));
+      if (settlementPaymentId) await markSettlementPaymentFailed(settlementPaymentId).catch(() => {});
 
       const { sendTelegramNotification } = await import('../services/telegram.js');
       void sendTelegramNotification('payment.failed', {

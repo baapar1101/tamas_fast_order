@@ -12,6 +12,7 @@ import { runScheduledTelegramBackup } from './services/telegram-backup.js';
 import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
 import { runRankSms } from './services/campaign-rank-sms.js';
+import { expireSettlementGroups, refundClosedSettlementGroups } from './services/settlement-groups.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
 import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
@@ -43,6 +44,18 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   };
   timers.push(setTimeout(() => void rankSms(), 120_000));
   timers.push(setInterval(() => void rankSms(), 10 * 60 * 1000));
+
+  // Reservation baskets: cancel the ones past their deadline, then pay back closed ones on their refund date.
+  const settlements = async () => {
+    try {
+      const closed = await expireSettlementGroups();
+      if (closed.expired || closed.cancelled) log.info(closed, 'settlement baskets closed');
+      const refunds = await refundClosedSettlementGroups();
+      if (refunds.refunded) log.info(refunds, 'settlement deposits refunded');
+    } catch (err) { log.error({ err }, 'settlement basket job failed'); }
+  };
+  timers.push(setTimeout(() => void settlements(), 45_000));
+  timers.push(setInterval(() => void settlements(), 60_000));
 
   if (env.PAYAMRESAN_INBOX_POLL_SECONDS > 0) {
     const smsInbox = async () => {

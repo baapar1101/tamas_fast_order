@@ -42,6 +42,8 @@ import adminProductContentImport from './routes/admin/product-content-import.js'
 import adminTrackingSites from './routes/admin/tracking-sites.js';
 import { accessGroupsRoutes } from './routes/admin/access-groups.js';
 import { smsRoutes } from './routes/admin/sms.js';
+import { settlementRoutes } from './routes/admin/settlements.js';
+import settlementCustomerRoutes from './routes/settlement.js';
 import { smsInboxRoutes } from './routes/admin/sms-inbox.js';
 import { supplierRoutes } from './routes/admin/suppliers.js';
 import { supplierConfigRoutes } from './routes/admin/supplier-config.js';
@@ -191,6 +193,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(orderRoutes);
         await api.register(paymentRoutes);
         await api.register(walletRoutes);
+        await api.register(settlementCustomerRoutes);
         await api.register(discountRoutes);
         await api.register(nativeRoutes);
         await api.register(adminNativeCampaignRoutes);
@@ -220,6 +223,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(adminDiscountRoutes);
         await api.register(accessGroupsRoutes);
         await api.register(smsRoutes);
+        await api.register(settlementRoutes);
         await api.register(smsInboxRoutes);
         await api.register(supplierRoutes);
         await api.register(supplierConfigRoutes);

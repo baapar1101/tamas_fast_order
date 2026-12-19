@@ -9,6 +9,7 @@ import {
 import { db, schema } from '../db/client.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { claimPrivateFile } from './private-files.js';
+import { orderInSettlementGroup } from './settlement-groups.js';
 
 type RegisterChequeInput = Pick<CreditChequeWrite, 'chequeNumber' | 'bankName' | 'accountHolder' | 'imageUrl' | 'notes'> & {
   orderId: number;
@@ -35,6 +36,7 @@ export async function registerOrderCheque(userId: number, input: RegisterChequeI
 
     if (!order) throw notFound('سفارش انتخاب‌شده پیدا نشد.');
     if (order.paymentPlan?.kind !== 'cheque') throw badRequest('این سفارش برنامه پرداخت چکی ندارد.');
+    if (await orderInSettlementGroup(tx, order.id)) throw badRequest('این فاکتور در سبد رزرو تسویهٔ تجمیعی است؛ پرداخت و چک آن از «سبد رزروهای من» انجام می‌شود.');
 
     const existing = await tx
       .select({ id: schema.creditCheques.id, chequeNumber: schema.creditCheques.chequeNumber })

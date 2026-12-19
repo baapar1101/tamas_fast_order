@@ -309,6 +309,13 @@
       "when": 1797100000000,
       "tag": "0043_campaign_rank_sms",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0044_settlement_groups",
+      "breakpoints": true
     }
   ]
 }

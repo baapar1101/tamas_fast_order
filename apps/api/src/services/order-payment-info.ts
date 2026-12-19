@@ -4,6 +4,7 @@ import { orders } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { registerOrderCheque } from './credit-cheques.js';
 import { claimPrivateFile } from './private-files.js';
+import { orderInSettlementGroup } from './settlement-groups.js';
 
 export interface OrderPaymentInfoInput {
   orderId: number;
@@ -42,6 +43,7 @@ export async function submitOrderPaymentInfo(
   if (!order) {
     return { ok: false, message: 'سفارش یافت نشد.' };
   }
+  if (await orderInSettlementGroup(db, order.id)) return { ok: false, message: 'این فاکتور در سبد رزرو تسویهٔ تجمیعی است؛ پرداخت و چک آن از «سبد رزروهای من» انجام می‌شود.' };
   if (body.receiptImageUrl) body.receiptImageUrl = await claimPrivateFile(body.receiptImageUrl, userId, 'payment');
 
   let registeredCheque: Awaited<ReturnType<typeof registerOrderCheque>>['cheque'] | null = null;

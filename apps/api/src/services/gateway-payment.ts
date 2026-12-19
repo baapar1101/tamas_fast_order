@@ -5,6 +5,7 @@ import { db } from '../db/client.js';
 import { orders, payments } from '../db/schema.js';
 import { env } from '../env.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { orderInSettlementGroup } from './settlement-groups.js';
 
 interface PaymentLog {
   error: (obj: unknown, msg?: string) => void;
@@ -25,6 +26,7 @@ export async function createGatewayPayment(userId: number, orderId: number, log?
   if (!order) throw notFound('سفارش پیدا نشد.');
   if (order.paymentStatus === 'paid') throw badRequest('این سفارش قبلاً پرداخت شده است.');
   if (order.status === 'cancelled') throw badRequest('امکان پرداخت سفارش لغوشده وجود ندارد.');
+  if (await orderInSettlementGroup(db, order.id)) throw badRequest('این فاکتور در سبد رزرو تسویهٔ تجمیعی است؛ پرداخت و چک آن از «سبد رزروهای من» انجام می‌شود.');
 
   const amount = order.total;
 

@@ -58,13 +58,15 @@ export function currentTrustedOriginConfig(): TrustedOriginConfig {
  * relative paths, exactly as before.
  */
 export function paymentReturnUrl(
-  kind: 'order' | 'wallet',
+  kind: 'order' | 'wallet' | 'reservation',
   query: Record<string, string | number | null | undefined>,
   payBase: string | null = paySiteUrl(),
 ): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) params.set(key, value == null ? '' : String(value));
   const search = params.toString();
+  // The reservation basket lives in the shop's account area, never on Tamas Pay.
+  if (kind === 'reservation') return search ? `/account/reservations?${search}` : '/account/reservations';
   const path = payBase
     ? `${payBase}${kind === 'wallet' ? '/wallet' : '/result'}`
     : kind === 'wallet' ? '/wallet' : '/payment/result';

@@ -28,6 +28,7 @@ const BrandsPage = lazy(() => import('./pages/BrandsPage').then((m) => ({ defaul
 const InstallmentSchedulesPage = lazy(() => import('./pages/InstallmentSchedulesPage').then((m) => ({ default: m.InstallmentSchedulesPage })));
 const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const ProformasPage = lazy(() => import('./pages/ProformasPage').then((m) => ({ default: m.ProformasPage })));
+const SettlementsPage = lazy(() => import('./pages/SettlementsPage').then((m) => ({ default: m.SettlementsPage })));
 const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const AttributesPage = lazy(() => import('./AttributesPage').then((m) => ({ default: m.AttributesPage })));
 const WarehousesPage = lazy(() => import('./WarehousesPage').then((m) => ({ default: m.WarehousesPage })));
@@ -79,6 +80,16 @@ const NAV_MAIN = [
     icon: (
       <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z" />
+      </svg>
+    ),
+    requiredPermission: 'manage_orders',
+  },
+  {
+    to: '/admin/settlements',
+    label: 'رزرو و تسویهٔ تجمیعی',
+    icon: (
+      <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>
     ),
     requiredPermission: 'manage_orders',
@@ -469,7 +480,7 @@ const NAV_GROUPS = [
     id: 'sales',
     label: 'فروش و مالی',
     description: 'سفارش، پیش‌فاکتور و تراکنش‌ها',
-    paths: ['/admin/orders', '/admin/proformas', '/admin/financial', '/admin/wallets'],
+    paths: ['/admin/orders', '/admin/settlements', '/admin/proformas', '/admin/financial', '/admin/wallets'],
     iconPath: 'M3.75 7.5h16.5l-1.5 12H5.25l-1.5-12zm4.5 0V6a3.75 3.75 0 117.5 0v1.5',
   },
   {
@@ -1049,6 +1060,7 @@ export default function AdminApp() {
             <Route path="orders" element={<OrdersPage />} />
             <Route path="orders/installment-schedules" element={<InstallmentSchedulesPage />} />
             <Route path="proformas" element={<ProformasPage />} />
+            <Route path="settlements" element={<SettlementsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="credit" element={<CreditApplicationsPage key="credit-applications" />} />
             <Route path="credit-reports" element={<CreditApplicationsPage key="credit-reports" initialSection="reports" />} />

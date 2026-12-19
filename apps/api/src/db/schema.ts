@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -167,6 +168,9 @@ export const creditCheques = pgTable(
       .references(() => creditApplications.id, { onDelete: 'set null' }),
     orderId: integer('order_id')
       .references(() => orders.id, { onDelete: 'set null' }),
+    /** Set when the cheque settles a consolidated reservation basket instead of one order. */
+    settlementGroupId: integer('settlement_group_id')
+      .references((): AnyPgColumn => settlementGroups.id, { onDelete: 'set null' }),
     chequeNumber: varchar('cheque_number', { length: 80 }).notNull(),
     bankName: varchar('bank_name', { length: 120 }).notNull(),
     accountHolder: varchar('account_holder', { length: 160 }).notNull(),
@@ -1316,6 +1320,98 @@ export const campaignRankNotices = pgTable('campaign_rank_notices', {
   /** When the last rank SMS was queued; null when the rank was only recorded. */
   smsAt: timestamp('sms_at', { withTimezone: true }),
 }, t => [primaryKey({ columns: [t.campaignKey, t.userId] })]);
+
+/* ------------------------------------------------------------------ *
+ * Consolidated reservation & settlement: several non-mobile invoices
+ * reserved with a deposit, then settled together (one cheque set).
+ * ------------------------------------------------------------------ */
+
+export const settlementGroups = pgTable('settlement_groups', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** open → settled | expired | cancelled */
+  status: varchar('status', { length: 20 }).notNull().default('open'),
+  firstReservedAt: timestamp('first_reserved_at', { withTimezone: true }).notNull(),
+  deadline: timestamp('deadline', { withTimezone: true }).notNull(),
+  lastInvoiceAddedAt: timestamp('last_invoice_added_at', { withTimezone: true }).notNull(),
+  termsVersion: varchar('terms_version', { length: 20 }).notNull(),
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }).notNull(),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+  settledBy: integer('settled_by').references(() => users.id, { onDelete: 'set null' }),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  closeReason: text('close_reason'),
+  /** Deposits of an expired basket go back to the wallet at this time. */
+  refundDueAt: timestamp('refund_due_at', { withTimezone: true }),
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+  refundAmount: bigint('refund_amount', { mode: 'number' }).notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('settlement_groups_one_open_per_user').on(t.userId).where(sql`status = 'open'`),
+  index('settlement_groups_status_deadline_idx').on(t.status, t.deadline),
+]);
+
+export const settlementGroupOrders = pgTable('settlement_group_orders', {
+  groupId: integer('group_id').notNull().references(() => settlementGroups.id, { onDelete: 'cascade' }),
+  orderId: integer('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+  /** The invoice's own upfront amount (its whole total for cash) when it joined. */
+  upfrontDue: bigint('upfront_due', { mode: 'number' }).notNull(),
+  minimumDeposit: bigint('minimum_deposit', { mode: 'number' }).notNull(),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.groupId, t.orderId] }),
+  uniqueIndex('settlement_group_orders_order_key').on(t.orderId),
+]);
+
+export const settlementPayments = pgTable('settlement_payments', {
+  id: serial('id').primaryKey(),
+  /** Null only while a first deposit is still at the bank. */
+  groupId: integer('group_id').references(() => settlementGroups.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** deposit | settlement | refund */
+  kind: varchar('kind', { length: 12 }).notNull(),
+  /** gateway | wallet | cash | card_to_card */
+  method: varchar('method', { length: 20 }).notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  /** pending | success | failed | refunded */
+  status: varchar('status', { length: 12 }).notNull().default('pending'),
+  paymentId: integer('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+  /** Invoices a deposit reserves. */
+  orderIds: jsonb('order_ids').$type<number[]>().notNull().default(sql`'[]'::jsonb`),
+  /** How the amount is spread over the basket's invoices. */
+  allocations: jsonb('allocations').$type<{ orderId: number; amount: number }[]>().notNull().default(sql`'[]'::jsonb`),
+  reference: varchar('reference', { length: 200 }),
+  note: text('note'),
+  termsVersion: varchar('terms_version', { length: 20 }),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('settlement_payments_group_idx').on(t.groupId),
+  index('settlement_payments_user_idx').on(t.userId),
+]);
+
+export const settlementExtensions = pgTable('settlement_extensions', {
+  id: serial('id').primaryKey(),
+  groupId: integer('group_id').notNull().references(() => settlementGroups.id, { onDelete: 'cascade' }),
+  adminId: integer('admin_id').references(() => users.id, { onDelete: 'set null' }),
+  oldDeadline: timestamp('old_deadline', { withTimezone: true }).notNull(),
+  newDeadline: timestamp('new_deadline', { withTimezone: true }).notNull(),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('settlement_extensions_group_idx').on(t.groupId)]);
+
+/** Customers barred from consolidated settlement (only that feature). */
+export const settlementBans = pgTable('settlement_bans', {
+  userId: integer('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  groupId: integer('group_id').references(() => settlementGroups.id, { onDelete: 'set null' }),
+  reason: text('reason').notNull(),
+  bannedAt: timestamp('banned_at', { withTimezone: true }).notNull().defaultNow(),
+  liftedAt: timestamp('lifted_at', { withTimezone: true }),
+  liftedBy: integer('lifted_by').references(() => users.id, { onDelete: 'set null' }),
+  liftReason: text('lift_reason'),
+});
 
 /** Incoming SMS pulled from the provider inbox; the provider id is kept as text and is unique per provider. */
 export const smsInboxMessages = pgTable('sms_inbox_messages', {

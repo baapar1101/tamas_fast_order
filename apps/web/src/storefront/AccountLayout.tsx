@@ -39,6 +39,7 @@ interface AccountSection {
 
 const SECTIONS: AccountSection[] = [
   { to: '/account', icon: 'bag', title: 'سفارش‌های من', hint: 'پیگیری، پرداخت و فاکتور' },
+  { to: '/account/reservations', icon: 'clock', title: 'سبد رزروهای من', hint: 'رزرو با بیعانه و تسویهٔ تجمیعی' },
   { to: '/account/wallet', icon: 'wallet', title: 'کیف پول', hint: 'موجودی و تراکنش‌ها' },
   { to: '/account/credit', icon: 'card', title: 'پرونده اعتباری', hint: 'خرید چکی و اعتبار هفتگی' },
   { to: '/account/telegram', icon: 'send', title: 'ربات تلگرام و بله', hint: 'اعلان سفارش‌ها در پیام‌رسان', customerOnly: true },

@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
+import { orderInSettlementGroup } from './settlement-groups.js';
 import {
   WAREHOUSE_LABELS,
   planChequeDueDate,
@@ -568,6 +569,10 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     }
     if (order.paymentStatus === 'paid') {
       throw conflict('اقلام سفارش پرداخت‌شده قابل ویرایش نیست. ابتدا وضعیت پرداخت را اصلاح کنید.');
+    }
+    // After the reservation deposit the proforma is locked.
+    if (await orderInSettlementGroup(tx, order.id)) {
+      throw conflict('این فاکتور با بیعانه رزرو شده و قفل است؛ اقلام آن قابل ویرایش نیست.');
     }
     if (order.paymentMethod === 'wallet') {
       const [creditUsed] = await tx.select({ orderId: yaldaWalletRedemptions.orderId }).from(yaldaWalletRedemptions)
