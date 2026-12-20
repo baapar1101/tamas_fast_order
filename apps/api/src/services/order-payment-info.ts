@@ -68,7 +68,8 @@ export async function submitOrderPaymentInfo(
   const paymentNote = `\n--- اطلاعات پرداخت (${new Date().toLocaleDateString('fa-IR')}) ---\n${JSON.stringify(info, null, 2)}`;
 
   await db.update(orders)
-    .set({ note: existingNote + paymentNote, updatedAt: new Date() })
+    // A receipt or a first cheque is a payment step: the invoice no longer expires.
+    .set({ note: existingNote + paymentNote, paymentDueAt: null, updatedAt: new Date() })
     .where(eq(orders.id, orderId));
 
   const { sendTelegramNotification } = await import('./telegram.js');

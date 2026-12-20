@@ -12,8 +12,6 @@ export interface BootstrapData {
   festivalOffer?: { slideIds: number[] } | null;
   /** Customer sites; `pay` stays null until Tamas Pay has a domain (PAY_SITE_URL). */
   sites?: { shop: string; pay: string | null };
-  /** Which categories get the short cart hold (see cart-hold.ts). */
-  cartHold?: { mobileCategoryIds: number[] };
 }
 
 export interface StorefrontSlide {

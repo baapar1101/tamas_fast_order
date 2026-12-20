@@ -838,7 +838,6 @@
 }
 
 .co-line__meta { color: var(--tamas-muted); font-size: var(--ds-text-2xs); }
-.co-line__body .cart-hold-timer { justify-self: start; margin-top: 2px; font-size: var(--ds-text-2xs); }
 
 .co-line__price {
   font-size: var(--ds-text-caption);

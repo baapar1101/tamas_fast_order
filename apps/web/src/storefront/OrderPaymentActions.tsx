@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react';
 import type { OrderDTO } from '@tamas/shared';
 import { useToast } from '../components/Toast';
 import { api } from '../lib/api';
+import { PaymentDeadline, paymentWindowOpen } from './PaymentDeadline';
 
 const PAYMENT_STATUS: Record<OrderDTO['paymentStatus'], { label: string; tone: string }> = {
   paid: { label: 'پرداخت‌شده', tone: 'success' },
@@ -50,10 +51,14 @@ export function OrderPaymentActions({ order }: { order: OrderDTO }) {
   const infoKind = acceptsPaymentInfo(order);
   const canPayOnline = needsPayment(order) && order.paymentMethod === 'aqayepardakht';
 
-  // A gateway order that failed at checkout can still be paid online; every
-  // other payment step waits for Tamas Market to confirm the order.
-  if (!canPayOnline && needsPayment(order) && !orderConfirmed(order)) {
-    return <span className="badge ord-wait-note">پرداخت و فاکتور پس از تأیید سفارش فعال می‌شود</span>;
+  // A new invoice can be paid (or its receipt or cheque sent) within its
+  // 10-minute window; otherwise payment waits for Tamas Market to confirm it.
+  const windowOpen = needsPayment(order) && order.status === 'new' && paymentWindowOpen(order);
+  const deadline = needsPayment(order) && order.status === 'new' && order.paymentDueAt && !submitted
+    ? <PaymentDeadline order={order} />
+    : null;
+  if (!canPayOnline && needsPayment(order) && !orderConfirmed(order) && !windowOpen) {
+    return deadline ?? <span className="badge ord-wait-note">پرداخت و فاکتور پس از تأیید سفارش فعال می‌شود</span>;
   }
   const awaitingInstructions = !canPayOnline && needsPayment(order) && order.paymentInstructions?.status === 'pending';
   if (awaitingInstructions) {
@@ -129,6 +134,7 @@ export function OrderPaymentActions({ order }: { order: OrderDTO }) {
 
   return (
     <>
+      {deadline}
       {canPayOnline && (
         <button type="button" className="btn primary sm" disabled={paying} onClick={() => void payOnline()}>
           {paying ? 'در حال اتصال به درگاه…' : 'پرداخت آنلاین'}

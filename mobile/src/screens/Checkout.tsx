@@ -13,6 +13,7 @@ import { queryClient, useStore } from "../state";
 import { useBootstrap } from "../hooks";
 import {
   checkoutItems,
+  clock,
   date,
   money,
   total,
@@ -581,6 +582,11 @@ export function OrderScreen({ route, navigation }: ScreenProps<"Order">) {
             undefined
           }
         />
+        {o.status === "new" && o.paymentStatus === "unpaid" && o.paymentDueAt && (
+          <Notice
+            text={`مهلت پرداخت این فاکتور تا ساعت ${clock(o.paymentDueAt)} است. اگر تا آن زمان پرداخت نکنید یا رسید واریز یا چک را ثبت نکنید، فاکتور خودکار لغو می‌شود و کالا به موجودی برمی‌گردد.`}
+          />
+        )}
         {o.paymentInstructions?.status === "pending" && (
           <Notice text="اطلاعات پرداخت اختصاصی این فاکتور به‌زودی از طریق پیامک و پیام‌رسان برای شما ارسال می‌شود. تا دریافت اطلاعات، به حساب دیگری واریز نکنید." />
         )}

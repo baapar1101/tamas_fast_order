@@ -1,9 +1,7 @@
 import {
   BLACK_FRIDAY_RIBBON,
   DEFAULT_PAYMENT_METHODS,
-  CART_HOLD_MINUTES,
   ORDER_STATUS_LABELS,
-  cartMinutesLeft,
   REQUIRED_PROFILE_FIELDS,
   WAREHOUSE_LABELS,
   isValidPhone,
@@ -366,6 +364,10 @@ export function formatOrderDetail(order: OrderDTO): string {
   } else if (order.paymentInstructions?.status === 'pending') {
     lines.push('', '⏳ اطلاعات حساب برای پرداخت به‌زودی از طرف واحد مالی ارسال می‌شود.');
   }
+  if (order.status === 'new' && order.paymentStatus === 'unpaid' && order.paymentDueAt) {
+    const time = new Date(order.paymentDueAt).toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false });
+    lines.push('', `⏳ <b>مهلت پرداخت: تا ساعت ${time}</b>. اگر تا آن زمان پرداخت نکنید یا رسید یا چک را ثبت نکنید، فاکتور خودکار لغو می‌شود و کالا به موجودی برمی‌گردد.`);
+  }
   return lines.join('\n');
 }
 
@@ -405,17 +407,13 @@ export function formatProduct(product: ProductDTO, variants: ProductDTO[], canSe
   return lines.join('\n');
 }
 
-export function formatCart(lines: SavedCartLineDTO[], total: number, now = Date.now()): string {
+export function formatCart(lines: SavedCartLineDTO[], total: number): string {
   if (!lines.length) return '🛒 سبد خرید شما خالی است.';
   const rows = lines.map((line, index) => {
     const color = line.color ? ` (${escapeHtml(line.color)})` : '';
-    const hold = line.expiresAt ? `\n   ⏳ ${faNumber(cartMinutesLeft(line.expiresAt, now))} دقیقه تا حذف از سبد` : '';
-    return `${faNumber(index + 1)}. ${escapeHtml(line.title)}${color}\n   ${faNumber(line.qty)} عدد × ${money(line.price)} · ${escapeHtml(warehouseLabel(line.warehouse))}${hold}`;
+    return `${faNumber(index + 1)}. ${escapeHtml(line.title)}${color}\n   ${faNumber(line.qty)} عدد × ${money(line.price)} · ${escapeHtml(warehouseLabel(line.warehouse))}`;
   });
-  const note = lines.some((line) => line.expiresAt)
-    ? `\n\nکالاها پس از پایان زمان (گوشی ${faNumber(CART_HOLD_MINUTES.mobile)} دقیقه، بقیه ${faNumber(CART_HOLD_MINUTES.other)} دقیقه) خودکار از سبد حذف می‌شوند.`
-    : '';
-  return `<b>🛒 سبد خرید</b>\n\n${rows.join('\n')}\n\nجمع کالاها: <b>${money(total)}</b>${note}`;
+  return `<b>🛒 سبد خرید</b>\n\n${rows.join('\n')}\n\nجمع کالاها: <b>${money(total)}</b>`;
 }
 
 /** The required profile fields still empty, in the site's order (same list as order creation checks). */

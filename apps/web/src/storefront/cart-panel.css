@@ -184,7 +184,6 @@
   font-weight: 600;
   line-height: 1.8;
 }
-.cp-item-meta .cart-hold-timer { font-size: var(--ds-text-2xs); }
 
 .cp-item-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-2); }
 .cp-stepper {
@@ -220,7 +219,6 @@
 .cp-line-total { font-size: var(--ds-text-md); font-weight: 900; color: var(--ds-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cp-unit { font-size: var(--ds-text-2xs); color: var(--ds-text-muted); white-space: nowrap; }
 
-.cart-hold-note.cp-hold-note { flex-shrink: 0; margin: 0; }
 
 /* ---------- Summary ---------- */
 .cp-summary {

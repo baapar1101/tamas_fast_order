@@ -9,9 +9,9 @@ import { useToast } from "../components/Toast";
 import { ApiRequestError, api } from "../lib/api";
 import { useAuth } from "../store/auth";
 import { cartTotal, useCart, type CartLine } from "../store/cart";
-import { CartHoldTimer } from "./cartHold";
 import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
+import { PaymentDeadline, PaymentDeadlineNote } from "./PaymentDeadline";
 import { readAttribution } from "../lib/attribution";
 import { scrollIntoViewSoft } from "../lib/scroll";
 import { faText } from "../lib/text";
@@ -647,8 +647,14 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
       >
         <div className="stack">
           <div className="alert warn">
-            سفارش شما با شماره <b className="ltr-inline">{gatewayOrder.orderCode}</b> ثبت شده است اما انتقال به درگاه بانکی انجام نشد. نیازی به ثبت دوبارهٔ سفارش نیست؛ از همین‌جا یا بعداً از «سفارش‌های من» پرداخت را تکمیل کنید.
+            سفارش شما با شماره <b className="ltr-inline">{gatewayOrder.orderCode}</b> ثبت شده است اما انتقال به درگاه بانکی انجام نشد. نیازی به ثبت دوبارهٔ سفارش نیست؛ از همین‌جا یا از «سفارش‌های من» پرداخت را تکمیل کنید.
           </div>
+          {gatewayOrder.paymentDueAt && (
+            <div className="stack" style={{ gap: "var(--ds-space-1)" }}>
+              <PaymentDeadline order={gatewayOrder} />
+              <PaymentDeadlineNote />
+            </div>
+          )}
           {gatewayError && <div className="alert error">{gatewayError}</div>}
           <div className="card" style={{ padding: "var(--ds-space-3)" }}>
             <div className="row">
@@ -725,6 +731,12 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           }
         >
         <div className="stack">
+          {completedOrder.paymentDueAt && (
+            <div className="stack" style={{ gap: "var(--ds-space-1)" }}>
+              <PaymentDeadline order={completedOrder} />
+              <PaymentDeadlineNote />
+            </div>
+          )}
           {/* Order summary */}
           <div
             className="card"
@@ -834,8 +846,9 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
           })}
 
           <p className="faint" style={{ margin: "var(--ds-space-0)", fontSize: "var(--ds-text-caption)" }}>
-            در صورت عدم تکمیل فرم، می‌توانید اطلاعات را بعداً از بخش «سفارش‌های
-            من» ارسال کنید.
+            {completedOrder.paymentDueAt
+              ? "در صورت عدم تکمیل فرم، می‌توانید تا پایان مهلت پرداخت، اطلاعات را از بخش «سفارش‌های من» ارسال کنید."
+              : "در صورت عدم تکمیل فرم، می‌توانید اطلاعات را بعداً از بخش «سفارش‌های من» ارسال کنید."}
           </p>
         </div>
       </Modal>
@@ -1245,7 +1258,6 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                     <span className="co-line__meta">
                       {line.color && <>{line.color} · </>}{WAREHOUSE_LABELS[line.warehouse]}
                     </span>
-                    <CartHoldTimer line={line} />
                   </span>
                   <span className="co-line__price"><Price amount={line.price * line.qty} /></span>
                 </li>

@@ -611,6 +611,8 @@ export async function confirmSettlementPaymentInTx(tx: Tx, settlementPaymentId: 
       return { groupId: group!.id, orderId: order.id, upfrontDue, minimumDeposit: minimumDepositFor(upfrontDue, order.total), addedAt: now };
     }));
     await tx.update(settlementPayments).set({ groupId: group.id }).where(eq(settlementPayments.id, row.id));
+    // Reserved invoices follow the basket's deadline, not the 10-minute payment window.
+    await tx.update(orders).set({ paymentDueAt: null }).where(inArray(orders.id, usable.map((order) => order.id)));
     notify(row.userId, '🔒 فاکتور رزرو شد',
       `بیعانهٔ ${fa(row.amount)} تومان دریافت شد و فاکتور ${row.note ?? ''} تا ${faDateTime(group.deadline)} برای شما رزرو است. برای تسویه به «سبد رزروهای من» بروید.`);
     return;

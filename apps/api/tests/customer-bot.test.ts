@@ -26,6 +26,7 @@ import {
   checkoutPaymentOptions,
   findOrderCode,
   formatCart,
+  formatOrderDetail,
   formatProduct,
   orderPaymentAction,
   orderableWarehouses,
@@ -305,7 +306,7 @@ test('regular cart offers plans plus wallet, gateway and weekly credit, like the
   assert.deepEqual(noPlans.map((option) => option.id), ['aqayepardakht', 'online', 'credit_weekly', 'check_2_month', 'check_4_month']);
 });
 
-test('a cart line keeps the time it was first added and shows the minutes left', () => {
+test('a cart line keeps the time it was first added and shows no removal timer', () => {
   const t0 = Date.parse('2026-12-06T10:00:00Z');
   const phone = product(7, { categoryName: 'Mobile phones', kermanStock: 9 });
   const first = addCartLine([], phone, 'kerman', 1, t0);
@@ -313,8 +314,8 @@ test('a cart line keeps the time it was first added and shows the minutes left',
   assert.equal(first.line.categoryName, 'Mobile phones');
   const more = addCartLine(first.lines, phone, 'kerman', 2, t0 + 5 * 60_000);
   assert.equal(more.line.addedAt, t0, 'more units do not restart the hold');
-  const text = formatCart([{ ...more.line, expiresAt: t0 + 10 * 60_000 }], 300_000, t0 + 3 * 60_000 + 1);
-  assert.ok(text.includes('۷ دقیقه تا حذف از سبد'), text);
+  const text = formatCart([more.line], 300_000);
+  assert.ok(!text.includes('دقیقه'), text);
 });
 
 test('a product card lists only colours in stock and never shows stock counts', () => {
@@ -665,4 +666,17 @@ test('brands: browse each brand\'s products, and narrow a category to one brand'
   assert.ok((xiaomi!.options?.buttons ?? []).flat().some((button) => button.text.includes('Redmi 15')));
   const [cleared] = await chat.tap(findButton(xiaomi!, 'حذف فیلتر برند'));
   assert.equal((cleared!.options?.buttons ?? []).flat().filter((button) => button.data?.startsWith(`${BOT_CALLBACK_PREFIX}p:`)).length, 3);
+});
+
+test('an unpaid new invoice shows its payment deadline in Tehran time', () => {
+  const order = {
+    id: 1, orderCode: 'KP-1', userId: 1, customerName: 'رضا', phone: '09120000000', storeName: null, address: '',
+    total: 1000, subtotal: 1000, quantity: 1, status: 'new', paymentStatus: 'unpaid', paymentMethod: 'aqayepardakht',
+    paymentPlan: null, discountCode: null, discountAmount: 0, freeShipping: false, paymentInstructions: null, note: null,
+    paymentDueAt: '2026-12-20T07:10:00.000Z', items: [], createdAt: '2026-12-20T07:00:00.000Z', updatedAt: '2026-12-20T07:00:00.000Z',
+  } as const;
+  const text = formatOrderDetail({ ...order } as unknown as OrderDTO);
+  assert.ok(text.includes('مهلت پرداخت: تا ساعت ۱۰:۴۰'), text);
+  assert.ok(!formatOrderDetail({ ...order, status: 'cancelled' } as unknown as OrderDTO).includes('مهلت پرداخت'));
+  assert.ok(!formatOrderDetail({ ...order, paymentDueAt: null } as unknown as OrderDTO).includes('مهلت پرداخت'));
 });

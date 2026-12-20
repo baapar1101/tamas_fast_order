@@ -245,6 +245,8 @@ export interface OrderDTO {
     channels: string[];
   } | null;
   note: string | null;
+  /** When an unpaid invoice is cancelled unless the customer takes a payment step (see order-payment-window.ts). */
+  paymentDueAt?: string | null;
   acquisitionSource?: string | null;
   acquisitionMedium?: string | null;
   acquisitionCampaign?: string | null;

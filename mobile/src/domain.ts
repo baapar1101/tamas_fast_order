@@ -35,6 +35,19 @@ export const ascii = (s: string) =>
     .replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
 export const money = (n: number) =>
   `${Math.round(n).toLocaleString("fa-IR")} تومان`;
+/** «۱۴:۲۵» in Tehran time, for deadlines within the day. */
+export function clock(v: string): string {
+  const value = new Date(v);
+  if (!Number.isFinite(value.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-GB-u-nu-latn", {
+    timeZone: "Asia/Tehran",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(value)
+    .replace(/\d/g, (n) => "۰۱۲۳۴۵۶۷۸۹"[Number(n)]!);
+}
 export function date(v: string | null): string {
   if (!v) return "—";
   const value = new Date(

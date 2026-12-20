@@ -1,12 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import {
-  CART_HOLD_MINUTES,
-  applyCartHold,
-  cartLineExpiresAt,
-  cartMinutesLeft,
   parseFunnelAutomation,
-  type CartHoldRules,
   type FunnelAutomationConfig,
   type FunnelEventType,
   type FunnelMessageKind,
@@ -21,8 +16,6 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { sendCustomerNotification } from './customer-messaging.js';
 import type { CustomerTelegramEvent } from './customer-telegram.js';
-import { listCategories } from './catalog.js';
-import { getPaymentTermsConfig } from './payment-terms.js';
 import { getSetting, setSetting } from './settings.js';
 import { sendTemplatedSms } from './sms.js';
 
@@ -60,40 +53,14 @@ export async function recordFunnelEvents(
   return rows.length;
 }
 
-/** Which categories count as phones for the cart hold: the payment settings' mobile categories. */
-export async function getCartHoldRules(): Promise<CartHoldRules> {
-  const [config, categories] = await Promise.all([getPaymentTermsConfig(), listCategories()]);
-  return { mobileCategoryIds: config.mobileCategoryIds, categories };
-}
-
 function storedLine({ expiresAt: _expiresAt, ...line }: SavedCartLineDTO): SavedCartLineDTO {
   return line;
 }
 
-/**
- * The saved cart without the items whose hold has run out (10 minutes for
- * phones, an hour for the rest); those are removed for good. Each returned
- * line says when it expires.
- */
-export async function getSavedCart(userId: number, now = Date.now()): Promise<SavedCartLineDTO[]> {
+/** The customer's saved cart. Items stay until the customer removes or orders them. */
+export async function getSavedCart(userId: number): Promise<SavedCartLineDTO[]> {
   const [row] = await db.select().from(schema.userCarts).where(eq(schema.userCarts.userId, userId)).limit(1);
-  const items = ((row?.items as SavedCartLineDTO[] | undefined) ?? []).map(storedLine);
-  if (!items.length) return [];
-  const rules = await getCartHoldRules();
-  const { kept, expired, stamped } = applyCartHold(items, rules, now);
-  if (!kept.length) {
-    await clearUserCart(userId);
-    return [];
-  }
-  if (expired.length || stamped) {
-    // Expiry is not new interest: the reminder state and update time stay as they were.
-    await db.update(schema.userCarts).set({
-      items: kept,
-      itemCount: kept.reduce((sum, item) => sum + item.qty, 0),
-      total: kept.reduce((sum, item) => sum + item.qty * item.price, 0),
-    }).where(eq(schema.userCarts.userId, userId));
-  }
-  return kept.map((line) => ({ ...line, expiresAt: cartLineExpiresAt(line, rules)! }));
+  return ((row?.items as SavedCartLineDTO[] | undefined) ?? []).map(storedLine);
 }
 
 function cartSignature(items: Array<{ productId: string; warehouse: string; qty: number }>): string {
@@ -468,70 +435,6 @@ async function browseCandidates(limit: number): Promise<CandidateUser[]> {
       and not exists (select 1 from funnel_messages m where m.user_id = b.user_id and m.kind = 'browse_nudge'
         and m.created_at >= ${new Date(now - 7 * 24 * HOUR).toISOString()})
     order by b.last_seen limit ${limit}`);
-}
-
-const EXPIRY_WARNING_MS = 5 * 60_000;
-const EXPIRY_WARNINGS_PER_DAY = 6;
-
-/** The cart items leaving within five minutes of `now`, or null when none are. */
-export function dueExpiryWarning(
-  items: SavedCartLineDTO[],
-  rules: CartHoldRules,
-  now: number,
-): { titles: string[]; soonest: number } | null {
-  const due = items
-    .map((line) => ({ line, expiresAt: cartLineExpiresAt(line, rules) }))
-    .filter((item): item is { line: SavedCartLineDTO; expiresAt: number } =>
-      item.expiresAt != null && item.expiresAt > now && item.expiresAt - now <= EXPIRY_WARNING_MS);
-  if (!due.length) return null;
-  return { titles: due.map((item) => item.line.title), soonest: Math.min(...due.map((item) => item.expiresAt)) };
-}
-
-/**
- * Five minutes before items leave a customer's cart (phones 10 minutes after
- * they were added, the rest after an hour), tells the customer which ones.
- * Items expiring within the same few minutes share one message; at most six
- * a day per customer, during sending hours, when cart reminders are on. Runs
- * every minute on every API replica: a per-customer lock keeps it to one send.
- */
-export async function runCartExpiryWarnings(log?: FastifyBaseLogger, now = new Date()): Promise<number> {
-  if (!isSendingHour(now)) return 0;
-  const config = await getFunnelAutomation();
-  if (!config.abandonedCart) return 0;
-  const t = now.getTime();
-  // No item outlives its cart's last change by more than the longest hold.
-  const carts = await rows<CandidateUser & { items: SavedCartLineDTO[] }>(sql`
-    select c.user_id, u.phone, u.name, c.items
-    from user_carts c join users u on u.id = c.user_id
-    where c.item_count > 0 and u.is_active and u.role = 'customer' and u.deleted_at is null
-      and c.updated_at >= ${new Date(t - (CART_HOLD_MINUTES.other + 5) * 60_000).toISOString()}
-    limit 500`);
-  if (!carts.length) return 0;
-  const rules = await getCartHoldRules();
-  let sent = 0;
-  for (const cart of carts) {
-    const due = dueExpiryWarning(cart.items ?? [], rules, t);
-    if (!due) continue;
-    const { soonest } = due;
-    const messageId = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cart_expiring:${cart.user_id}`}))`);
-      const [recent] = (await tx.execute(sql`
-        select
-          count(*) filter (where created_at >= ${new Date(soonest - EXPIRY_WARNING_MS - 60_000).toISOString()}) as batch,
-          count(*) filter (where created_at >= ${new Date(t - 24 * HOUR).toISOString()}) as day
-        from funnel_messages where user_id = ${cart.user_id} and kind = 'cart_expiring'`)) as unknown as Row[];
-      if (num(recent?.batch) > 0 || num(recent?.day) >= EXPIRY_WARNINGS_PER_DAY) return null;
-      const [message] = await tx.insert(schema.funnelMessages)
-        .values({ userId: cart.user_id, kind: 'cart_expiring' }).returning({ id: schema.funnelMessages.id });
-      return message?.id ?? null;
-    });
-    if (!messageId) continue;
-    await deliver(config, messageId, { id: cart.user_id, phone: cart.phone },
-      followUpMessage('cart_expiring', { name: cart.name, titles: due.titles, minutes: cartMinutesLeft(soonest, t) }));
-    sent += 1;
-  }
-  if (sent) log?.info({ sent }, 'cart expiry warnings sent');
-  return sent;
 }
 
 /** One pass of the automatic follow-ups; safe to call often, it sends nothing twice. */

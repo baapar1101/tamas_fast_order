@@ -187,11 +187,9 @@ export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): Fasti
       const visibleSlides = festivalSlides(campaignSlides, festival);
       // Tamas Pay is linked only once PAY_SITE_URL is set; the shop reads this at runtime.
       const sites = { shop: shopSiteUrl(), pay: paySiteUrl() };
-      // Phones (the payment settings' mobile categories) stay in the cart for a shorter time.
-      const cartHold = { mobileCategoryIds: paymentTerms.mobileCategoryIds };
       const festivalOffer = paymentTerms.enabled && paymentTerms.accessory.enabled && paymentTerms.activeAccessoryFestival === 'not-16'
         ? { slideIds: festival.activeSlideIds } : null;
-      return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites, cartHold, festivalOffer };
+      return { ok: true, categories, brands, colors, settings, slides: visibleSlides, sites, festivalOffer };
     });
   };
 }

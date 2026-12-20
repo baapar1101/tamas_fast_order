@@ -696,6 +696,8 @@ export const orders = pgTable(
     discountAmount: bigint('discount_amount', { mode: 'number' }).notNull().default(0),
     freeShipping: boolean('free_shipping').notNull().default(false),
     note: text('note'),
+    /** Unpaid invoices are cancelled at this time unless the customer takes a payment step (cleared then). */
+    paymentDueAt: timestamp('payment_due_at', { withTimezone: true }),
     acquisitionSource: varchar('acquisition_source', { length: 120 }),
     acquisitionMedium: varchar('acquisition_medium', { length: 120 }),
     acquisitionCampaign: varchar('acquisition_campaign', { length: 200 }),
@@ -709,6 +711,7 @@ export const orders = pgTable(
     index('orders_status_idx').on(t.status),
     index('orders_created_idx').on(t.createdAt),
     index('orders_acquisition_source_idx').on(t.acquisitionSource),
+    index('orders_payment_due_idx').on(t.paymentDueAt).where(sql`${t.paymentDueAt} IS NOT NULL`),
   ],
 );
 

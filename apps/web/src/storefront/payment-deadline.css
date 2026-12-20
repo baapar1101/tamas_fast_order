@@ -1,5 +1,5 @@
-/* How long an item stays in the cart before it is removed automatically. */
-.cart-hold-timer {
+/* Time left to pay an invoice before it is cancelled and its stock returned. */
+.pay-deadline {
   display: inline-flex;
   align-items: center;
   gap: var(--ds-space-1);
@@ -13,13 +13,14 @@
   white-space: nowrap;
 }
 
-.cart-hold-timer--urgent {
+.pay-deadline--urgent,
+.pay-deadline--over {
   background: var(--ds-danger-soft);
   color: var(--ds-danger);
 }
 
-.cart-hold-note {
-  margin: 0 0 var(--ds-space-3);
+.pay-deadline-note {
+  margin: 0;
   color: var(--ds-text-muted);
   font-size: var(--ds-text-caption);
   line-height: 1.7;

@@ -3,7 +3,6 @@ import { WAREHOUSE_LABELS, formatMoney, formatNumber } from '@tamas/shared';
 import { Price } from '../components/Price';
 import { PrintInvoiceLayout, type PrintInvoiceItem } from '../components/PrintInvoiceLayout';
 import { cartCount, cartTotal, useCart } from '../store/cart';
-import { CartHoldNote, CartHoldTimer } from './cartHold';
 import { Icon } from '../components/Icon';
 import { faText } from '../lib/text';
 import { resolveImageUrl } from '../lib/images';
@@ -170,7 +169,6 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
                     <div className="cp-item-meta">
                       <span className="cp-tag">{line.color || 'بدون رنگ'}</span>
                       <span className="cp-tag">{WAREHOUSE_LABELS[line.warehouse]}</span>
-                      <CartHoldTimer line={line} />
                     </div>
                     <div className="cp-item-foot">
                       <div className="cp-stepper">
@@ -192,8 +190,6 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
               );
             })}
           </ul>
-
-          <CartHoldNote className="cp-hold-note" />
 
           <div className="cp-summary">
             <dl className="cp-totals">
