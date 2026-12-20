@@ -193,7 +193,9 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
           tables: result.tableCount,
           rows: result.rowCount,
           group: result.groupName,
-        }, 'daily Telegram backup sent');
+          storageKey: result.storageKey,
+          warnings: result.warnings,
+        }, 'daily database backup done');
       }
     } catch (err) {
       log.error({ err }, 'daily Telegram backup failed');

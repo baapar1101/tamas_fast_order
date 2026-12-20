@@ -245,11 +245,15 @@ const routes: FastifyPluginAsync = async (app) => {
       return {
         ok: true,
         ...result,
-        message: `بکاپ «${result.fileName}» با موفقیت به «${result.groupName}» ارسال شد.`,
+        message: [
+          `بکاپ «${result.fileName}» ساخته شد`,
+          result.storageKey ? 'در فضای ابری ذخیره شد' : null,
+          result.groupName ? `به «${result.groupName}» در تلگرام ارسال شد` : null,
+        ].filter(Boolean).join('، ') + (result.warnings.length ? `؛ خطا: ${result.warnings.join('؛ ')}` : '.'),
       };
     } catch (error) {
       req.log.warn({ err: error }, 'Manual Telegram backup failed');
-      throw badRequest(`ارسال بکاپ تلگرام ناموفق بود: ${(error as Error).message}`);
+      throw badRequest(`بکاپ ناموفق بود: ${(error as Error).message}`);
     }
   });
 

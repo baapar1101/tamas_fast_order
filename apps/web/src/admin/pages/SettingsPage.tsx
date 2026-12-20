@@ -407,6 +407,11 @@ export function SettingsPage() {
     'TELEGRAM_BACKUP_LAST_TABLE_COUNT',
     'TELEGRAM_BACKUP_LAST_ROW_COUNT',
     'TELEGRAM_BACKUP_LAST_CHECKSUM',
+    'DATABASE_BACKUP_STORAGE_ENABLED',
+    'DATABASE_BACKUP_STORAGE_RETENTION_DAYS',
+    'DATABASE_BACKUP_STORAGE_LAST_KEY',
+    'DATABASE_BACKUP_STORAGE_LAST_AT',
+    'DATABASE_BACKUP_STORAGE_LAST_ERROR',
     'CUSTOMER_TELEGRAM_ENABLED',
     'private_CUSTOMER_TELEGRAM_BOT_TOKEN',
     'CUSTOMER_TELEGRAM_BOT_USERNAME',
@@ -441,6 +446,8 @@ export function SettingsPage() {
   const telegramGroups = parseJsonSetting<TelegramGroup[]>(form.TELEGRAM_GROUPS, []);
   const selectedBackupGroup = telegramGroups.find((group) => group.id === form.TELEGRAM_BACKUP_GROUP_ID);
   const backupTargetReady = !!selectedBackupGroup?.enabled && !!selectedBackupGroup.chatId.trim();
+  // The bucket copy is on unless explicitly switched off.
+  const storageBackupOn = form.DATABASE_BACKUP_STORAGE_ENABLED !== 'false';
   const telegramRoutes = parseJsonSetting<Partial<Record<TelegramEvent, string[]>>>(form.TELEGRAM_ROUTES, {});
   const customerTelegramEvents = parseJsonSetting<Partial<Record<CustomerTelegramEvent, boolean>>>(form.CUSTOMER_TELEGRAM_NOTIFICATION_EVENTS, {});
   const attributionChannels = parseJsonSetting<AttributionChannel[]>(form.ATTRIBUTION_CHANNELS, DEFAULT_ATTRIBUTION_CHANNELS);
@@ -895,8 +902,8 @@ export function SettingsPage() {
           <section className="a-card">
             <div className="a-card-head a-card-head--split">
               <div>
-                <h3 className="a-card-title">بکاپ روزانه در تلگرام</h3>
-                <p className="a-card-desc">هر روز یک خروجی فشرده و کامل از جداول دیتابیس ساخته و به گروه خصوصی انتخاب‌شده ارسال می‌شود.</p>
+                <h3 className="a-card-title">بکاپ روزانه دیتابیس (تلگرام و فضای ابری)</h3>
+                <p className="a-card-desc">هر روز یک خروجی فشرده و کامل از جداول دیتابیس ساخته می‌شود؛ یک نسخه در فضای ذخیره‌سازی ابری (بخش خصوصی) نگه داشته و یک نسخه به گروه خصوصی تلگرام ارسال می‌شود. این کلید فقط ارسال تلگرام را روشن و خاموش می‌کند.</p>
               </div>
               <button
                 type="button"
@@ -998,11 +1005,53 @@ export function SettingsPage() {
               </div>
             </div>
 
+            <div className="a-form-grid a-cols--2 mt-4">
+              <div className="a-field">
+                <div className="a-option-row">
+                  <div className="a-option-copy">
+                    <div className="a-option-title">نگهداری بکاپ در فضای ابری</div>
+                    <div className="a-option-desc">در همان باکت تصاویر سایت، زیر مسیر خصوصی <code dir="ltr">private/backups/database/</code>؛ لینک عمومی ندارد.</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="نگهداری بکاپ دیتابیس در فضای ابری"
+                    aria-checked={storageBackupOn}
+                    className="a-switch"
+                    onClick={() => setForm({ ...form, DATABASE_BACKUP_STORAGE_ENABLED: storageBackupOn ? 'false' : 'true' })}
+                  />
+                </div>
+              </div>
+              <div className="a-field">
+                <label className="a-label">نگهداری در فضای ابری (روز)</label>
+                <input
+                  className="a-input a-ltr"
+                  dir="ltr"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={form.DATABASE_BACKUP_STORAGE_RETENTION_DAYS ?? '30'}
+                  onChange={(event) => setForm({ ...form, DATABASE_BACKUP_STORAGE_RETENTION_DAYS: event.target.value })}
+                />
+                <p className="a-note">بکاپ‌های قدیمی‌تر از این تعداد روز از فضای ابری پاک می‌شوند (۱ تا ۳۶۵).</p>
+              </div>
+              <div className="a-field">
+                <label className="a-label">آخرین نسخهٔ فضای ابری</label>
+                {form.DATABASE_BACKUP_STORAGE_LAST_KEY ? (
+                  <p className="a-note a-ltr" dir="ltr">
+                    {form.DATABASE_BACKUP_STORAGE_LAST_KEY.split('/').pop()}
+                    {form.DATABASE_BACKUP_STORAGE_LAST_AT ? ` · ${new Date(form.DATABASE_BACKUP_STORAGE_LAST_AT).toLocaleString('fa-IR')}` : ''}
+                  </p>
+                ) : <p className="a-note">هنوز نسخه‌ای در فضای ابری ذخیره نشده است.</p>}
+                {form.DATABASE_BACKUP_STORAGE_LAST_ERROR && <p className="a-note settings-note--danger">{form.DATABASE_BACKUP_STORAGE_LAST_ERROR}</p>}
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2 mt-4">
               <button
                 type="button"
                 className="a-btn a-btn--primary"
-                disabled={telegramBackupSending || save.isPending || !backupTargetReady}
+                disabled={telegramBackupSending || save.isPending || (!backupTargetReady && !storageBackupOn)}
                 onClick={async () => {
                   setTelegramBackupSending(true);
                   try {
@@ -1018,7 +1067,7 @@ export function SettingsPage() {
                   }
                 }}
               >
-                {telegramBackupSending ? 'در حال ساخت و ارسال…' : 'ذخیره و ارسال آزمایشی الآن'}
+                {telegramBackupSending ? 'در حال ساخت و ارسال…' : 'ذخیره و گرفتن بکاپ الآن'}
               </button>
             </div>
           </section>

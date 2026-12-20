@@ -9,6 +9,8 @@ import { createGzip } from 'node:zlib';
 import { sql } from '../db/client.js';
 import { getAllSettings, setSetting } from './settings.js';
 import { sendTelegramDocumentToGroup } from './telegram.js';
+import { bucket } from './storage/index.js';
+import { PRIVATE_OBJECT_PREFIX } from './private-storage.js';
 
 const BACKUP_DIRECTORY = resolve(process.cwd(), '.private', 'backups', 'telegram');
 const RETRY_DELAY_MS = 30 * 60 * 1000;
@@ -18,7 +20,13 @@ export interface TelegramBackupConfig {
   time: string;
   groupId: string;
   retentionDays: number;
+  /** Also keep each daily backup in the object storage bucket (private prefix). */
+  storageEnabled: boolean;
+  storageRetentionDays: number;
 }
+
+/** Daily database backups in the bucket; under the private prefix, never public. */
+export const STORAGE_BACKUP_PREFIX = `${PRIVATE_OBJECT_PREFIX}backups/database/`;
 
 export interface TehranClock {
   date: string;
@@ -33,8 +41,13 @@ export interface TelegramBackupResult {
   checksum: string;
   tableCount: number;
   rowCount: number;
-  groupName: string;
+  /** Null when Telegram is off or failed. */
+  groupName: string | null;
+  /** Bucket key, or null when storage is off or failed. */
+  storageKey: string | null;
   sentAt: string;
+  /** Destinations that failed while another succeeded. */
+  warnings: string[];
 }
 
 interface BackupTable {
@@ -68,11 +81,15 @@ function normalizeTime(value: string | undefined): string {
 
 export function parseTelegramBackupConfig(settings: Record<string, string>): TelegramBackupConfig {
   const retention = Number.parseInt(settings.TELEGRAM_BACKUP_RETENTION_DAYS ?? '3', 10);
+  const storageRetention = Number.parseInt(settings.DATABASE_BACKUP_STORAGE_RETENTION_DAYS ?? '30', 10);
   return {
     enabled: parseBool(settings.TELEGRAM_BACKUP_ENABLED),
     time: normalizeTime(settings.TELEGRAM_BACKUP_TIME),
     groupId: (settings.TELEGRAM_BACKUP_GROUP_ID ?? '').trim(),
     retentionDays: Number.isFinite(retention) ? Math.min(30, Math.max(0, retention)) : 3,
+    // On by default: the bucket is the off-server copy.
+    storageEnabled: parseBool(settings.DATABASE_BACKUP_STORAGE_ENABLED ?? 'true'),
+    storageRetentionDays: Number.isFinite(storageRetention) ? Math.min(365, Math.max(1, storageRetention)) : 30,
   };
 }
 
@@ -99,14 +116,21 @@ export function getTehranClock(now = new Date()): TehranClock {
   };
 }
 
+/** Telegram is a destination when it is switched on and has a group. */
+export function telegramTargetReady(config: TelegramBackupConfig): boolean {
+  return config.enabled && Boolean(config.groupId);
+}
+
 export function isTelegramBackupDue(
   config: TelegramBackupConfig,
   clock: TehranClock,
   lastSentDate: string | undefined,
   lastAttemptAt: string | undefined,
   now = new Date(),
+  storageReady = false,
 ): boolean {
-  if (!config.enabled || !config.groupId || lastSentDate === clock.date || clock.time < config.time) return false;
+  const anyTarget = telegramTargetReady(config) || (config.storageEnabled && storageReady);
+  if (!anyTarget || lastSentDate === clock.date || clock.time < config.time) return false;
   if (!lastAttemptAt) return true;
   const attempted = new Date(lastAttemptAt).getTime();
   return !Number.isFinite(attempted) || now.getTime() - attempted >= RETRY_DELAY_MS;
@@ -224,6 +248,24 @@ async function pruneLocalBackups(retentionDays: number, now = new Date()): Promi
   }
 }
 
+/** Backup dates sit in the file name: tamas-database-YYYY-MM-DD-HHMMSS.json.gz */
+export function storageBackupsToDelete(keys: Iterable<string>, retentionDays: number, now = new Date()): string[] {
+  const cutoff = new Date(now.getTime() - retentionDays * 86_400_000).toISOString().slice(0, 10);
+  const stale: string[] = [];
+  for (const key of keys) {
+    const date = /tamas-database-(\d{4}-\d{2}-\d{2})-/.exec(key)?.[1];
+    if (date && date < cutoff) stale.push(key);
+  }
+  return stale;
+}
+
+async function pruneStorageBackups(retentionDays: number, now = new Date()): Promise<void> {
+  const target = bucket();
+  if (!target) return;
+  const keys = await target.listKeys(STORAGE_BACKUP_PREFIX);
+  for (const key of storageBackupsToDelete(keys, retentionDays, now)) await target.delete(key);
+}
+
 export function isTelegramBackupRunning(): boolean {
   return backupRunning;
 }
@@ -240,8 +282,14 @@ export async function runTelegramBackup(options: { force?: boolean; now?: Date }
     const settings = await getAllSettings();
     const config = parseTelegramBackupConfig(settings);
     retentionDays = config.retentionDays;
-    if (!options.force && !config.enabled) throw new Error('بکاپ روزانه تلگرام غیرفعال است.');
-    if (!config.groupId) throw new Error('گروه مقصد بکاپ انتخاب نشده است.');
+    const target = bucket();
+    const toTelegram = options.force ? Boolean(config.groupId) && (config.enabled || !config.storageEnabled || !target) : telegramTargetReady(config);
+    const toStorage = config.storageEnabled && Boolean(target);
+    if (!toTelegram && !toStorage) {
+      throw new Error(config.storageEnabled && !target
+        ? 'نه گروه تلگرام برای بکاپ انتخاب شده و نه فضای ذخیره‌سازی ابری روی سرور تنظیم است.'
+        : 'هیچ مقصدی برای بکاپ فعال نیست؛ بکاپ تلگرام یا ذخیره در فضای ابری را روشن کنید.');
+    }
 
     await setBackupStatus({
       TELEGRAM_BACKUP_LAST_STATUS: 'running',
@@ -250,19 +298,52 @@ export async function runTelegramBackup(options: { force?: boolean; now?: Date }
     });
     const backup = await createDatabaseBackup(now);
     backupPath = backup.path;
-    const sent = await sendTelegramDocumentToGroup(
-      config.groupId,
-      backup.path,
-      backup.fileName,
-      `بکاپ روزانه تماس مارکت\n${backup.tableCount.toLocaleString('fa-IR')} جدول، ${backup.rowCount.toLocaleString('fa-IR')} رکورد\nSHA-256: ${backup.checksum.slice(0, 16)}…`,
-    );
+    const warnings: string[] = [];
+
+    // The bucket copy first: it does not depend on Telegram being reachable.
+    let storageKey: string | null = null;
+    if (toStorage && target) {
+      const key = `${STORAGE_BACKUP_PREFIX}${backup.fileName}`;
+      try {
+        await target.putFile(key, backup.path, backup.size, 'application/gzip');
+        storageKey = key;
+        await setBackupStatus({
+          DATABASE_BACKUP_STORAGE_LAST_KEY: key,
+          DATABASE_BACKUP_STORAGE_LAST_AT: new Date().toISOString(),
+          DATABASE_BACKUP_STORAGE_LAST_ERROR: '',
+        });
+        await pruneStorageBackups(config.storageRetentionDays, now).catch(() => undefined);
+      } catch (error) {
+        const message = `فضای ابری: ${error instanceof Error ? error.message : String(error)}`;
+        warnings.push(message);
+        await setBackupStatus({ DATABASE_BACKUP_STORAGE_LAST_ERROR: message.slice(0, 1000) });
+      }
+    }
+
+    let groupName: string | null = null;
+    if (toTelegram) {
+      try {
+        const sent = await sendTelegramDocumentToGroup(
+          config.groupId,
+          backup.path,
+          backup.fileName,
+          `بکاپ روزانه تماس مارکت\n${backup.tableCount.toLocaleString('fa-IR')} جدول، ${backup.rowCount.toLocaleString('fa-IR')} رکورد\nSHA-256: ${backup.checksum.slice(0, 16)}…${storageKey ? '\nنسخهٔ دوم در فضای ابری ذخیره شد.' : ''}`,
+        );
+        groupName = sent.groupName;
+      } catch (error) {
+        warnings.push(`تلگرام: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (!groupName && !storageKey) throw new Error(warnings.join('؛ ') || 'بکاپ به هیچ مقصدی ارسال نشد.');
+
     const sentAt = new Date().toISOString();
     const clock = getTehranClock(now);
     await setBackupStatus({
       TELEGRAM_BACKUP_LAST_STATUS: 'success',
       TELEGRAM_BACKUP_LAST_SENT_DATE: clock.date,
       TELEGRAM_BACKUP_LAST_SENT_AT: sentAt,
-      TELEGRAM_BACKUP_LAST_ERROR: '',
+      // A destination that failed while the other worked is still shown.
+      TELEGRAM_BACKUP_LAST_ERROR: warnings.join('؛ ').slice(0, 1000),
       TELEGRAM_BACKUP_LAST_FILE: backup.fileName,
       TELEGRAM_BACKUP_LAST_SIZE: String(backup.size),
       TELEGRAM_BACKUP_LAST_TABLE_COUNT: String(backup.tableCount),
@@ -276,8 +357,10 @@ export async function runTelegramBackup(options: { force?: boolean; now?: Date }
       checksum: backup.checksum,
       tableCount: backup.tableCount,
       rowCount: backup.rowCount,
-      groupName: sent.groupName,
+      groupName,
+      storageKey,
       sentAt,
+      warnings,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -304,6 +387,7 @@ export async function runScheduledTelegramBackup(now = new Date()): Promise<Tele
     settings.TELEGRAM_BACKUP_LAST_SENT_DATE,
     settings.TELEGRAM_BACKUP_LAST_ATTEMPT_AT,
     now,
+    Boolean(bucket()),
   )) return null;
   return runTelegramBackup({ now });
 }

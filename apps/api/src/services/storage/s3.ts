@@ -46,6 +46,14 @@ export class S3Bucket {
     await this.client.send(new PutObjectCommand({ Bucket: this.name, Key: key, Body: body, ContentType: contentType }));
   }
 
+  /** Streams a file from disk (large files never sit in memory). */
+  async putFile(key: string, path: string, size: number, contentType: string): Promise<void> {
+    const { createReadStream } = await import('node:fs');
+    await this.client.send(new PutObjectCommand({
+      Bucket: this.name, Key: key, Body: createReadStream(path), ContentLength: size, ContentType: contentType,
+    }));
+  }
+
   async get(key: string): Promise<{ stream: Readable; size: number; contentType: string; etag?: string; lastModified?: Date } | null> {
     try {
       const result = await this.client.send(new GetObjectCommand({ Bucket: this.name, Key: key }));
