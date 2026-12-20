@@ -189,8 +189,8 @@
 }
 .ca-manual-result:hover, .ca-manual-result:focus-visible { border-color: var(--a-brand); background: var(--a-surface-2, #f8fafc); }
 .ca-manual-intro { margin: 0; flex: 1 1 280px; }
-.ca-manual-kinds { border: 0; padding: 0; margin: 0; display: grid; gap: var(--ds-space-2, 8px); }
-.ca-manual-kind { display: flex; align-items: flex-start; gap: var(--ds-space-3, 12px); padding: 10px 12px; border: 1px solid var(--a-border); border-radius: var(--a-radius-inner, 10px); cursor: pointer; }
-.ca-manual-kind input { margin-top: 4px; }
+.ca-manual-kinds { border: 0; padding: 0; margin: 0; display: grid; gap: var(--ds-space-2); }
+.ca-manual-kind { display: flex; align-items: flex-start; gap: var(--ds-space-3); padding: 10px var(--ds-space-3); border: 1px solid var(--a-border); border-radius: var(--a-radius-inner, 10px); cursor: pointer; }
+.ca-manual-kind input { margin-top: var(--ds-space-1); }
 .ca-manual-kind > span { display: grid; gap: 2px; }
-.ca-manual-kind-badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.ca-manual-kind-badges { display: inline-flex; gap: var(--ds-space-1); flex-wrap: wrap; }
