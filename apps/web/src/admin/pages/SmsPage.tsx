@@ -129,6 +129,11 @@ function enabledKeyFor(def: SmsEventDef): string {
   return `sms_enabled_${def.key}`;
 }
 
+/** The sms.ir template used when a message falls back to sms.ir. */
+function smsIrKeyFor(def: SmsEventDef): string {
+  return `sms_smsir_template_${def.key}`;
+}
+
 function getInitialDrafts(): Record<string, string> {
   const initial: Record<string, string> = {};
   for (const def of ALL_EVENTS) {
@@ -143,6 +148,7 @@ export function SmsPage() {
 
   const [drafts, setDrafts] = useState<Record<string, string>>(getInitialDrafts);
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
+  const [smsIrIds, setSmsIrIds] = useState<Record<string, string>>({});
   const [testPhone, setTestPhone] = useState('');
   const [providerDraft, setProviderDraft] = useState<SmsProviderConfig>(EMPTY_PROVIDER_CONFIG);
   const [secretDrafts, setSecretDrafts] = useState({
@@ -172,13 +178,16 @@ export function SmsPage() {
     if (!all) return;
     const nextText: Record<string, string> = {};
     const nextToggles: Record<string, boolean> = {};
+    const nextSmsIr: Record<string, string> = {};
     for (const def of ALL_EVENTS) {
+      nextSmsIr[def.templateKey] = all[smsIrKeyFor(def)] ?? '';
       const serverVal = all[def.templateKey];
       nextText[def.templateKey] = serverVal && serverVal.trim() !== '' ? serverVal : def.placeholder;
       nextToggles[def.templateKey] = !FALSY.has((all[enabledKeyFor(def)] ?? '1').trim().toLowerCase());
     }
     setDrafts(nextText);
     setToggles(nextToggles);
+    setSmsIrIds(nextSmsIr);
   }, [settings.data]);
 
   const save = useMutation({
@@ -187,6 +196,7 @@ export function SmsPage() {
       for (const def of ALL_EVENTS) {
         payload[def.templateKey] = drafts[def.templateKey] ?? def.placeholder;
         payload[enabledKeyFor(def)] = toggles[def.templateKey] !== false ? '1' : '0';
+        if (def.key !== 'otp') payload[smsIrKeyFor(def)] = (smsIrIds[def.templateKey] ?? '').replace(/[^\d]/g, '');
       }
       return api.put<{ message: string }>('/admin/settings', payload);
     },
@@ -296,6 +306,25 @@ export function SmsPage() {
           disabled={!enabled}
           onChange={(e) => setDrafts((prev) => ({ ...prev, [def.templateKey]: e.target.value }))}
         />
+
+        {def.key !== 'otp' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="a-note" htmlFor={`smsir-${def.key}`}>شناسهٔ قالب sms.ir (برای ارسال از جایگزین دوم)</label>
+            <input
+              id={`smsir-${def.key}`}
+              className="a-input a-ltr w-28"
+              inputMode="numeric"
+              placeholder="مثلاً 383196"
+              value={smsIrIds[def.templateKey] ?? ''}
+              disabled={!enabled}
+              onChange={(e) => setSmsIrIds((prev) => ({ ...prev, [def.templateKey]: e.target.value.replace(/[^\d]/g, '') }))}
+            />
+            <span className="a-note">
+              متغیرهای قالب:{' '}
+              {(def.vars.length ? def.vars : ['name']).map((v) => <code key={v} className="sms-var" dir="ltr">#{v.toUpperCase()}#</code>)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-3">
           <span className="a-note">

@@ -30,6 +30,35 @@ type MelipayamakTemplate = { bodyId: string; values: string[] };
 type SmsTemplates = { melipayamak?: MelipayamakTemplate; smsir?: SmsIrTemplate };
 type SmsAttempt = { label: string; send: () => Promise<SmsTransportResult> };
 
+/**
+ * sms.ir templates are linked per message in the admin SMS page
+ * (`sms_smsir_template_<event>` holds the template id). Template variables
+ * are the site's variable names in capitals: {order_code} → #ORDER_CODE#.
+ * Templates whose text uses only some of the site's variables list them here,
+ * so sms.ir never receives a parameter the template does not have.
+ */
+export const SMSIR_TEMPLATE_PARAMS: Record<string, string[]> = {
+  order_new: ['NAME', 'ORDER_CODE'],
+  payment_paid: ['NAME', 'ORDER_CODE'],
+  user_approved: ['NAME'],
+};
+
+export function smsIrTemplateFor(
+  templateKey: string,
+  variables: Record<string, string>,
+  settings: Record<string, string>,
+): SmsIrTemplate | undefined {
+  const event = templateKey.replace(/^sms_template_/, '');
+  const templateId = settings[`sms_smsir_template_${event}`]?.trim();
+  if (!templateId || !/^\d+$/.test(templateId)) return undefined;
+  const values = new Map(Object.entries(variables).map(([key, value]) => [key.toUpperCase(), String(value ?? '')]));
+  const names = SMSIR_TEMPLATE_PARAMS[event] ?? [...values.keys()];
+  return {
+    templateId,
+    parameters: names.map((name) => ({ name, value: values.get(name) || '-' })),
+  };
+}
+
 function melipayamakInput(config: SmsRuntimeConfig, toPhone: string, text: string) {
   return {
     username: config.melipayamak.username,
@@ -284,6 +313,8 @@ export async function sendTemplatedSms(
       values: [variables.code ?? text],
     };
   }
+  const linked = isOtp ? undefined : smsIrTemplateFor(templateKey, variables, settings);
+  if (linked) templates.smsir = linked;
   if (isOtp && smsConfig.smsir.otpTemplateId) {
     templates.smsir = {
       templateId: smsConfig.smsir.otpTemplateId,
@@ -297,11 +328,11 @@ export async function sendTemplatedSms(
   return sendSms(toPhone, text, templates, smsConfig);
 }
 
-export function sendUserApprovedSms(toPhone: string): Promise<{ ok: boolean; error?: string }> {
+export function sendUserApprovedSms(toPhone: string, name?: string | null): Promise<{ ok: boolean; error?: string }> {
   return sendTemplatedSms(
     toPhone,
     'sms_template_user_approved',
-    {},
+    { name: name?.trim() || 'همکار' },
     'حساب کاربری شما در تماس مارکت تایید شد',
   );
 }

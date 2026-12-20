@@ -150,7 +150,7 @@ async function updateCustomer(action: UserAction, actor: TelegramUser): Promise<
     telegramActor: actorLabel(actor),
     userId: action.id,
   });
-  if (isActive) void sendUserApprovedSms(updated.phone).catch(() => undefined);
+  if (isActive) void sendUserApprovedSms(updated.phone, updated.name).catch(() => undefined);
   return `✅ مشتری <b>${escapeHtml([updated!.name, updated!.lastName].filter(Boolean).join(' ') || updated!.phone)}</b> ${isActive ? 'تأیید و فعال' : 'غیرفعال'} شد.`;
 }
 

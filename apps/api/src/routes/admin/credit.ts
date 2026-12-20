@@ -241,7 +241,7 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
     });
     if (accountApproved) {
       await logAction(actorId, 'update', 'user', user.phone, { isActive: true, reason: 'credit_manual_grant' });
-      void import('../../services/sms.js').then(({ sendUserApprovedSms }) => sendUserApprovedSms(user.phone))
+      void import('../../services/sms.js').then(({ sendUserApprovedSms }) => sendUserApprovedSms(user.phone, user.name))
         .then((result) => {
           if (!result.ok) req.log.error({ error: result.error, userId: user.id }, 'failed to send user approval sms');
         })

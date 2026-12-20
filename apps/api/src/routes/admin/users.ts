@@ -110,7 +110,7 @@ const routes: FastifyPluginAsync = async (app) => {
       }).catch((err) => req.log.error({ err }, 'failed to send Telegram user notification'));
     }
     if (body.isActive === true && current.isActive === false) {
-      void sendUserApprovedSms(updated.phone)
+      void sendUserApprovedSms(updated.phone, updated.name)
         .then((result) => {
           if (!result.ok) req.log.error({ error: result.error, userId: updated.id }, 'failed to send user approval sms');
         })
@@ -204,12 +204,12 @@ const routes: FastifyPluginAsync = async (app) => {
       .update(users)
       .set({ isActive, updatedAt: new Date() })
       .where(and(inArray(users.id, ids), eq(users.isActive, !isActive), isNull(users.deletedAt)))
-      .returning({ id: users.id, phone: users.phone });
+      .returning({ id: users.id, phone: users.phone, name: users.name });
 
     if (!isActive) await db.delete(sessions).where(inArray(sessions.userId, ids));
     if (isActive) {
       void Promise.allSettled(changed.map(async (user) => {
-        const result = await sendUserApprovedSms(user.phone);
+        const result = await sendUserApprovedSms(user.phone, user.name);
         if (!result.ok) req.log.error({ error: result.error, userId: user.id }, 'failed to send bulk user approval sms');
       }));
     }
