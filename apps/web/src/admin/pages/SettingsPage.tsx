@@ -7,6 +7,7 @@ import './settings-layout.css';
 import { PaymentMethodsSettings } from '../components/PaymentMethodsSettings';
 import { PaymentTermsSettings } from '../components/PaymentTermsSettings';
 import { FestivalSettings } from '../components/FestivalSettings';
+import { IsoMomentInput } from '../components/IsoMomentInput';
 import { AndroidReleaseSettings } from '../components/AndroidReleaseSettings';
 import { SupplierIntegrationSettings } from '../components/SupplierIntegrationSettings';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -577,8 +578,8 @@ export function SettingsPage() {
               <div className="a-field"><label className="a-label">حداقل سفارش (تومان)</label><input className="a-input a-ltr" type="number" value={customerDiscount.minOrderAmount} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, minOrderAmount: Number(event.target.value) })} /></div>
               <div className="a-field"><label className="a-label">سقف تخفیف (خالی = بدون سقف)</label><input className="a-input a-ltr" type="number" value={customerDiscount.maxDiscountAmount ?? ''} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, maxDiscountAmount: event.target.value ? Number(event.target.value) : null })} /></div>
               <div className="a-field"><label className="a-label">دفعات مجاز</label><input className="a-input a-ltr" type="number" min={1} value={customerDiscount.usageLimit} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, usageLimit: Number(event.target.value) })} /></div>
-              <div className="a-field"><label className="a-label">شروع اعتبار</label><input className="a-input a-ltr" type="datetime-local" value={customerDiscount.startsAt?.slice(0, 16) ?? ''} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, startsAt: event.target.value || null })} /></div>
-              <div className="a-field"><label className="a-label">پایان اعتبار</label><input className="a-input a-ltr" type="datetime-local" value={customerDiscount.endsAt?.slice(0, 16) ?? ''} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, endsAt: event.target.value || null })} /></div>
+              <IsoMomentInput id="discount-starts" label="شروع اعتبار (خالی = از همین حالا)" iso={customerDiscount.startsAt} defaultTime="00:00" onChange={(startsAt) => updateCustomerDiscount({ ...customerDiscount, startsAt })} />
+              <IsoMomentInput id="discount-ends" label="پایان اعتبار (خالی = بدون پایان)" iso={customerDiscount.endsAt} defaultTime="23:59" onChange={(endsAt) => updateCustomerDiscount({ ...customerDiscount, endsAt })} />
               <div className="a-field"><label className="a-label">قواعد</label><label className="a-note"><input type="checkbox" checked={customerDiscount.firstOrderOnly} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, firstOrderOnly: event.target.checked })} /> فقط سفارش اول</label><label className="a-note"><input type="checkbox" checked={customerDiscount.autoGenerate} onChange={(event) => updateCustomerDiscount({ ...customerDiscount, autoGenerate: event.target.checked })} /> ساخت خودکار برای مشتری</label></div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="a-btn a-btn--primary" onClick={() => save.mutate(form)}>ذخیره تنظیمات</button><button type="button" className="a-btn a-btn--secondary" onClick={async () => { try { await save.mutateAsync(form); const res = await api.post<{ message: string }>('/admin/discounts/generate'); toast.ok(res.message); } catch (err) { toast.error((err as Error).message); } }}>ساخت کد برای مشتریان فعلی</button></div>
