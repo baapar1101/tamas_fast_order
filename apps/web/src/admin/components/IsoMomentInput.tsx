@@ -25,7 +25,6 @@ export function IsoMomentInput({ id, label, iso, defaultTime, onChange }: {
     if (sameMoment(iso, reported.current)) return;
     reported.current = iso;
     setDraft(toDraft(iso));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iso]);
   return (
     <MomentInput
