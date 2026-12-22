@@ -11,6 +11,8 @@ import { api } from '../../lib/api';
 import { useDebounced } from '../../storefront/hooks';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState } from '../components/AdminState';
+import { OrderFullEditor } from '../components/OrderFullEditor';
+import { useAuth } from '../../store/auth';
 import './orders-page.css';
 
 interface OrdersResponse {
@@ -63,7 +65,8 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [detail, setDetail] = useState<OrderDTO | null>(null);
-  const [detailTab, setDetailTab] = useState<'info' | 'items'>('info');
+  const [detailTab, setDetailTab] = useState<'info' | 'items' | 'edit'>('info');
+  const isSeniorAdmin = useAuth((state) => state.isAdmin);
   const [note, setNote] = useState('');
   const [paymentInstructions, setPaymentInstructions] = useState('');
   const [editingItems, setEditingItems] = useState(false);
@@ -570,6 +573,17 @@ export function OrdersPage() {
                   {formatNumber(detail.items.length)}
                 </span>
               </button>
+              {isSeniorAdmin && detail.status !== 'cancelled' && (
+                <button
+                  type="button"
+                  className={`a-tab${detailTab === 'edit' ? ' a-tab--on' : ''}`}
+                  aria-pressed={detailTab === 'edit'}
+                  onClick={() => { setEditingItems(false); setDetailTab('edit'); }}
+                  title="ویرایش همهٔ اطلاعات فاکتور (فقط مدیر ارشد)"
+                >
+                  ویرایش کامل
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {detailTab === 'items' && !editingItems && (
@@ -598,6 +612,20 @@ export function OrdersPage() {
               </button>
             </div>
           </div>
+
+          {detailTab === 'edit' && isSeniorAdmin && (
+            <OrderFullEditor
+              key={`${detail.id}:${detail.updatedAt}`}
+              order={detail}
+              onCancel={() => setDetailTab('info')}
+              onSaved={(order) => {
+                setDetail(order);
+                setItemDrafts(order.items.map((item) => ({ ...item })));
+                setDetailTab('info');
+                refresh();
+              }}
+            />
+          )}
 
           {detailTab === 'info' && (
             <div className="space-y-4">

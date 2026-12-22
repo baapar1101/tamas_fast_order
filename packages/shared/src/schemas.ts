@@ -313,6 +313,30 @@ export const orderPatchSchema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
+/**
+ * A senior admin's full edit of a placed order: customer details, lines
+ * (with optional price overrides), discount and payment method. Stock,
+ * totals, the payment plan and a wallet payment follow the change.
+ */
+export const orderAdminEditSchema = z.object({
+  customerName: z.string().trim().min(1, 'نام خریدار را وارد کنید.').max(300),
+  phone: phoneSchema,
+  storeName: z.string().trim().max(200).nullable().optional(),
+  address: z.string().trim().max(1000),
+  note: z.string().trim().max(5000).nullable().optional(),
+  discountAmount: z.coerce.number().int().min(0).max(100_000_000_000).default(0),
+  items: z.array(orderItemInputSchema.extend({
+    /** Unit price override (toman); omitted keeps the line's price, or the catalogue price for a new line. */
+    price: z.coerce.number().int().min(0).max(100_000_000_000).optional(),
+  })).min(1, 'سفارش باید حداقل یک قلم داشته باشد').max(200),
+  payment: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('keep') }),
+    z.object({ mode: z.literal('plan'), planId: z.string().trim().min(1).max(100) }),
+    z.object({ mode: z.literal('method'), method: z.string().trim().min(1).max(100) }),
+  ]).default({ mode: 'keep' }),
+});
+export type OrderAdminEdit = z.infer<typeof orderAdminEditSchema>;
+
 /* ------------------------------------------------------------------ *
  * Admin: users, settings, sync
  * ------------------------------------------------------------------ */

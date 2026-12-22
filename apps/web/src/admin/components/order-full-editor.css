@@ -1,0 +1,52 @@
+/* Admin → Orders → «ویرایش کامل»: the senior admin's full invoice editor. */
+.ofe { display: grid; gap: var(--ds-space-3); }
+.ofe-intro { margin: 0; line-height: 1.8; }
+.ofe-section { display: grid; gap: var(--ds-space-3); }
+.ofe-grid { display: grid; gap: var(--ds-space-3); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ofe-wide { grid-column: 1 / -1; }
+.ofe-lines { display: grid; gap: var(--ds-space-2); }
+.ofe-line {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 5.5rem minmax(8.5rem, 1.3fr) auto auto;
+  align-items: end;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--a-border);
+  border-radius: var(--a-radius-inner, 10px);
+}
+.ofe-line__title { grid-column: 1 / -1; display: grid; gap: 2px; min-width: 0; }
+.ofe-line__title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ofe-line__field { display: grid; gap: var(--ds-space-1); }
+.ofe-line__sum { align-self: center; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ofe-search { max-width: 28rem; }
+.ofe-options { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ds-space-1); max-height: 16rem; overflow-y: auto; }
+.ofe-option {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--a-border);
+  border-radius: var(--a-radius-inner, 10px);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ofe-option:hover, .ofe-option:focus-visible { border-color: var(--a-brand); }
+.ofe-discount { max-width: 16rem; }
+.ofe-pay { display: grid; gap: var(--ds-space-2); }
+.ofe-pay__option, .ofe-pay__radio { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+.ofe-pay__option { padding: var(--ds-space-2) var(--ds-space-3); border: 1px solid var(--a-border); border-radius: var(--a-radius-inner, 10px); }
+.ofe-pay__select { max-width: 16rem; }
+.ofe-plans { display: grid; gap: var(--ds-space-2); width: 100%; }
+.ofe-plan { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--ds-space-2); }
+.ofe-plan__amount { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ofe-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-3); }
+.ofe-summary > div { display: grid; gap: var(--ds-space-1); }
+.ofe-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+
+@media (max-width: 760px) {
+  .ofe-grid, .ofe-summary { grid-template-columns: minmax(0, 1fr); }
+  .ofe-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

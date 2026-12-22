@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
-import type { OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
+import type { OrderAdminEdit, OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
 import { orderInSettlementGroup } from './settlement-groups.js';
 import {
   WAREHOUSE_LABELS,
@@ -17,12 +17,13 @@ import {
   weeklyCreditAllowed,
 } from '@tamas/shared';
 import { db } from '../db/client.js';
-import { discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users, yaldaWalletRedemptions } from '../db/schema.js';
+import { creditCheques, discountCodes, discountRedemptions, inventoryReservations, orderItems, orderPaymentInstructions, orders, products, users, yaldaWalletRedemptions } from '../db/schema.js';
 import { badRequest, conflict, notFound, profileIncomplete } from '../lib/errors.js';
 import { invalidateCatalog } from './catalog.js';
 import { missingProfileFields, type UserRow } from './auth.js';
 import { upsertOrderPayment } from './payments.js';
-import { payWalletOrder } from './wallet.js';
+import { applyWalletTransaction, payWalletOrder } from './wallet.js';
+import { quoteCartPaymentTerms } from './cart-quote.js';
 import { getSetting } from './settings.js';
 import { getFestivalState } from './festival.js';
 import { getFlashSaleConfig } from './flash-sale.js';
@@ -555,6 +556,177 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
   return created;
 }
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type ProductRow = typeof products.$inferSelect;
+type ReservationRow = typeof inventoryReservations.$inferSelect;
+
+/**
+ * Moves an order's stock from its previous lines to the desired ones: what
+ * the old lines held goes back, the new lines take from the warehouses, and
+ * the reservation ledger is rewritten (reserved for a new order, committed
+ * once confirmed). Throws when a warehouse does not have enough.
+ */
+async function rebalanceOrderStock(
+  tx: Tx,
+  order: OrderRow,
+  previousItems: OrderItemRow[],
+  previousReservations: ReservationRow[],
+  desired: Iterable<{ productId: string; warehouse: Warehouse; qty: number }>,
+  productById: Map<string, ProductRow>,
+): Promise<void> {
+  const orderId = order.id;
+  type Need = { product: typeof products.$inferSelect; kerman: number; tehran: number; site: number };
+  const inventoryNeeds = (lines: Array<{ productId: string; warehouse: Warehouse; qty: number }>) => {
+    const needs = new Map<number, Need>();
+    const add = (product: typeof products.$inferSelect, warehouse: Warehouse, qty: number) => {
+      const need = needs.get(product.id) ?? { product, kerman: 0, tehran: 0, site: 0 };
+      need[warehouse] += qty;
+      needs.set(product.id, need);
+    };
+    for (const line of lines) {
+      const product = productById.get(line.productId);
+      if (!product) throw badRequest(`محصول «${line.productId}» پیدا نشد.`);
+      if (product.type === 'bundle' && (product.bundleItems?.length ?? 0) > 0) {
+        for (const bundleItem of product.bundleItems) {
+          const component = productById.get(bundleItem.productId);
+          if (!component) throw badRequest(`جزء «${bundleItem.productId}» از سبد پیدا نشد.`);
+          add(component, line.warehouse, line.qty * bundleItem.qty);
+        }
+      } else {
+        add(product, line.warehouse, line.qty);
+      }
+    }
+    return needs;
+  };
+
+  const beforeNeeds = inventoryNeeds(previousItems);
+  const afterNeeds = inventoryNeeds([...desired]);
+  const beforePhysical = new Map<number, InventoryQuantities>();
+  for (const reservation of previousReservations) {
+    const quantities = beforePhysical.get(reservation.productId) ?? { kerman: 0, tehran: 0, site: 0 };
+    quantities[reservation.warehouse] += reservation.quantity;
+    beforePhysical.set(reservation.productId, quantities);
+  }
+  // Compatibility for an order created before the reservation ledger existed.
+  if (previousReservations.length === 0) {
+    for (const [productId, need] of beforeNeeds) {
+      const splitStock = need.product.kermanStock + need.product.tehranStock > 0;
+      beforePhysical.set(productId, splitStock
+        ? { kerman: need.kerman, tehran: need.tehran, site: need.site }
+        : { kerman: 0, tehran: 0, site: need.kerman + need.tehran + need.site });
+    }
+  }
+
+  const affectedProductIds = new Set([...beforePhysical.keys(), ...afterNeeds.keys()]);
+  const nextReservations: Array<typeof inventoryReservations.$inferInsert> = [];
+  const reservationStatus = order.status === 'new' ? 'reserved' as const : 'committed' as const;
+  const now = new Date();
+  for (const productDbId of affectedProductIds) {
+    const before = beforePhysical.get(productDbId) ?? { kerman: 0, tehran: 0, site: 0 };
+    const after = afterNeeds.get(productDbId);
+    const product = after?.product ?? [...productById.values()].find((row) => row.id === productDbId);
+    if (!product) throw conflict('یکی از کالاهای رزروشده دیگر در انبار پیدا نشد.');
+    const restoredLevels = {
+      kermanStock: product.kermanStock + before.kerman,
+      tehranStock: product.tehranStock + before.tehran,
+      stock: product.stock + before.site,
+    };
+    const requested: InventoryQuantities = {
+      kerman: after?.kerman ?? 0,
+      tehran: after?.tehran ?? 0,
+      site: after?.site ?? 0,
+    };
+    const { allocation } = allocateInventory(restoredLevels, requested);
+    const available: InventoryQuantities = {
+      kerman: restoredLevels.kermanStock,
+      tehran: restoredLevels.tehranStock,
+      site: restoredLevels.stock,
+    };
+    for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
+      if (allocation[warehouse] > available[warehouse]) {
+        throw conflict(
+          `موجودی «${product.title}» در ${WAREHOUSE_LABELS[warehouse]} فقط ${available[warehouse]} عدد است.`,
+          { productId: product.productId, available: available[warehouse] },
+        );
+      }
+    }
+    const nextKerman = restoredLevels.kermanStock - allocation.kerman;
+    const nextTehran = restoredLevels.tehranStock - allocation.tehran;
+    const usesSplitStock = restoredLevels.kermanStock + restoredLevels.tehranStock > 0;
+    await tx
+      .update(products)
+      .set({
+        kermanStock: nextKerman,
+        tehranStock: nextTehran,
+        stock: usesSplitStock ? nextKerman + nextTehran : restoredLevels.stock - allocation.site,
+        updatedAt: now,
+      })
+      .where(eq(products.id, productDbId));
+
+    for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
+      if (allocation[warehouse] <= 0) continue;
+      nextReservations.push({
+        orderId,
+        productId: productDbId,
+        warehouse,
+        quantity: allocation[warehouse],
+        status: reservationStatus,
+        committedAt: reservationStatus === 'committed' ? now : null,
+      });
+    }
+  }
+
+  await tx.delete(inventoryReservations).where(eq(inventoryReservations.orderId, orderId));
+  if (nextReservations.length > 0) await tx.insert(inventoryReservations).values(nextReservations);
+}
+
+/**
+ * Locks and loads every product an order edit touches: the old and new lines,
+ * bundle components, and products still holding stock for the order.
+ */
+async function loadOrderEditProducts(
+  tx: Tx,
+  previousItems: OrderItemRow[],
+  previousReservations: ReservationRow[],
+  desiredProductIds: string[],
+): Promise<Map<string, ProductRow>> {
+  const requestedProductIds = [...new Set([
+    ...previousItems.map((item) => item.productId),
+    ...desiredProductIds,
+  ])];
+  const productRows = await tx
+    .select()
+    .from(products)
+    .where(inArray(products.productId, requestedProductIds))
+    .for('update');
+  const productById = new Map(productRows.map((product) => [product.productId, product]));
+
+  const componentIds = new Set<string>();
+  for (const product of productRows) {
+    if (product.type !== 'bundle') continue;
+    for (const item of product.bundleItems ?? []) componentIds.add(item.productId);
+  }
+  const missingComponentIds = [...componentIds].filter((id) => !productById.has(id));
+  if (missingComponentIds.length > 0) {
+    const components = await tx
+      .select()
+      .from(products)
+      .where(inArray(products.productId, missingComponentIds))
+      .for('update');
+    for (const product of components) productById.set(product.productId, product);
+  }
+  const knownProductDbIds = new Set([...productById.values()].map((product) => product.id));
+  const missingReservedProductDbIds = [...new Set(previousReservations.map((row) => row.productId))]
+    .filter((id) => !knownProductDbIds.has(id));
+  if (missingReservedProductDbIds.length > 0) {
+    const reservedProducts = await tx.select().from(products)
+      .where(inArray(products.id, missingReservedProductDbIds))
+      .for('update');
+    for (const product of reservedProducts) productById.set(product.productId, product);
+  }
+  return productById;
+}
+
 export async function replaceOrderItems(orderId: number, input: OrderItemsReplace): Promise<{
   order: OrderDTO;
   previousTotal: number;
@@ -608,40 +780,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       else desired.set(key, { productId: item.productId, warehouse: item.warehouse, qty: item.qty });
     }
 
-    const requestedProductIds = [...new Set([
-      ...previousItems.map((item) => item.productId),
-      ...[...desired.values()].map((item) => item.productId),
-    ])];
-    const productRows = await tx
-      .select()
-      .from(products)
-      .where(inArray(products.productId, requestedProductIds))
-      .for('update');
-    const productById = new Map(productRows.map((product) => [product.productId, product]));
-
-    const componentIds = new Set<string>();
-    for (const product of productRows) {
-      if (product.type !== 'bundle') continue;
-      for (const item of product.bundleItems ?? []) componentIds.add(item.productId);
-    }
-    const missingComponentIds = [...componentIds].filter((id) => !productById.has(id));
-    if (missingComponentIds.length > 0) {
-      const components = await tx
-        .select()
-        .from(products)
-        .where(inArray(products.productId, missingComponentIds))
-        .for('update');
-      for (const product of components) productById.set(product.productId, product);
-    }
-    const knownProductDbIds = new Set([...productById.values()].map((product) => product.id));
-    const missingReservedProductDbIds = [...new Set(previousReservations.map((row) => row.productId))]
-      .filter((id) => !knownProductDbIds.has(id));
-    if (missingReservedProductDbIds.length > 0) {
-      const reservedProducts = await tx.select().from(products)
-        .where(inArray(products.id, missingReservedProductDbIds))
-        .for('update');
-      for (const product of reservedProducts) productById.set(product.productId, product);
-    }
+    const productById = await loadOrderEditProducts(tx, previousItems, previousReservations, [...desired.values()].map((item) => item.productId));
 
     const previousByKey = new Map<string, OrderItemRow>();
     const previousQtyByKey = new Map<string, number>();
@@ -694,109 +833,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       }
     }
 
-    type Need = { product: typeof products.$inferSelect; kerman: number; tehran: number; site: number };
-    const inventoryNeeds = (lines: Array<{ productId: string; warehouse: Warehouse; qty: number }>) => {
-      const needs = new Map<number, Need>();
-      const add = (product: typeof products.$inferSelect, warehouse: Warehouse, qty: number) => {
-        const need = needs.get(product.id) ?? { product, kerman: 0, tehran: 0, site: 0 };
-        need[warehouse] += qty;
-        needs.set(product.id, need);
-      };
-      for (const line of lines) {
-        const product = productById.get(line.productId);
-        if (!product) throw badRequest(`محصول «${line.productId}» پیدا نشد.`);
-        if (product.type === 'bundle' && (product.bundleItems?.length ?? 0) > 0) {
-          for (const bundleItem of product.bundleItems) {
-            const component = productById.get(bundleItem.productId);
-            if (!component) throw badRequest(`جزء «${bundleItem.productId}» از سبد پیدا نشد.`);
-            add(component, line.warehouse, line.qty * bundleItem.qty);
-          }
-        } else {
-          add(product, line.warehouse, line.qty);
-        }
-      }
-      return needs;
-    };
-
-    const beforeNeeds = inventoryNeeds(previousItems);
-    const afterNeeds = inventoryNeeds([...desired.values()]);
-    const beforePhysical = new Map<number, InventoryQuantities>();
-    for (const reservation of previousReservations) {
-      const quantities = beforePhysical.get(reservation.productId) ?? { kerman: 0, tehran: 0, site: 0 };
-      quantities[reservation.warehouse] += reservation.quantity;
-      beforePhysical.set(reservation.productId, quantities);
-    }
-    // Compatibility for an order created before the reservation ledger existed.
-    if (previousReservations.length === 0) {
-      for (const [productId, need] of beforeNeeds) {
-        const splitStock = need.product.kermanStock + need.product.tehranStock > 0;
-        beforePhysical.set(productId, splitStock
-          ? { kerman: need.kerman, tehran: need.tehran, site: need.site }
-          : { kerman: 0, tehran: 0, site: need.kerman + need.tehran + need.site });
-      }
-    }
-
-    const affectedProductIds = new Set([...beforePhysical.keys(), ...afterNeeds.keys()]);
-    const nextReservations: Array<typeof inventoryReservations.$inferInsert> = [];
-    const reservationStatus = order.status === 'new' ? 'reserved' as const : 'committed' as const;
-    const now = new Date();
-    for (const productDbId of affectedProductIds) {
-      const before = beforePhysical.get(productDbId) ?? { kerman: 0, tehran: 0, site: 0 };
-      const after = afterNeeds.get(productDbId);
-      const product = after?.product ?? [...productById.values()].find((row) => row.id === productDbId);
-      if (!product) throw conflict('یکی از کالاهای رزروشده دیگر در انبار پیدا نشد.');
-      const restoredLevels = {
-        kermanStock: product.kermanStock + before.kerman,
-        tehranStock: product.tehranStock + before.tehran,
-        stock: product.stock + before.site,
-      };
-      const requested: InventoryQuantities = {
-        kerman: after?.kerman ?? 0,
-        tehran: after?.tehran ?? 0,
-        site: after?.site ?? 0,
-      };
-      const { allocation } = allocateInventory(restoredLevels, requested);
-      const available: InventoryQuantities = {
-        kerman: restoredLevels.kermanStock,
-        tehran: restoredLevels.tehranStock,
-        site: restoredLevels.stock,
-      };
-      for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
-        if (allocation[warehouse] > available[warehouse]) {
-          throw conflict(
-            `موجودی «${product.title}» در ${WAREHOUSE_LABELS[warehouse]} فقط ${available[warehouse]} عدد است.`,
-            { productId: product.productId, available: available[warehouse] },
-          );
-        }
-      }
-      const nextKerman = restoredLevels.kermanStock - allocation.kerman;
-      const nextTehran = restoredLevels.tehranStock - allocation.tehran;
-      const usesSplitStock = restoredLevels.kermanStock + restoredLevels.tehranStock > 0;
-      await tx
-        .update(products)
-        .set({
-          kermanStock: nextKerman,
-          tehranStock: nextTehran,
-          stock: usesSplitStock ? nextKerman + nextTehran : restoredLevels.stock - allocation.site,
-          updatedAt: now,
-        })
-        .where(eq(products.id, productDbId));
-
-      for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
-        if (allocation[warehouse] <= 0) continue;
-        nextReservations.push({
-          orderId,
-          productId: productDbId,
-          warehouse,
-          quantity: allocation[warehouse],
-          status: reservationStatus,
-          committedAt: reservationStatus === 'committed' ? now : null,
-        });
-      }
-    }
-
-    await tx.delete(inventoryReservations).where(eq(inventoryReservations.orderId, orderId));
-    if (nextReservations.length > 0) await tx.insert(inventoryReservations).values(nextReservations);
+    await rebalanceOrderStock(tx, order, previousItems, previousReservations, desired.values(), productById);
 
     const subtotal = replacementRows.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
     const discountedSubtotal = Math.max(0, subtotal - order.discountAmount);
@@ -831,6 +868,181 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     '✏️ اقلام سفارش تغییر کرد',
     `اقلام سفارش ${result.order.orderCode} به‌روزرسانی شد. مبلغ جدید: ${result.order.total.toLocaleString('fa-IR')} تومان.`,
   )).catch((err) => console.error('[Customer Telegram] order.items_changed failed:', err));
+  return result;
+}
+
+export interface AdminOrderEditResult {
+  order: OrderDTO;
+  previous: { total: number; paymentMethod: string | null; planLabel: string | null; items: Array<{ productId: string; warehouse: Warehouse; qty: number; price: number }> };
+  /** Things the admin should know: a paid order whose amount moved, registered cheques, a wallet adjustment. */
+  warnings: string[];
+}
+
+/**
+ * A senior admin's full edit of a placed order (see `orderAdminEditSchema`).
+ * Unlike `replaceOrderItems` it also works on paid and later-stage orders,
+ * takes price overrides, edits the customer details and discount, and can
+ * switch the payment method. In one transaction: stock moves between the old
+ * and new lines, totals and the payment plan are recalculated, a wallet
+ * payment is topped up or refunded by the difference, and the 10-minute
+ * payment deadline is cleared (staff now handle the invoice).
+ */
+export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): Promise<AdminOrderEditResult> {
+  const desired = new Map<string, { productId: string; warehouse: Warehouse; qty: number; price?: number }>();
+  for (const item of input.items) {
+    const key = `${item.productId}::${item.warehouse}`;
+    const current = desired.get(key);
+    if (current) {
+      current.qty += item.qty;
+      if (item.price != null) current.price = item.price;
+    } else desired.set(key, { productId: item.productId, warehouse: item.warehouse, qty: item.qty, ...(item.price != null ? { price: item.price } : {}) });
+  }
+  // A new payment plan is quoted for the new lines, as checkout would.
+  const quote = input.payment.mode === 'plan'
+    ? await quoteCartPaymentTerms([...desired.values()].map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })))
+    : null;
+
+  const result = await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders)
+      .where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).for('update').limit(1);
+    if (!order) throw notFound('سفارش پیدا نشد.');
+    if (order.status === 'cancelled') throw conflict('سفارش لغوشده قابل ویرایش نیست.');
+    if (await orderInSettlementGroup(tx, order.id)) {
+      throw conflict('این فاکتور در سبد رزرو تسویهٔ تجمیعی است؛ اول آن را از سبد خارج یا سبد را ببندید.');
+    }
+    const walletPaid = order.paymentMethod === 'wallet' && order.paymentStatus === 'paid' && order.userId != null;
+    if (order.paymentMethod === 'wallet') {
+      const [creditUsed] = await tx.select({ orderId: yaldaWalletRedemptions.orderId }).from(yaldaWalletRedemptions)
+        .where(eq(yaldaWalletRedemptions.orderId, orderId)).limit(1);
+      if (creditUsed) throw conflict('سفارشی که با اعتبار یلدا پرداخت شده قابل ویرایش نیست.');
+      if (input.payment.mode !== 'keep') throw conflict('روش پرداخت سفارش کیف پولی قابل تغییر نیست؛ آن را لغو و سفارش تازه ثبت کنید.');
+    }
+    if (input.payment.mode === 'method' && input.payment.method === 'wallet') {
+      throw badRequest('پرداخت از کیف پول را نمی‌توان برای سفارش ثبت‌شده انتخاب کرد.');
+    }
+
+    const previousItems = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId)).for('update');
+    const previousReservations = await tx.select().from(inventoryReservations)
+      .where(and(eq(inventoryReservations.orderId, orderId), inArray(inventoryReservations.status, ['reserved', 'committed'])))
+      .for('update');
+    const productById = await loadOrderEditProducts(tx, previousItems, previousReservations, [...desired.values()].map((item) => item.productId));
+
+    const previousByKey = new Map(previousItems.map((item) => [`${item.productId}::${item.warehouse}`, item]));
+    const replacementRows: Array<typeof orderItems.$inferInsert & { qty: number; price: number }> = [];
+    for (const [key, line] of desired) {
+      const product = productById.get(line.productId);
+      if (!product) throw badRequest(`محصول «${line.productId}» پیدا نشد.`);
+      const previous = previousByKey.get(key);
+      if (!previous && product.deletedAt) throw conflict(`محصول «${product.title}» حذف شده و قابل افزودن نیست.`);
+      replacementRows.push({
+        orderId,
+        productId: product.productId,
+        sku: previous?.sku ?? product.sku,
+        title: previous?.title ?? product.title,
+        color: previous?.color ?? product.color,
+        price: line.price ?? previous?.price ?? warehouseUnitPrice(product.price, product, line.warehouse),
+        costPrice: previous?.costPrice ?? product.costPrice,
+        qty: line.qty,
+        warehouse: line.warehouse,
+        campaignPoints: previous?.campaignPoints ?? 0,
+        yaldaNonMobile: previous?.yaldaNonMobile ?? false,
+      });
+    }
+
+    await rebalanceOrderStock(tx, order, previousItems, previousReservations, desired.values(), productById);
+
+    const subtotal = replacementRows.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const discountAmount = Math.min(input.discountAmount, subtotal);
+    const discountedSubtotal = subtotal - discountAmount;
+    let paymentPlan: PaymentPlanQuote | null = order.paymentPlan ?? null;
+    let paymentMethod = order.paymentMethod;
+    if (input.payment.mode === 'keep') {
+      paymentPlan = paymentPlan ? repricePaymentPlan(paymentPlan, discountedSubtotal) : null;
+    } else if (input.payment.mode === 'plan') {
+      const selected = quote ? selectPaymentPlan(quote, input.payment.planId) : null;
+      if (!selected) throw badRequest('این شرایط پرداخت برای اقلام جدید فاکتور فعال نیست.');
+      paymentPlan = repricePaymentPlan(selected, discountedSubtotal);
+      if (paymentPlan.kind === 'cheque') {
+        const plan = paymentPlan;
+        paymentPlan = {
+          ...plan,
+          schedule: plan.schedule.map((item, index) => {
+            const dueDate = planChequeDueDate(order.createdAt, index, plan);
+            return { ...item, dueDate, dueLabel: formatPersianDueDate(dueDate) };
+          }),
+        };
+      }
+      paymentMethod = paymentPlan.id;
+    } else {
+      paymentPlan = null;
+      paymentMethod = input.payment.method;
+    }
+    const total = paymentPlan?.finalAmount ?? discountedSubtotal;
+    if (!Number.isSafeInteger(total) || total < 0) throw badRequest('مبلغ نهایی سفارش معتبر نیست.');
+
+    const warnings: string[] = [];
+    const difference = total - order.total;
+    if (walletPaid && difference !== 0) {
+      const stamp = `${Date.now()}`;
+      await applyWalletTransaction(tx, {
+        userId: order.userId!,
+        direction: difference > 0 ? 'debit' : 'credit',
+        type: difference > 0 ? 'purchase' : 'refund',
+        amount: Math.abs(difference),
+        orderId: order.id,
+        description: difference > 0 ? `مابه‌التفاوت ویرایش سفارش ${order.orderCode}` : `بازگشت مابه‌التفاوت ویرایش سفارش ${order.orderCode}`,
+        idempotencyKey: `order-edit:${order.id}:${stamp}`,
+      });
+      warnings.push(difference > 0
+        ? `${Math.abs(difference).toLocaleString('fa-IR')} تومان از کیف پول مشتری کسر شد.`
+        : `${Math.abs(difference).toLocaleString('fa-IR')} تومان به کیف پول مشتری برگشت.`);
+    } else if (order.paymentStatus === 'paid' && difference !== 0) {
+      warnings.push(difference > 0
+        ? `سفارش پرداخت‌شده است و ${difference.toLocaleString('fa-IR')} تومان گران‌تر شد؛ مابه‌التفاوت را از مشتری بگیرید.`
+        : `سفارش پرداخت‌شده است و ${Math.abs(difference).toLocaleString('fa-IR')} تومان ارزان‌تر شد؛ مابه‌التفاوت را به مشتری برگردانید.`);
+    }
+    const [chequeRow] = await tx.select({ id: creditCheques.id }).from(creditCheques).where(eq(creditCheques.orderId, order.id)).limit(1);
+    if (chequeRow && difference !== 0) warnings.push('برای این سفارش چک ثبت شده است؛ مبلغ چک‌ها را با برنامهٔ جدید تطبیق دهید.');
+
+    await tx.delete(orderItems).where(eq(orderItems.orderId, orderId));
+    const inserted = await tx.insert(orderItems).values(replacementRows).returning();
+    const [updated] = await tx.update(orders).set({
+      customerName: input.customerName,
+      phone: input.phone,
+      storeName: input.storeName?.trim() || null,
+      address: input.address,
+      note: input.note?.trim() || null,
+      discountAmount,
+      subtotal,
+      total,
+      quantity: replacementRows.reduce((sum, item) => sum + item.qty, 0),
+      paymentPlan,
+      paymentMethod,
+      paymentDueAt: null,
+      updatedAt: new Date(),
+    }).where(eq(orders.id, orderId)).returning();
+    if (!updated) throw notFound('سفارش پیدا نشد.');
+    await upsertOrderPayment(tx, updated.id, updated.userId ?? null, total, updated.paymentStatus, walletPaid ? 'wallet' : undefined);
+    const [instruction] = await tx.select().from(orderPaymentInstructions).where(eq(orderPaymentInstructions.orderId, orderId)).limit(1);
+
+    return {
+      order: toOrderDTO(updated, inserted, instruction ?? null),
+      previous: {
+        total: order.total,
+        paymentMethod: order.paymentMethod,
+        planLabel: order.paymentPlan?.label ?? null,
+        items: previousItems.map((item) => ({ productId: item.productId, warehouse: item.warehouse, qty: item.qty, price: item.price })),
+      },
+      warnings,
+    };
+  });
+  invalidateCatalog();
+  void import('./customer-messaging.js').then(({ sendCustomerNotification }) => sendCustomerNotification(
+    result.order.userId,
+    'order.items_changed',
+    '✏️ سفارش شما ویرایش شد',
+    `سفارش ${result.order.orderCode} توسط تماس مارکت به‌روزرسانی شد. مبلغ جدید: ${result.order.total.toLocaleString('fa-IR')} تومان.`,
+  )).catch((err) => console.error('[Customer Telegram] order edit notice failed:', err));
   return result;
 }
 

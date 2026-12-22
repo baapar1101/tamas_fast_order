@@ -1,14 +1,15 @@
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import * as xlsx from '@e965/xlsx';
 import { z } from 'zod';
 import type { OrderDTO } from '@tamas/shared';
-import { ORDER_STATUSES, ORDER_STATUS_LABELS, orderItemsReplaceSchema, orderPatchSchema, orderPaymentDueAt } from '@tamas/shared';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, orderAdminEditSchema, orderItemsReplaceSchema, orderPatchSchema, orderPaymentDueAt } from '@tamas/shared';
 import { db } from '../../db/client.js';
 import { orderItems, orderPaymentInstructions, orders, products, users } from '../../db/schema.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, forbidden, notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
-import { replaceOrderItems, toOrderDTO } from '../../services/orders.js';
+import { editOrderAsAdmin, replaceOrderItems, toOrderDTO } from '../../services/orders.js';
+import { quoteCartPaymentTerms } from '../../services/cart-quote.js';
 import { transitionOrderStatus, transitionOrdersStatus } from '../../services/order-inventory.js';
 import { upsertOrderPayment } from '../../services/payments.js';
 import { logAction } from '../../services/audit.js';
@@ -286,6 +287,59 @@ const routes: FastifyPluginAsync = async (app) => {
     ]);
     if (!row) throw notFound('سفارش پیدا نشد.');
     return { ok: true, order: toAdminOrderDTO(row, items, instructionRows[0]) };
+  });
+
+  /** Senior admins only (role «admin»): operators keep the narrower item editor. */
+  const requireSeniorAdmin = (req: FastifyRequest) => {
+    if (req.currentUser?.role !== 'admin') throw forbidden('ویرایش کامل فاکتور فقط برای مدیر ارشد مجاز است.');
+  };
+
+  /** Payment plans the new lines would get at checkout, for the full editor's payment picker. */
+  app.post('/admin/orders/:id/payment-options', async (req) => {
+    requireSeniorAdmin(req);
+    const body = z.object({ items: orderAdminEditSchema.shape.items }).parse(req.body);
+    const quote = await quoteCartPaymentTerms(body.items.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })));
+    return {
+      ok: true,
+      audience: quote.audience,
+      message: quote.message ?? null,
+      plans: quote.plans.map((plan) => ({ id: plan.id, label: plan.label, kind: plan.kind, finalAmount: plan.finalAmount, description: plan.description })),
+    };
+  });
+
+  app.put('/admin/orders/:id/full', async (req) => {
+    requireSeniorAdmin(req);
+    const id = z.coerce.number().int().positive().parse((req.params as { id: string }).id);
+    const body = orderAdminEditSchema.parse(req.body);
+    const result = await editOrderAsAdmin(id, body);
+    await logAction(req.currentUser!.id, 'admin-edit', 'order', result.order.orderCode, {
+      previous: result.previous,
+      next: {
+        total: result.order.total,
+        paymentMethod: result.order.paymentMethod,
+        planLabel: result.order.paymentPlan?.label ?? null,
+        customerName: result.order.customerName,
+        phone: result.order.phone,
+        discountAmount: result.order.discountAmount,
+        items: result.order.items.map((item) => ({ productId: item.productId, warehouse: item.warehouse, qty: item.qty, price: item.price })),
+      },
+      warnings: result.warnings,
+    });
+    const { sendTelegramNotification } = await import('../../services/telegram.js');
+    void sendTelegramNotification('order.items_changed', {
+      title: '🛠 ویرایش کامل فاکتور توسط مدیر ارشد',
+      fields: [
+        { label: 'شماره سفارش', value: result.order.orderCode },
+        { label: 'ویرایش‌کننده', value: [req.currentUser!.name, req.currentUser!.lastName].filter(Boolean).join(' ') || req.currentUser!.phone },
+        { label: 'مبلغ قبلی', value: `${result.previous.total.toLocaleString('fa-IR')} تومان` },
+        { label: 'مبلغ جدید', value: `${result.order.total.toLocaleString('fa-IR')} تومان` },
+        { label: 'روش پرداخت', value: result.order.paymentPlan?.label ?? result.order.paymentMethod ?? '—' },
+      ],
+    }).catch((err) => req.log.error({ err }, 'failed to send Telegram order edit notification'));
+    const items = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
+    const [row] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+    const [instruction] = await db.select().from(orderPaymentInstructions).where(eq(orderPaymentInstructions.orderId, id)).limit(1);
+    return { ok: true, order: toAdminOrderDTO(row!, items, instruction), warnings: result.warnings };
   });
 
   /** Minimal one-column workbook used by Sepidar: customer header, then one SKU per unit. */
