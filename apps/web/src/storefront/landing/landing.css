@@ -28,6 +28,10 @@
 @keyframes lp-marquee { to { transform: translate3d(50%, 0, 0); } }
 @keyframes lp-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes lp-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes lp-rise { from { transform: translate3d(0, 1.25rem, 0); } to { transform: none; } }
+@keyframes lp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(.35rem); } }
+@keyframes lp-float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-.75rem) rotate(2deg); } }
+@keyframes lp-twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
 @layer components {
   .lp-page {
@@ -158,6 +162,33 @@
   }
   .lp-pulse { animation: lp-pulse 2.6s ease-in-out infinite; }
 
+  /* Hero copy settles into place; transform only, so it never hides the first paint. */
+  .lp-rise { animation: lp-rise .9s cubic-bezier(.16, 1, .3, 1) both; }
+  .lp-bob { animation: lp-bob 1.6s ease-in-out infinite; }
+  .lp-float { animation: lp-float 7s ease-in-out infinite; }
+
+  /* Endless strips fade out at both edges. */
+  .lp-strip {
+    mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  }
+
+  /* Yalda: a long winter night with a rising moon. */
+  .lp-yalda {
+    background:
+      radial-gradient(ellipse 90% 60% at 50% 110%, #86213b 0%, transparent 65%),
+      radial-gradient(ellipse 60% 40% at 80% 0%, #3a0f1c 0%, transparent 70%),
+      #17050a;
+  }
+  .lp-moon {
+    border-radius: 999px;
+    background: radial-gradient(circle at 36% 34%, #fff7e6 0%, #f6dcae 42%, #e0a95c 78%, #b97834 100%);
+    box-shadow: 0 0 80px 10px rgb(246 210 150 / 35%);
+  }
+  .lp-moon-glow {
+    background: radial-gradient(closest-side, rgb(246 210 150 / 45%), transparent);
+  }
+  .lp-star { animation: lp-twinkle 3.2s ease-in-out infinite; }
+
   .lp-hide-scrollbar { scrollbar-width: none; }
   .lp-hide-scrollbar::-webkit-scrollbar { display: none; }
 }
@@ -171,4 +202,5 @@
   }
   .lp-marquee { overflow-x: auto; }
   .lp-tilt { transform: none !important; }
+  .lp-rise { transform: none !important; }
 }
