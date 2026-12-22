@@ -2,9 +2,10 @@ import { Suspense, lazy } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { parseLandingConfig } from '@tamas/shared';
 import { useBootstrap } from '../hooks';
+import { retryImport } from '../../lib/retryImport';
 import { SHOP_PATH, hasCatalogParams } from './shopLinks';
 
-const loadLanding = () => import('./LandingPage');
+const loadLanding = () => retryImport(() => import('./LandingPage'));
 const LandingPage = lazy(() => loadLanding().then((module) => ({ default: module.LandingPage })));
 
 // Opening the site on the home address: fetch the landing alongside the app

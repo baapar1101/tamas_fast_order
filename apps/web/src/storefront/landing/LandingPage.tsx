@@ -26,9 +26,10 @@ import { CinematicProvider, ScrollProgressBar, useMotionMode, useSectionProgress
 import { SlideLink, SlidePicture, WholesaleButton } from './parts';
 import { SHOP_PATH, shopSearchHref } from './shopLinks';
 import { LandingHeader } from './LandingHeader';
+import { retryImport } from '../../lib/retryImport';
 import landingCss from './landing.css?inline';
 
-const loadSections = () => import('./LandingSections');
+const loadSections = () => retryImport(() => import('./LandingSections'));
 const LandingSections = lazy(loadSections);
 // Start fetching the sections below the hero as soon as the landing itself runs.
 if (typeof window !== 'undefined' && window.location.pathname === '/') void loadSections();

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { scrollPageToTop } from './lib/scroll';
+import { retryImport } from './lib/retryImport';
 import { SvgSprite } from './components/Icon';
 import { TableExcelExportManager } from './components/TableExcelExportManager';
 import { useAuth } from './store/auth';
@@ -20,7 +21,7 @@ import './storefront/customer-responsive.css';
  * The admin panel is a lazy chunk. A shopper on a phone never downloads the
  * tables, editors and charts that only a manager needs.
  */
-const AdminApp = lazy(() => import('./admin/AdminApp'));
+const AdminApp = lazy(() => retryImport(() => import('./admin/AdminApp')));
 
 /*
  * Only the home page and the quick-buy catalog are in the first download.
@@ -29,7 +30,7 @@ const AdminApp = lazy(() => import('./admin/AdminApp'));
  * the credit dashboard before it can show anything.
  */
 const page = <K extends string>(load: () => Promise<Record<K, ComponentType<any>>>, name: K) =>
-  lazy(() => load().then((module) => ({ default: module[name] })));
+  lazy(() => retryImport(load).then((module) => ({ default: module[name] })));
 const FlashSalePage = page(() => import('./storefront/landing/FlashSalePage'), 'FlashSalePage');
 const PointsCampaignPage = page(() => import('./storefront/landing/PointsCampaignPage'), 'PointsCampaignPage');
 const PriceListsPage = page(() => import('./storefront/landing/PriceListsPage'), 'PriceListsPage');
