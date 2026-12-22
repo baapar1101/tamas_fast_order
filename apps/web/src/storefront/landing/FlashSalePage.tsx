@@ -9,7 +9,7 @@ import { AuthDialog } from '../AuthDialog';
 import { StoreFooter } from '../StoreFooter';
 import { MobileAppNavigation } from '../MobileAppNavigation';
 import { SALE_PRODUCTS_ID, useFlashSale } from '../flashSale';
-import { LandingHeader } from './LandingPage';
+import { LandingHeader } from './LandingHeader';
 import { SaleCard, SaleCountdown, SaleStatusBadge, isSoldOut, saleItemsInOrder } from './FlashSaleSection';
 import { SHOP_PATH } from './shopLinks';
 import landingCss from './landing.css?inline';

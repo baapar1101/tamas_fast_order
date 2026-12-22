@@ -383,3 +383,8 @@
     height: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Placeholder while a page's code chunk loads (see App.tsx). */
+.page-chunk-loading {
+  min-height: 100vh;
+}

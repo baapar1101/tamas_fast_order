@@ -95,6 +95,9 @@ export default defineConfig({
             // chunks import each other in a cycle.
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('/scheduler/')) return 'react';
             if (id.includes('@tanstack')) return 'query';
+            // Only the animated home page uses Motion; the catalog and the
+            // other pages never download it.
+            if (/[\\/]node_modules[\\/](?:framer-motion|motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion';
             return 'vendor';
           }
           return undefined;

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { scrollPageToTop } from './lib/scroll';
 import { SvgSprite } from './components/Icon';
@@ -6,25 +6,10 @@ import { TableExcelExportManager } from './components/TableExcelExportManager';
 import { useAuth } from './store/auth';
 import { StorefrontPage } from './storefront/StorefrontPage';
 import { HomeRoute } from './storefront/landing/HomeRoute';
-import { FlashSalePage } from './storefront/landing/FlashSalePage';
 import { DailySaleDock } from './storefront/DailySaleDock';
 import { CartPriceSync } from './storefront/cartPrices';
-import { PointsCampaignPage } from './storefront/landing/PointsCampaignPage';
-import { PriceListsPage } from './storefront/landing/PriceListsPage';
-import { ProductPage } from './storefront/ProductPage';
-import { TermsPage } from './storefront/TermsPage';
 import { YaldaOnlyGate } from './storefront/YaldaOnlyGate';
-import { OrdersPage } from './storefront/OrdersPage';
-import { WalletPage } from './storefront/WalletPage';
-import { CheckoutPage } from './storefront/CheckoutPage';
-import { CreditPage } from './storefront/CreditPage';
-import { AccountLayout } from './storefront/AccountLayout';
-import { TelegramPage } from './storefront/TelegramPage';
-import { DocumentRequestsPage } from './storefront/DocumentRequestsPage';
-import { ReservationsPage } from './storefront/ReservationsPage';
-
-import { PaymentResultPage } from './storefront/PaymentResultPage';
-import { PayConnectPage, PayReturnPage, PaySiteGate } from './storefront/PaySitePages';
+import { PaySiteGate } from './storefront/PaySitePages';
 import { captureAttribution } from './lib/attribution';
 import { useRouteRobots } from './lib/seo';
 import { TelegramConnectPrompt } from './storefront/TelegramConnectPrompt';
@@ -36,6 +21,36 @@ import './storefront/customer-responsive.css';
  * tables, editors and charts that only a manager needs.
  */
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+
+/*
+ * Only the home page and the quick-buy catalog are in the first download.
+ * Every other page is its own chunk, fetched when it is opened, so a phone
+ * opening the site does not download and run checkout, the account pages or
+ * the credit dashboard before it can show anything.
+ */
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType<any>>>, name: K) =>
+  lazy(() => load().then((module) => ({ default: module[name] })));
+const FlashSalePage = page(() => import('./storefront/landing/FlashSalePage'), 'FlashSalePage');
+const PointsCampaignPage = page(() => import('./storefront/landing/PointsCampaignPage'), 'PointsCampaignPage');
+const PriceListsPage = page(() => import('./storefront/landing/PriceListsPage'), 'PriceListsPage');
+const ProductPage = page(() => import('./storefront/ProductPage'), 'ProductPage');
+const TermsPage = page(() => import('./storefront/TermsPage'), 'TermsPage');
+const CheckoutPage = page(() => import('./storefront/CheckoutPage'), 'CheckoutPage');
+const AccountLayout = page(() => import('./storefront/AccountLayout'), 'AccountLayout');
+const OrdersPage = page(() => import('./storefront/OrdersPage'), 'OrdersPage');
+const WalletPage = page(() => import('./storefront/WalletPage'), 'WalletPage');
+const CreditPage = page(() => import('./storefront/CreditPage'), 'CreditPage');
+const TelegramPage = page(() => import('./storefront/TelegramPage'), 'TelegramPage');
+const DocumentRequestsPage = page(() => import('./storefront/DocumentRequestsPage'), 'DocumentRequestsPage');
+const ReservationsPage = page(() => import('./storefront/ReservationsPage'), 'ReservationsPage');
+const PaymentResultPage = page(() => import('./storefront/PaymentResultPage'), 'PaymentResultPage');
+const PayConnectPage = page(() => import('./storefront/PaySitePages'), 'PayConnectPage');
+const PayReturnPage = page(() => import('./storefront/PaySitePages'), 'PayReturnPage');
+
+/** Shown for the moment a page's chunk is on its way. */
+function PageLoading() {
+  return <div className="page-chunk-loading" role="status" aria-busy="true" aria-label="در حال بارگذاری" />;
+}
 
 function LegacyAccountRedirect({ target }: { target: string }) {
   const location = useLocation();
@@ -100,6 +115,7 @@ export function App() {
       <TelegramConnectPrompt />
       <FunnelTracker />
       <YaldaOnlyGate>
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/shop" element={<StorefrontPage />} />
@@ -137,6 +153,7 @@ export function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       </YaldaOnlyGate>
       <DailySaleDock />
       <CartPriceSync />

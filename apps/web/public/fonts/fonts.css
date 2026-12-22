@@ -1,56 +1,56 @@
-/* Tamas Market Persian UI font: user-supplied IRANYekan family. */
+/* Tamas Market Persian UI font: user-supplied IRANYekan family (woff2 first; woff for old browsers). */
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanThin.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanThin.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanThin.woff") format("woff");
   font-weight: 100;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanLight.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanLight.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanLight.woff") format("woff");
   font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanRegular.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanRegular.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanRegular.woff") format("woff");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanMedium.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanMedium.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanMedium.woff") format("woff");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanBold.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanBold.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanBold.woff") format("woff");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanExtraBold.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanExtraBold.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanExtraBold.woff") format("woff");
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanBlack.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanBlack.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanBlack.woff") format("woff");
   font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IRANYekan";
-  src: url("./IRANYekan/IRANYekanExtraBlack.woff") format("woff");
+  src: url("/fonts/IRANYekan/IRANYekanExtraBlack.woff2") format("woff2"), url("/fonts/IRANYekan/IRANYekanExtraBlack.woff") format("woff");
   font-weight: 950;
   font-style: normal;
   font-display: swap;

@@ -11,7 +11,7 @@ import { useInjectedStyles } from '../../components/ui/useInjectedStyles';
 import { AuthDialog } from '../AuthDialog';
 import { StoreFooter } from '../StoreFooter';
 import { MobileAppNavigation } from '../MobileAppNavigation';
-import { LandingHeader } from './LandingPage';
+import { LandingHeader } from './LandingHeader';
 import { SHOP_PATH } from './shopLinks';
 import landingCss from './landing.css?inline';
 

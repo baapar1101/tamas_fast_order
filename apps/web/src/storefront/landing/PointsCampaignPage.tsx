@@ -14,7 +14,7 @@ import { StoreFooter } from '../StoreFooter';
 import { MobileAppNavigation } from '../MobileAppNavigation';
 import { POINTS_CAMPAIGN_PATH, useLivePointsCampaign, usePointsCampaign, YALDA_PATH } from '../pointsCampaign';
 import { pad } from '../flashSale';
-import { LandingHeader } from './LandingPage';
+import { LandingHeader } from './LandingHeader';
 import { SHOP_PATH } from './shopLinks';
 import landingCss from './landing.css?inline';
 import './yalda.css';

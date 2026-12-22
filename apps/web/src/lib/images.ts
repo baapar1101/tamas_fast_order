@@ -7,6 +7,24 @@ export function resolveImageUrl(value: string | null | undefined, fallback = '/l
   return `/uploads/${clean.replace(/^\/+/, '')}`;
 }
 
+/**
+ * The 320px thumbnail the upload service stores next to each uploaded image
+ * (`<name>_thumb.webp`), or null for anything else (external links, logos).
+ */
+export function uploadThumbUrl(url: string): string | null {
+  const match = /^(\/uploads\/(?!private\/).+?)(?<!_thumb)\.webp$/.exec(url);
+  return match ? `${match[1]}_thumb.webp` : null;
+}
+
+/**
+ * `srcSet` for an uploaded image: the thumbnail where it is enough, the full
+ * image otherwise; the browser picks by the shown size and screen density.
+ */
+export function uploadSrcSet(url: string): string | undefined {
+  const thumb = uploadThumbUrl(url);
+  return thumb ? `${thumb} 320w, ${url} 1200w` : undefined;
+}
+
 export function useImageFallback(event: SyntheticEvent<HTMLImageElement>, fallback = '/logo.png'): void {
   const image = event.currentTarget;
   if (image.dataset.fallbackApplied === '1') return;
