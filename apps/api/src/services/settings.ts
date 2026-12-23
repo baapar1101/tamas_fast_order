@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import { settings } from '../db/schema.js';
 import { TtlCache } from '../lib/cache.js';
 import { publicSettings } from '../lib/public-settings.js';
+import { KERMAN_PRICE_RULE_SETTING_KEY, setKermanPriceRule } from '@tamas/shared';
 
 const cache = new TtlCache<Record<string, string>>(30_000, 4);
 
@@ -106,6 +107,17 @@ export async function setSettings(values: Record<string, string>): Promise<void>
     });
   }
   cache.clear();
+  if (KERMAN_PRICE_RULE_SETTING_KEY in values) setKermanPriceRule(values[KERMAN_PRICE_RULE_SETTING_KEY]);
+}
+
+/**
+ * Applies the configured Kerman price rule to this process (prices are
+ * computed synchronously by `warehouseUnitPrice`). Settings are cached for
+ * 30 s, so this is cheap; call it before pricing an order or a quote, and
+ * the scheduler refreshes it for changes made on another replica.
+ */
+export async function syncKermanPriceRule(): Promise<void> {
+  setKermanPriceRule(await getSetting(KERMAN_PRICE_RULE_SETTING_KEY));
 }
 
 export async function deleteSetting(key: string): Promise<void> {

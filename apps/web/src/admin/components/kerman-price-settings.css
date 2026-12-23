@@ -1,0 +1,6 @@
+/* Settings → «قیمت انبار کرمان». */
+.kps { display: grid; gap: var(--ds-space-4); }
+.kps-grid { display: grid; gap: var(--ds-space-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.kps-examples { display: grid; gap: var(--ds-space-2); max-width: 36rem; }
+.kps-table td, .kps-table th { font-variant-numeric: tabular-nums; }
+.kps-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }

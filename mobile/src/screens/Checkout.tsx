@@ -582,6 +582,11 @@ export function OrderScreen({ route, navigation }: ScreenProps<"Order">) {
             undefined
           }
         />
+        {o.editedAt && o.status !== "cancelled" && (
+          <Notice
+            text={`فاکتور نهایی: این سفارش در ${date(o.editedAt)} توسط تماس مارکت اصلاح شد و اقلام و مبلغ آن نسخهٔ نهایی است.`}
+          />
+        )}
         {o.status === "new" && o.paymentStatus === "unpaid" && o.paymentDueAt && (
           <Notice
             text={`مهلت پرداخت این فاکتور تا ساعت ${clock(o.paymentDueAt)} است. اگر تا آن زمان پرداخت نکنید یا رسید واریز یا چک را ثبت نکنید، فاکتور خودکار لغو می‌شود و کالا به موجودی برمی‌گردد.`}

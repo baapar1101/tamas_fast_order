@@ -6,7 +6,7 @@ import { waitForImages } from '../../lib/images';
 import './proforma.css';
 
 const paymentStatusLabel = (status: OrderDTO['paymentStatus']) => {
-  if (status === 'paid') return 'پرداخت‌شده';
+  if (status === 'paid') return 'تسویه‌شده';
   if (status === 'pending') return 'در انتظار پرداخت';
   return 'پرداخت‌نشده';
 };
@@ -39,8 +39,8 @@ export function ProformaDocument({ order }: { order: OrderDTO }) {
       <header className="proforma-head">
         <div className="proforma-brand">
           <img src="/logo.png" alt="تماس مارکت" />
+          {/* The logo is the «تماس مارکت» wordmark, so the name is not written again. */}
           <div>
-            <strong>تماس مارکت</strong>
             <span>مرجع تخصصی فروش عمده کالای دیجیتال</span>
           </div>
         </div>

@@ -24,7 +24,7 @@ import { missingProfileFields, type UserRow } from './auth.js';
 import { upsertOrderPayment } from './payments.js';
 import { applyWalletTransaction, payWalletOrder } from './wallet.js';
 import { quoteCartPaymentTerms } from './cart-quote.js';
-import { getSetting } from './settings.js';
+import { getSetting, syncKermanPriceRule } from './settings.js';
 import { getFestivalState } from './festival.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
@@ -77,6 +77,7 @@ export function toOrderDTO(row: OrderRow, items: OrderItemRow[], instruction?: P
     } : null,
     note: row.note,
     paymentDueAt: row.status === 'new' && row.paymentStatus === 'unpaid' ? row.paymentDueAt?.toISOString() ?? null : null,
+    editedAt: row.editedAt?.toISOString() ?? null,
     acquisitionSource: row.acquisitionSource,
     acquisitionMedium: row.acquisitionMedium,
     acquisitionCampaign: row.acquisitionCampaign,
@@ -128,6 +129,7 @@ function stockIn(row: typeof products.$inferSelect, warehouse: Warehouse): numbe
  * last unit cannot both win.
  */
 export async function createOrder(user: UserRow, input: OrderCreate): Promise<OrderDTO> {
+  await syncKermanPriceRule();
   const missing = missingProfileFields(user);
   if (missing.length > 0) throw profileIncomplete(missing);
 
@@ -732,6 +734,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
   previousTotal: number;
   previousItems: OrderItemRow[];
 }> {
+  await syncKermanPriceRule();
   const [campaignConfig, paymentTermsConfig] = await Promise.all([getPointsCampaignConfig(), getPaymentTermsConfig()]);
   const result = await db.transaction(async (tx) => {
     const [order] = await tx
@@ -849,7 +852,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     const inserted = await tx.insert(orderItems).values(replacementRows).returning();
     const [updated] = await tx
       .update(orders)
-      .set({ subtotal, total, paymentPlan, quantity, updatedAt: new Date() })
+      .set({ subtotal, total, paymentPlan, quantity, editedAt: new Date(), paymentDueAt: null, updatedAt: new Date() })
       .where(eq(orders.id, orderId))
       .returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');
@@ -879,7 +882,7 @@ export interface AdminOrderEditResult {
 }
 
 /**
- * A senior admin's full edit of a placed order (see `orderAdminEditSchema`).
+ * A staff member's (order manager's) full edit of a placed order (see `orderAdminEditSchema`).
  * Unlike `replaceOrderItems` it also works on paid and later-stage orders,
  * takes price overrides, edits the customer details and discount, and can
  * switch the payment method. In one transaction: stock moves between the old
@@ -888,6 +891,7 @@ export interface AdminOrderEditResult {
  * payment deadline is cleared (staff now handle the invoice).
  */
 export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): Promise<AdminOrderEditResult> {
+  await syncKermanPriceRule();
   const desired = new Map<string, { productId: string; warehouse: Warehouse; qty: number; price?: number }>();
   for (const item of input.items) {
     const key = `${item.productId}::${item.warehouse}`;
@@ -1019,6 +1023,7 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
       paymentPlan,
       paymentMethod,
       paymentDueAt: null,
+      editedAt: new Date(),
       updatedAt: new Date(),
     }).where(eq(orders.id, orderId)).returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');

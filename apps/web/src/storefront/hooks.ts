@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import type { BrandDTO, CatalogQuery, CategoryDTO, ColorDTO, ProductGroupDTO } from '@tamas/shared';
+import { KERMAN_PRICE_RULE_SETTING_KEY, setKermanPriceRule } from '@tamas/shared';
 import { api } from '../lib/api';
 
 export interface BootstrapData {
@@ -29,14 +30,20 @@ declare global {
   }
 }
 
+/** Kerman prices follow the admin's rule; apply it before anything prices a product. */
+function withKermanRule(data: BootstrapData): BootstrapData {
+  setKermanPriceRule(data.settings?.[KERMAN_PRICE_RULE_SETTING_KEY]);
+  return data;
+}
+
 async function fetchBootstrap(): Promise<BootstrapData> {
   const early = window.__tamasBootstrap;
   if (early) {
     window.__tamasBootstrap = undefined;
     const data = await early;
-    if (data?.ok && Array.isArray(data.categories)) return data;
+    if (data?.ok && Array.isArray(data.categories)) return withKermanRule(data);
   }
-  return api.get<BootstrapData>('/catalog/bootstrap');
+  return withKermanRule(await api.get<BootstrapData>('/catalog/bootstrap'));
 }
 
 export function useBootstrap() {

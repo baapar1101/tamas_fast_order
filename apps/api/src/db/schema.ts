@@ -698,6 +698,8 @@ export const orders = pgTable(
     note: text('note'),
     /** Unpaid invoices are cancelled at this time unless the customer takes a payment step (cleared then). */
     paymentDueAt: timestamp('payment_due_at', { withTimezone: true }),
+    /** When staff last corrected the order (items, prices, payment); the customer sees it as the final invoice. */
+    editedAt: timestamp('edited_at', { withTimezone: true }),
     acquisitionSource: varchar('acquisition_source', { length: 120 }),
     acquisitionMedium: varchar('acquisition_medium', { length: 120 }),
     acquisitionCampaign: varchar('acquisition_campaign', { length: 200 }),

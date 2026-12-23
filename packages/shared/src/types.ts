@@ -247,6 +247,8 @@ export interface OrderDTO {
   note: string | null;
   /** When an unpaid invoice is cancelled unless the customer takes a payment step (see order-payment-window.ts). */
   paymentDueAt?: string | null;
+  /** When Tamas Market staff last corrected this order; shown to the customer as the final invoice. */
+  editedAt?: string | null;
   acquisitionSource?: string | null;
   acquisitionMedium?: string | null;
   acquisitionCampaign?: string | null;

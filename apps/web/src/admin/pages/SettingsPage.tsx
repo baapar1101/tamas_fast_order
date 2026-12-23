@@ -7,6 +7,7 @@ import './settings-layout.css';
 import { PaymentMethodsSettings } from '../components/PaymentMethodsSettings';
 import { PaymentTermsSettings } from '../components/PaymentTermsSettings';
 import { FestivalSettings } from '../components/FestivalSettings';
+import { KermanPriceSettings } from '../components/KermanPriceSettings';
 import { IsoMomentInput } from '../components/IsoMomentInput';
 import { AndroidReleaseSettings } from '../components/AndroidReleaseSettings';
 import { SupplierIntegrationSettings } from '../components/SupplierIntegrationSettings';
@@ -14,6 +15,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState, TableState } from '../components/AdminState';
 import {
   CUSTOMER_DISCOUNT_SETTING_KEY,
+  KERMAN_PRICE_RULE_SETTING_KEY,
   PAYMENT_ROUTING_SETTING_KEY,
   PAYMENT_TERMS_SETTING_KEY,
   parseCustomerDiscountConfig,
@@ -187,7 +189,7 @@ const KNOWN_SETTINGS = [
   { key: 'store_address', label: 'آدرس فروشگاه', textarea: true },
 ] as const;
 
-type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'android-app' | 'tools' | 'logs';
+type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'kerman-price' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'android-app' | 'tools' | 'logs';
 
 const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: string; hint: string }[] }[] = [
   {
@@ -203,6 +205,7 @@ const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: stri
     tabs: [
       { id: 'payment', label: 'روش‌های پرداخت', hint: 'درگاه، کارت‌به‌کارت و چک' },
       { id: 'payment-terms', label: 'شرایط پرداخت کالا', hint: 'نقد، چک و طرح‌های جشنواره' },
+      { id: 'kerman-price', label: 'قیمت انبار کرمان', hint: 'فرمول قیمت کرمان نسبت به تهران' },
       { id: 'financial-automation', label: 'تخفیف و مسیریابی مالی', hint: 'کد تخفیف و حساب‌های واریز' },
       { id: 'wallet', label: 'کیف پول', hint: 'سقف شارژ و پرداخت با موجودی' },
     ],
@@ -380,6 +383,7 @@ export function SettingsPage() {
     PAYMENT_TERMS_SETTING_KEY,
     CUSTOMER_DISCOUNT_SETTING_KEY,
     PAYMENT_ROUTING_SETTING_KEY,
+    KERMAN_PRICE_RULE_SETTING_KEY,
     'WALLET_ENABLED',
     'WALLET_ORDER_PAYMENT_ENABLED',
     'WALLET_MIN_TOPUP',
@@ -559,6 +563,15 @@ export function SettingsPage() {
           categories={categories.data?.categories ?? []}
           brands={brands.data?.brands ?? []}
           onChange={(newValue) => setForm((current) => ({ ...current, [PAYMENT_TERMS_SETTING_KEY]: newValue }))}
+          onSave={() => save.mutate(form)}
+          isSaving={save.isPending}
+        />
+      )}
+
+      {activeTab === 'kerman-price' && (
+        <KermanPriceSettings
+          value={form[KERMAN_PRICE_RULE_SETTING_KEY]}
+          onChange={(newValue) => setForm((current) => ({ ...current, [KERMAN_PRICE_RULE_SETTING_KEY]: newValue }))}
           onSave={() => save.mutate(form)}
           isSaving={save.isPending}
         />

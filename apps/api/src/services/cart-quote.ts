@@ -3,6 +3,7 @@ import { paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuo
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
+import { syncKermanPriceRule } from './settings.js';
 import { getPaymentTermsConfig, isTehranMobileCash, lineWarehouse, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
@@ -65,6 +66,7 @@ export function creditSplitFor(
  * so the cash-only Black Friday rule and the category audiences apply alike.
  */
 export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<CartPaymentQuote> {
+  await syncKermanPriceRule();
   const ids = [...new Set(items.map((item) => item.productId))];
   const rows = await db.select({
     productId: products.productId,

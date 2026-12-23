@@ -314,7 +314,7 @@ export const orderPatchSchema = z.object({
 });
 
 /**
- * A senior admin's full edit of a placed order: customer details, lines
+ * A staff member's (order managers') full edit of a placed order: customer details, lines
  * (with optional price overrides), discount and payment method. Stock,
  * totals, the payment plan and a wallet payment follow the change.
  */

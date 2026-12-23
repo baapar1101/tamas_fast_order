@@ -325,7 +325,7 @@ export function scheduleAmount(row: { amount: number | null; percent: number | n
 }
 
 const PAYMENT_STATUS_LABELS: Record<OrderDTO['paymentStatus'], string> = {
-  paid: 'پرداخت‌شده ✅',
+  paid: 'تسویه‌شده ✅',
   unpaid: 'پرداخت‌نشده',
   pending: 'در انتظار تأیید پرداخت',
 };

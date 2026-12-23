@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { PaymentDeadline, paymentWindowOpen } from './PaymentDeadline';
 
 const PAYMENT_STATUS: Record<OrderDTO['paymentStatus'], { label: string; tone: string }> = {
-  paid: { label: 'پرداخت‌شده', tone: 'success' },
+  paid: { label: 'تسویه‌شده', tone: 'success' },
   pending: { label: 'در انتظار تأیید پرداخت', tone: 'warn' },
   unpaid: { label: 'پرداخت‌نشده', tone: 'danger' },
 };

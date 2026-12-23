@@ -18,6 +18,7 @@ import { checkAllSupplierChannels } from './services/suppliers.js';
 import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
 import { pruneFunnelEvents, runFunnelAutomation } from './services/funnel.js';
 import { expireUnpaidOrders } from './services/order-payment-window.js';
+import { syncKermanPriceRule } from './services/settings.js';
 
 /**
  * Background work: the periodic Sheets pass plus the small housekeeping jobs.
@@ -45,6 +46,11 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   };
   timers.push(setTimeout(() => void rankSms(), 120_000));
   timers.push(setInterval(() => void rankSms(), 10 * 60 * 1000));
+
+  // Kerman prices follow the admin's rule; pick up a change saved on another replica.
+  const kermanRule = () => void syncKermanPriceRule().catch((err) => log.warn({ err }, 'kerman price rule sync failed'));
+  kermanRule();
+  timers.push(setInterval(kermanRule, 30_000));
 
   // Reservation baskets: cancel the ones past their deadline, then pay back closed ones on their refund date.
   const settlements = async () => {

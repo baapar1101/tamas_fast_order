@@ -12,7 +12,7 @@ import {
   splitJalaliDate,
   toAsciiDigits,
 } from '@tamas/shared';
-import { Modal } from '../components/Modal';
+import { AuthScreen } from './AuthScreen';
 import { PrivateUploadField } from '../components/PrivateUploadField';
 import { useToast } from '../components/Toast';
 import { ApiRequestError, api } from '../lib/api';
@@ -285,6 +285,30 @@ export function AuthDialog({ open, initialStep = 'phone', onClose, onOpenCredit,
     }
   }, [code, phone, applyLogin, toast, onReady, onClose]);
 
+  // Android Chrome: read the login code from the SMS itself (WebOTP), even when
+  // the phone filed the message under spam or unknown senders. The SMS ends
+  // with «@tamasmarket.com #code» for this (see the API's OTP text).
+  const [autoCode, setAutoCode] = useState(false);
+  useEffect(() => {
+    if (step !== 'code' || typeof window === 'undefined' || !('OTPCredential' in window)) return undefined;
+    const controller = new AbortController();
+    navigator.credentials
+      .get({ otp: { transport: ['sms'] }, signal: controller.signal } as CredentialRequestOptions)
+      .then((credential) => {
+        const received = (credential as (Credential & { code?: string }) | null)?.code;
+        if (!received) return;
+        setCode(toAsciiDigits(received).replace(/\D/g, ''));
+        setAutoCode(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [step]);
+  useEffect(() => {
+    if (!autoCode) return;
+    setAutoCode(false);
+    void verify();
+  }, [autoCode, verify]);
+
   const loginWithPassword = useCallback(async () => {
     if (!password) {
       setError('رمز عبور را وارد کنید.');
@@ -419,7 +443,7 @@ export function AuthDialog({ open, initialStep = 'phone', onClose, onOpenCredit,
               : 'حساب کاربری';
 
   return (
-    <Modal open={open} title={title} onClose={onClose} busy={busy}>
+    <AuthScreen open={open} title={title} onClose={onClose} busy={busy}>
       {error && (
         <div className="alert error" style={{ marginBottom: 14 }}>
           {error}
@@ -764,6 +788,6 @@ export function AuthDialog({ open, initialStep = 'phone', onClose, onOpenCredit,
           </button>
         </div>
       )}
-    </Modal>
+    </AuthScreen>
   );
 }

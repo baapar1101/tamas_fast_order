@@ -30,7 +30,7 @@
 }
 
 .proforma-brand { display: flex; align-items: center; gap: 12px; }
-.proforma-brand img { width: 78px; height: 44px; object-fit: contain; }
+.proforma-brand img { width: 124px; height: 46px; object-fit: contain; }
 .proforma-brand div { display: flex; flex-direction: column; }
 .proforma-brand strong { color: #087f8c; font-size: 17px; font-weight: 900; }
 .proforma-brand span { color: #64748b; font-size: 9px; }

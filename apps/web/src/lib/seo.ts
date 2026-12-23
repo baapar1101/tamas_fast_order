@@ -11,7 +11,7 @@ import { useEffect } from 'react';
 
 export const SHOP_ORIGIN = 'https://tamasmarket.com';
 export const SHOP_NAME = 'تماس مارکت';
-export const DEFAULT_DESCRIPTION = 'تماس مارکت، مرجع تخصصی فروش عمدهٔ لوازم جانبی موبایل و کالای دیجیتال برای همکاران و فروشگاه‌ها.';
+export const DEFAULT_DESCRIPTION = 'تماس مارکت، مرجع تخصصی فروش عمده کالای دیجیتال برای همکاران و فروشگاه‌ها.';
 const DEFAULT_IMAGE = `${SHOP_ORIGIN}/icons/pwa-512.png`;
 
 const PRIVATE_PREFIXES = [

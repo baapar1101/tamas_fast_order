@@ -325,10 +325,10 @@ export function StorefrontPage() {
   const seoBrand = seoCategory ? undefined : bootstrap.data?.brands.find((b) => b.name === searchParams.get('brand'));
   const seoHeading = seoCategory
     ? `خرید عمدهٔ ${seoCategory.faName || seoCategory.name}`
-    : seoBrand ? `محصولات ${seoBrand.faName || seoBrand.name}` : 'فروشگاه لوازم جانبی موبایل';
+    : seoBrand ? `محصولات ${seoBrand.faName || seoBrand.name}` : 'مرجع تخصصی فروش عمده کالای دیجیتال';
   useSeo({
     title: `${seoHeading} | ${SHOP_NAME}`,
-    description: `${seoHeading} با قیمت همکاری در ${SHOP_NAME}؛ مرجع تخصصی فروش عمدهٔ لوازم جانبی موبایل و کالای دیجیتال.`,
+    description: `${seoHeading} با قیمت همکاری در ${SHOP_NAME}؛ مرجع تخصصی فروش عمده کالای دیجیتال.`,
     canonicalPath: seoCanonical,
     jsonLd: seoCanonical && seoCanonical !== '/shop'
       ? [breadcrumbJsonLd([

@@ -491,7 +491,7 @@ export function OrdersScreen() {
             <Txt>
               {statusLabel(o.status)} •{" "}
               {o.paymentStatus === "paid"
-                ? "پرداخت شده"
+                ? "تسویه شده"
                 : o.paymentStatus === "pending"
                   ? "در انتظار تأیید پرداخت"
                   : "پرداخت نشده"}

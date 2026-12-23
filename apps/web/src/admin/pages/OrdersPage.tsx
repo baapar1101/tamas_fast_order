@@ -12,7 +12,6 @@ import { useDebounced } from '../../storefront/hooks';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState } from '../components/AdminState';
 import { OrderFullEditor } from '../components/OrderFullEditor';
-import { useAuth } from '../../store/auth';
 import './orders-page.css';
 
 interface OrdersResponse {
@@ -66,7 +65,6 @@ export function OrdersPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [detail, setDetail] = useState<OrderDTO | null>(null);
   const [detailTab, setDetailTab] = useState<'info' | 'items' | 'edit'>('info');
-  const isSeniorAdmin = useAuth((state) => state.isAdmin);
   const [note, setNote] = useState('');
   const [paymentInstructions, setPaymentInstructions] = useState('');
   const [editingItems, setEditingItems] = useState(false);
@@ -450,7 +448,7 @@ export function OrdersPage() {
                     <td className="a-num a-strong"><Price amount={o.total} /></td>
                     <td>
                       <span className={`a-badge ${o.paymentStatus === 'paid' ? 'a-badge--success' : o.paymentStatus === 'pending' ? 'a-badge--warning' : 'a-badge--danger'}`}>
-                        {o.paymentStatus === 'paid' ? 'پرداخت شده' : o.paymentStatus === 'pending' ? 'در انتظار' : 'پرداخت نشده'}
+                        {o.paymentStatus === 'paid' ? 'تسویه شده' : o.paymentStatus === 'pending' ? 'در انتظار' : 'پرداخت نشده'}
                       </span>
                     </td>
                     <td>
@@ -573,13 +571,13 @@ export function OrdersPage() {
                   {formatNumber(detail.items.length)}
                 </span>
               </button>
-              {isSeniorAdmin && detail.status !== 'cancelled' && (
+              {detail.status !== 'cancelled' && (
                 <button
                   type="button"
                   className={`a-tab${detailTab === 'edit' ? ' a-tab--on' : ''}`}
                   aria-pressed={detailTab === 'edit'}
                   onClick={() => { setEditingItems(false); setDetailTab('edit'); }}
-                  title="ویرایش همهٔ اطلاعات فاکتور (فقط مدیر ارشد)"
+                  title="ویرایش همهٔ اطلاعات فاکتور: خریدار، اقلام، قیمت‌ها و نحوهٔ پرداخت"
                 >
                   ویرایش کامل
                 </button>
@@ -613,7 +611,7 @@ export function OrdersPage() {
             </div>
           </div>
 
-          {detailTab === 'edit' && isSeniorAdmin && (
+          {detailTab === 'edit' && (
             <OrderFullEditor
               key={`${detail.id}:${detail.updatedAt}`}
               order={detail}
@@ -697,7 +695,7 @@ export function OrdersPage() {
                       aria-pressed={detail.paymentStatus === s}
                       onClick={() => patch.mutate({ id: detail.id, body: { paymentStatus: s as 'paid' | 'unpaid' | 'pending' } })}
                     >
-                      {s === 'paid' ? 'پرداخت شده' : s === 'pending' ? 'در انتظار پرداخت' : 'پرداخت نشده'}
+                      {s === 'paid' ? 'تسویه شده' : s === 'pending' ? 'در انتظار پرداخت' : 'پرداخت نشده'}
                     </button>
                   ))}
                 </div>

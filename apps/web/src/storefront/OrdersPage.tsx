@@ -106,6 +106,12 @@ export function OrdersPage() {
                     </div>
                   </header>
 
+                  {order.editedAt && order.status !== 'cancelled' && (
+                    <p className="ord-final-note" role="note">
+                      <Icon name="check" /> فاکتور نهایی — این سفارش در {new Date(order.editedAt).toLocaleDateString('fa-IR')} توسط تماس مارکت اصلاح شد و اقلام و مبلغ زیر نسخهٔ نهایی است.
+                    </p>
+                  )}
+
                   <div className="ord-items-head" aria-hidden="true">
                     <span>کالا</span>
                     <span>مشخصات</span>
@@ -148,12 +154,12 @@ export function OrdersPage() {
                   </footer>
 
                   {confirmed && <PrintInvoiceLayout
-                    title="فاکتور فروش"
+                    title={order.editedAt ? 'فاکتور نهایی فروش' : 'فاکتور فروش'}
                     active={printOrderId === order.id}
                     orderId={order.orderCode}
                     date={new Date(order.createdAt).toLocaleDateString('fa-IR')}
-                    customerName={user?.name}
-                    customerPhone={user?.phone}
+                    customerName={order.customerName || user?.name}
+                    customerPhone={order.phone || user?.phone}
                     total={order.total}
                     subtotal={order.subtotal}
                     paymentLabel={plan?.label}

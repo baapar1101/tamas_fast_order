@@ -43,7 +43,7 @@ let draftSeq = 0;
 const nextKey = () => `line-${draftSeq++}`;
 
 /**
- * The senior admin's full order editor (Admin → Orders → «ویرایش کامل»):
+ * The staff full order editor (order managers) (Admin → Orders → «ویرایش کامل»):
  * customer details, lines with prices, discount and payment method. The
  * server moves stock, recalculates totals and the payment plan, and settles
  * a wallet payment's difference.

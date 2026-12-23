@@ -21,6 +21,22 @@ export function withOtpGateway(config: SmsRuntimeConfig, gateway: string): SmsRu
   return config;
 }
 
+/**
+ * The last line of a login-code SMS, «@tamasmarket.com #12345»: Chrome on
+ * Android (WebOTP) then reads the code itself and fills the login form, even
+ * when the phone filed the message under spam or unknown senders.
+ */
+export function withWebOtpLine(text: string, code: string): string {
+  let host = 'tamasmarket.com';
+  try {
+    host = new URL(env.PUBLIC_SITE_URL).hostname || host;
+  } catch {
+    // keep the default host
+  }
+  const line = `@${host} #${code}`;
+  return text.includes(line) ? text : `${text.trimEnd()}\n\n${line}`;
+}
+
 async function otpSmsConfig(): Promise<SmsRuntimeConfig> {
   return withOtpGateway(await getSmsRuntimeConfig(), env.OTP_PROVIDER);
 }
@@ -172,7 +188,7 @@ export async function resendOtpAcrossProviders(
   code: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const config = await otpSmsConfig();
-  const text = `کد تایید شما در تماس مارکت: ${code}`;
+  const text = withWebOtpLine(`کد تایید شما در تماس مارکت: ${code}`, code);
   const melipayamakTemplate: MelipayamakTemplate = {
     bodyId: config.melipayamak.otpBodyId,
     values: [code],
@@ -262,7 +278,7 @@ export async function testSmsProvider(
         parameters: [{ name: config.smsir.otpParameter, value: text }],
       };
     }
-    return sendSms(toPhone, `کد تایید شما در تماس مارکت: ${text}`, templates);
+    return sendSms(toPhone, withWebOtpLine(`کد تایید شما در تماس مارکت: ${text}`, text), templates);
   }
   if (provider === 'melipayamak-otp') {
     return sendMelipayamakPatternSms(melipayamakPatternInput(config, toPhone, {
@@ -305,6 +321,7 @@ export async function sendTemplatedSms(
   }
 
   const isOtp = templateKey === 'sms_template_otp';
+  if (isOtp && variables.code) text = withWebOtpLine(text, variables.code);
   const smsConfig = isOtp ? await otpSmsConfig() : await getSmsRuntimeConfig();
   const templates: SmsTemplates = {};
   if (isOtp && smsConfig.melipayamak.otpBodyId) {
