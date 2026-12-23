@@ -23,7 +23,7 @@ export const KERMAN_PRICE_RULE_SETTING_KEY = 'kerman_price_rule';
 export const DEFAULT_KERMAN_PRICE_RULE: KermanPriceRule = { mode: 'percent', value: 1, rounding: 'smart', step: 10_000 };
 
 export function parseKermanPriceRule(raw: string | Partial<KermanPriceRule> | null | undefined): KermanPriceRule {
-  let value: Partial<KermanPriceRule> = {};
+  let value: Partial<KermanPriceRule>;
   try {
     value = (typeof raw === 'string' ? JSON.parse(raw) : raw) ?? {};
   } catch {
