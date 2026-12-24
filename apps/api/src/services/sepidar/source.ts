@@ -1,5 +1,5 @@
 import sql from 'mssql';
-import { env } from '../../env.js';
+import type { SepidarConnection } from './config.js';
 import {
   SETTLEMENT_LABELS,
   chequeKey,
@@ -14,32 +14,41 @@ import {
  * the site never writes to it. Use a read-only login in SEPIDAR_DATABASE_URL.
  */
 
-export function sepidarConfigured(): boolean {
-  return env.SEPIDAR_DATABASE_URL.trim().length > 0;
-}
-
 /** The connection string without its database, so each source can name its own. */
-function serverConnectionString(): string {
-  return env.SEPIDAR_DATABASE_URL
+function serverConnectionString(value: string): string {
+  return value
     .split(';')
     .map((part) => part.trim())
     .filter((part) => part && !/^(database|initial catalog)\s*=/i.test(part))
     .join(';');
 }
 
-function withTimeouts(cs: string): string {
+function withTimeouts(cs: string, connectSeconds: number): string {
   const parts = [cs];
-  if (!/connect(ion)?\s*timeout\s*=/i.test(cs)) parts.push('Connect Timeout=20');
+  if (!/connect(ion)?\s*timeout\s*=/i.test(cs)) parts.push(`Connect Timeout=${connectSeconds}`);
   if (!/request\s*timeout\s*=/i.test(cs)) parts.push('Request Timeout=120000');
   if (!/application\s*name\s*=/i.test(cs)) parts.push('Application Name=tamasmarket-in-store-sync');
   return parts.join(';');
 }
 
-export async function openSepidar(database?: string): Promise<sql.ConnectionPool> {
-  const base = serverConnectionString();
-  const cs = database ? `${base};Database=${database}` : base;
-  const pool = new sql.ConnectionPool(withTimeouts(cs));
-  return pool.connect();
+export async function openSepidar(connection: SepidarConnection, database?: string, connectSeconds = 20): Promise<sql.ConnectionPool> {
+  if (connection.kind === 'string') {
+    const base = serverConnectionString(connection.value);
+    const cs = database ? `${base};Database=${database}` : base;
+    return new sql.ConnectionPool(withTimeouts(cs, connectSeconds)).connect();
+  }
+  const { host, port, user, password, encrypt } = connection.fields;
+  return new sql.ConnectionPool({
+    server: host,
+    port: port ?? undefined,
+    user,
+    password,
+    database: database || undefined,
+    connectionTimeout: connectSeconds * 1000,
+    requestTimeout: 120_000,
+    pool: { max: 4, min: 0, idleTimeoutMillis: 30_000 },
+    options: { encrypt, trustServerCertificate: true, appName: 'tamasmarket-in-store-sync' },
+  }).connect();
 }
 
 /** Strips anything that could be a credential from a driver error before it is stored or shown. */
@@ -86,11 +95,10 @@ async function describeSource(pool: sql.ConnectionPool, name: string): Promise<S
  * them; otherwise every database on the server with Sepidar's sales tables,
  * ordered by its last fiscal year.
  */
-export async function discoverSources(): Promise<SourceInfo[]> {
-  const configured = env.SEPIDAR_DATABASES.split(',').map((s) => s.trim()).filter(Boolean);
+export async function discoverSources(connection: SepidarConnection, configured: string[], connectSeconds = 20): Promise<SourceInfo[]> {
   let names = configured;
   if (!names.length) {
-    const master = await openSepidar();
+    const master = await openSepidar(connection, undefined, connectSeconds);
     try {
       const r = await master.request().query(`SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 ORDER BY name`);
       names = r.recordset.map((x) => String(x.name));
@@ -103,7 +111,7 @@ export async function discoverSources(): Promise<SourceInfo[]> {
     if (!/^[\w.-]{1,128}$/.test(name)) continue;
     let pool: sql.ConnectionPool | null = null;
     try {
-      pool = await openSepidar(name);
+      pool = await openSepidar(connection, name, connectSeconds);
       const info = await describeSource(pool, name);
       if (info) out.push(info);
     } catch (err) {

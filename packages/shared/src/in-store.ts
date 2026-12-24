@@ -179,6 +179,10 @@ export interface SepidarSyncRunDTO {
 
 export interface SepidarStatusDTO {
   configured: boolean;
+  /** The sync switch in the settings (existing data stays visible when off). */
+  enabled: boolean;
+  /** Where the connection comes from: the admin settings, the server variable, or nowhere. */
+  source: 'settings' | 'env' | 'none';
   running: boolean;
   intervalMinutes: number;
   sources: SepidarSourceDTO[];
@@ -216,4 +220,29 @@ export interface SepidarPartyDTO {
   lastInvoiceAt: string | null;
   totalPurchases: number;
   balance: number | null;
+}
+
+/** Settings → Sepidar (senior admins only). The password itself is never sent back. */
+export interface SepidarSettingsDTO {
+  source: 'settings' | 'env' | 'none';
+  host: string;
+  port: number | null;
+  user: string;
+  hasPassword: boolean;
+  encrypt: boolean;
+  /** Comma-separated, oldest system first; empty: found automatically. */
+  databases: string;
+  syncMinutes: number;
+  enabled: boolean;
+  /** The SEPIDAR_DATABASE_URL server variable, if set (used when the settings hold no server). */
+  env: { host: string; port: number | null; user: string } | null;
+}
+
+export interface SepidarConnectionTestDTO {
+  ok: boolean;
+  /** Milliseconds to connect and read the databases. */
+  elapsedMs: number;
+  message: string;
+  /** Sepidar databases found, oldest system first, as the sync would use them. */
+  databases: { name: string; role: 'current' | 'archive'; fiscalYears: string[]; firstDocumentAt: string | null; lastDocumentAt: string | null }[];
 }

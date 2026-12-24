@@ -19,8 +19,7 @@ import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
 import { pruneFunnelEvents, runFunnelAutomation } from './services/funnel.js';
 import { expireUnpaidOrders } from './services/order-payment-window.js';
 import { syncKermanPriceRule } from './services/settings.js';
-import { startSepidarSync } from './services/sepidar/sync.js';
-import { sepidarConfigured } from './services/sepidar/source.js';
+import { runScheduledSepidarSync } from './services/sepidar/sync.js';
 
 /**
  * Background work: the periodic Sheets pass plus the small housekeeping jobs.
@@ -82,20 +81,18 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   timers.push(setTimeout(() => void paymentWindow(), 50_000));
   timers.push(setInterval(() => void paymentWindow(), 60_000));
 
-  if (sepidarConfigured() && env.SEPIDAR_SYNC_MINUTES > 0) {
-    // In-store sales: copy Sepidar's invoices, receipts and balances for the customer panel.
-    const sepidar = async () => {
-      try {
-        const result = await startSepidarSync('schedule');
-        if (result.started) log.info({ runId: result.runId }, 'sepidar in-store sync started');
-      } catch (err) {
-        log.warn({ err }, 'sepidar in-store sync could not start');
-      }
-    };
-    timers.push(setTimeout(() => void sepidar(), 75_000));
-    timers.push(setInterval(() => void sepidar(), env.SEPIDAR_SYNC_MINUTES * 60_000));
-    log.info(`sepidar in-store sync every ${env.SEPIDAR_SYNC_MINUTES} min`);
-  }
+  // In-store sales: copy Sepidar's invoices, receipts and balances for the customer panel.
+  // The connection, switch and interval live in the admin settings, so check every minute.
+  const sepidar = async () => {
+    try {
+      const result = await runScheduledSepidarSync();
+      if (result?.started) log.info({ runId: result.runId }, 'sepidar in-store sync started');
+    } catch (err) {
+      log.warn({ err }, 'sepidar in-store sync could not start');
+    }
+  };
+  timers.push(setTimeout(() => void sepidar(), 75_000));
+  timers.push(setInterval(() => void sepidar(), 60_000));
 
   if (env.PAYAMRESAN_INBOX_POLL_SECONDS > 0) {
     const smsInbox = async () => {

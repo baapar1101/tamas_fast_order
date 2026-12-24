@@ -1,0 +1,28 @@
+/* Settings → «سپیدار»: admin ds tokens only (docs/ui-guidelines.md §11). */
+.sps { display: grid; gap: var(--ds-space-4); }
+.sps-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+.sps-source-detail { color: var(--a-t2); font-size: var(--ds-text-caption); }
+.sps-grid { display: grid; gap: var(--ds-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.sps-host, .sps-wide { grid-column: span 2; }
+.sps-switches { display: grid; gap: var(--ds-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.sps-switch { display: flex; align-items: flex-start; gap: var(--ds-space-3); cursor: pointer; }
+.sps-switch > span { display: grid; gap: var(--ds-space-1); }
+.sps-switch small { color: var(--a-t4); font-size: var(--ds-text-caption); }
+.sps-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+.sps-danger { color: var(--a-red); }
+.sps-test {
+  display: grid;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  border: 1px solid var(--a-border-2);
+  border-radius: var(--a-radius-inner);
+  background: var(--a-surface-2);
+}
+.sps-test--ok { border-color: color-mix(in srgb, var(--a-green) 40%, transparent); }
+.sps-test--fail { border-color: color-mix(in srgb, var(--a-red) 40%, transparent); }
+.sps-test--fail strong { color: var(--a-red); word-break: break-word; }
+.sps-dbs { display: grid; gap: var(--ds-space-2); margin: 0; padding: 0; list-style: none; }
+.sps-dbs li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+@media (max-width: 640px) {
+  .sps-host, .sps-wide { grid-column: auto; }
+}

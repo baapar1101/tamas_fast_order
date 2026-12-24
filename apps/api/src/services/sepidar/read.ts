@@ -19,8 +19,8 @@ import { products, sepidarDocuments, sepidarParties, sepidarSources, sepidarSync
 import { notFound } from '../../lib/errors.js';
 import { buildStatement, currentFiscalYear, rialToToman, STATEMENT_DOCUMENT_KIND, type StatementLineInput } from './model.js';
 import type { ExtractedLine, ExtractedPart } from './source.js';
-import { isSepidarSyncRunning, sepidarIntervalMinutes } from './sync.js';
-import { sepidarConfigured } from './source.js';
+import { isSepidarSyncRunning } from './sync.js';
+import { sepidarConfig } from './config.js';
 
 type PartyRow = typeof sepidarParties.$inferSelect;
 type DocumentRow = typeof sepidarDocuments.$inferSelect;
@@ -141,7 +141,7 @@ export async function inStoreSummary(parties: PartyRow[]): Promise<InStoreSummar
   const lastSync = [...sources.values()].map((s) => s.lastSyncedAt).filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0] ?? null;
   const empty: InStoreSummaryDTO = {
     linked: false,
-    enabled: sepidarConfigured(),
+    enabled: (await sepidarConfig()).connection != null,
     balance: null,
     balanceWithoutPendingCheques: null,
     pendingCheques: { count: 0, amount: 0 },
@@ -373,10 +373,13 @@ export async function sepidarStatus(): Promise<SepidarStatusDTO> {
     totals.blocked += Number(c.blocked);
   }
   const running = runs.some((r) => r.status === 'running') || isSepidarSyncRunning();
+  const config = await sepidarConfig();
   return {
-    configured: sepidarConfigured(),
+    configured: config.connection != null,
+    enabled: config.enabled,
+    source: config.source,
     running,
-    intervalMinutes: sepidarIntervalMinutes(),
+    intervalMinutes: config.syncMinutes,
     sources: sourceRows.map((s) => {
       const docs = (kind: string) => Number(docCounts.find((d) => d.source === s.name && d.kind === kind)?.n ?? 0);
       return {

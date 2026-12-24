@@ -1,15 +1,14 @@
 import { and, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { sepidarDocuments, sepidarParties, sepidarSources, sepidarSyncRuns, type SepidarStoredStatement } from '../../db/schema.js';
-import { env } from '../../env.js';
 import { chequeKey, stableHash, uniqueMatchMobiles } from './model.js';
+import { sepidarConfig, type SepidarConfig } from './config.js';
 import {
   chequeKeys,
   discoverSources,
   extractSource,
   openSepidar,
   safeSepidarError,
-  sepidarConfigured,
   type ExtractedDocument,
   type ExtractedSource,
   type SourceInfo,
@@ -37,21 +36,41 @@ export interface SepidarSyncResult {
   message?: string;
 }
 
-/** Starts a sync in the background; `started` is false when one is already going. */
+/** Starts a sync in the background; `started` is false when one is already going or it is switched off. */
 export async function startSepidarSync(trigger: 'schedule' | 'manual', userId?: number): Promise<SepidarSyncResult> {
-  if (!sepidarConfigured()) return { started: false, message: 'اتصال سپیدار روی سرور تنظیم نشده است.' };
+  const config = await sepidarConfig();
+  if (!config.connection) return { started: false, message: 'اتصال سپیدار تنظیم نشده است (تنظیمات ← سپیدار).' };
+  if (!config.enabled) return { started: false, message: 'همگام‌سازی سپیدار در تنظیمات خاموش است.' };
   if (localRun) return { started: false, message: 'همگام‌سازی در حال انجام است.' };
   const runId = await claimLease(trigger, userId);
   if (!runId) return { started: false, message: 'همگام‌سازی در حال انجام است.' };
-  localRun = runSync(runId, trigger === 'manual').finally(() => { localRun = null; });
+  // runSync records any failure on its run row; nothing awaits this promise, so
+  // a rejection here must be swallowed or it would take the whole API down.
+  localRun = runSync(runId, config, trigger === 'manual')
+    .catch(() => undefined)
+    .finally(() => { localRun = null; });
   return { started: true, runId };
+}
+
+/**
+ * Called every minute by the scheduler: starts a sync when the interval set
+ * in the settings has passed since the last one began (on any replica).
+ */
+export async function runScheduledSepidarSync(): Promise<SepidarSyncResult | null> {
+  const config = await sepidarConfig();
+  if (!config.connection || !config.enabled || config.syncMinutes <= 0 || localRun) return null;
+  const [last] = await db.select({ startedAt: sepidarSyncRuns.startedAt }).from(sepidarSyncRuns).orderBy(desc(sepidarSyncRuns.id)).limit(1);
+  if (last && Date.now() - last.startedAt.getTime() < config.syncMinutes * 60_000 - 15_000) return null;
+  return startSepidarSync('schedule');
 }
 
 /** Runs a sync and waits for it (scripts and tests). */
 export async function runSepidarSyncNow(trigger: 'schedule' | 'manual' = 'manual'): Promise<Record<string, number>> {
+  const config = await sepidarConfig();
+  if (!config.connection) throw new Error('Sepidar is not configured');
   const runId = await claimLease(trigger);
   if (!runId) throw new Error('A Sepidar sync is already running');
-  return runSync(runId, trigger === 'manual');
+  return runSync(runId, config, trigger === 'manual');
 }
 
 async function claimLease(trigger: 'schedule' | 'manual', userId?: number): Promise<number | null> {
@@ -68,10 +87,11 @@ async function claimLease(trigger: 'schedule' | 'manual', userId?: number): Prom
   });
 }
 
-async function runSync(runId: number, forceArchives: boolean): Promise<Record<string, number>> {
+async function runSync(runId: number, config: SepidarConfig, forceArchives: boolean): Promise<Record<string, number>> {
+  const connection = config.connection!;
   const stats: Record<string, number> = { sources: 0, parties: 0, invoices: 0, returns: 0, receipts: 0, changed: 0, removed: 0 };
   try {
-    const sources = await discoverSources();
+    const sources = await discoverSources(connection, config.databases);
     if (!sources.length) throw new Error('No Sepidar database with sales tables was found on the server.');
     stats.sources = sources.length;
     const existing = new Map((await db.select().from(sepidarSources)).map((s) => [s.name, s]));
@@ -114,7 +134,7 @@ async function runSync(runId: number, forceArchives: boolean): Promise<Record<st
       }
 
       try {
-        const pool = await openSepidar(info.name);
+        const pool = await openSepidar(connection, info.name);
         let extracted: ExtractedSource;
         try {
           extracted = await extractSource(pool, info, { cutoverAt, withStatements: isCurrent });
@@ -339,6 +359,6 @@ async function pruneRuns(): Promise<void> {
   if (keep[0]) await db.delete(sepidarSyncRuns).where(lt(sepidarSyncRuns.id, keep[0].id));
 }
 
-export function sepidarIntervalMinutes(): number {
-  return env.SEPIDAR_SYNC_MINUTES;
+export async function sepidarIntervalMinutes(): Promise<number> {
+  return (await sepidarConfig()).syncMinutes;
 }

@@ -8,6 +8,7 @@ import { PaymentMethodsSettings } from '../components/PaymentMethodsSettings';
 import { PaymentTermsSettings } from '../components/PaymentTermsSettings';
 import { FestivalSettings } from '../components/FestivalSettings';
 import { KermanPriceSettings } from '../components/KermanPriceSettings';
+import { SepidarSettings } from '../components/SepidarSettings';
 import { IsoMomentInput } from '../components/IsoMomentInput';
 import { AndroidReleaseSettings } from '../components/AndroidReleaseSettings';
 import { SupplierIntegrationSettings } from '../components/SupplierIntegrationSettings';
@@ -189,7 +190,7 @@ const KNOWN_SETTINGS = [
   { key: 'store_address', label: 'آدرس فروشگاه', textarea: true },
 ] as const;
 
-type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'kerman-price' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'suppliers-ai' | 'android-app' | 'tools' | 'logs';
+type SettingsTabId = 'general' | 'storefront-filters' | 'festival' | 'payment' | 'payment-terms' | 'kerman-price' | 'financial-automation' | 'wallet' | 'telegram' | 'customer-telegram' | 'arvan' | 'crm' | 'sepidar' | 'suppliers-ai' | 'android-app' | 'tools' | 'logs';
 
 const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: string; hint: string }[] }[] = [
   {
@@ -221,6 +222,7 @@ const SETTINGS_SECTIONS: { title: string; tabs: { id: SettingsTabId; label: stri
     title: 'یکپارچه‌سازی',
     tabs: [
       { id: 'crm', label: 'CRM و همگام‌سازی', hint: 'اتصال، وضعیت و همگام‌سازی دستی' },
+      { id: 'sepidar', label: 'سپیدار (فروش حضوری)', hint: 'اتصال دیتابیس، تست و زمان‌بندی' },
       { id: 'arvan', label: 'اروان کلاد و جذب', hint: 'تحلیل بازدید و لینک‌های رهگیری' },
       { id: 'suppliers-ai', label: 'هوش مصنوعی و تامین‌کنندگان', hint: 'کلید و آدرس API، پروکسی، حساب تلگرام و تست' },
     ],
@@ -567,6 +569,8 @@ export function SettingsPage() {
           isSaving={save.isPending}
         />
       )}
+
+      {activeTab === 'sepidar' && <SepidarSettings />}
 
       {activeTab === 'kerman-price' && (
         <KermanPriceSettings

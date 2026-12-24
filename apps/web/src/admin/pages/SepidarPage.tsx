@@ -15,6 +15,7 @@ import {
 } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { Modal } from '../../components/Modal';
+import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
 import { useDebounced } from '../../storefront/hooks';
 import { AdminState, TableState } from '../components/AdminState';
@@ -315,10 +316,10 @@ export function SepidarPage() {
         <section className="a-card sepidar-setup" role="status">
           <h3 className="a-card-title">اتصال به سپیدار تنظیم نشده است</h3>
           <p className="a-note">
-            متغیر سرور <code className="a-ltr">SEPIDAR_DATABASE_URL</code> تعریف نشده است. رشتهٔ اتصال پایگاه دادهٔ سپیدار را به‌صورت
-            Secret در هم‌روش (Hamravesh) به سرویس API اضافه و سرویس را دوباره راه‌اندازی کنید؛ پس از آن همگام‌سازی هر
-            {' '}{formatNumber(current.intervalMinutes || 15)}{' '}دقیقه خودکار انجام می‌شود و این صفحه فعال می‌شود.
+            آدرس سرور، نام کاربری و رمز پایگاه دادهٔ سپیدار را در «تنظیمات ← سپیدار (فروش حضوری)» وارد و تست کنید
+            (یا متغیر <code className="a-ltr">SEPIDAR_DATABASE_URL</code> را روی سرور تعریف کنید). پس از آن همگام‌سازی خودکار انجام می‌شود و این صفحه فعال می‌شود.
           </p>
+          <div><Link className="a-btn a-btn--primary a-btn--sm" to="/admin/settings?tab=sepidar">رفتن به تنظیمات سپیدار</Link></div>
         </section>
       </div>
     );
@@ -336,7 +337,12 @@ export function SepidarPage() {
       {/* Sync state */}
       <section className="a-card sepidar-sync" aria-label="وضعیت همگام‌سازی">
         <div className="sepidar-sync-row">
-          <Badge tone="neutral">هر {formatNumber(current.intervalMinutes)} دقیقه خودکار</Badge>
+          {!current.enabled
+            ? <Badge tone="warning">همگام‌سازی در تنظیمات خاموش است</Badge>
+            : current.intervalMinutes > 0
+              ? <Badge tone="neutral">هر {formatNumber(current.intervalMinutes)} دقیقه خودکار</Badge>
+              : <Badge tone="neutral">فقط همگام‌سازی دستی</Badge>}
+          <Link className="a-btn a-btn--ghost a-btn--sm" to="/admin/settings?tab=sepidar">تنظیمات اتصال</Link>
           {current.running && <Badge tone="info">در حال همگام‌سازی…</Badge>}
           {lastRun ? (
             <span className="a-note">
