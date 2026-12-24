@@ -46,6 +46,7 @@
     "fastify-plugin": "^5.0.1",
     "googleapis": "^170.1.0",
     "https-proxy-agent": "7.0.6",
+    "mssql": "^12.8.9",
     "pdfjs-dist": "^4.10.38",
     "pino-pretty": "^13.0.0",
     "postgres": "^3.4.5",
@@ -55,6 +56,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/mssql": "^12.3.2",
     "@types/node": "^22.10.5",
     "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",

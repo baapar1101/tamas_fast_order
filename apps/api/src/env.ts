@@ -66,6 +66,21 @@ const envSchema = z.object({
   SUPPLIER_TELEGRAM_POLL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(300),
   /** How often every tracked product's sites are read for price and stock; 0 turns it off. */
   TRACKING_SYNC_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(1800),
+
+  /**
+   * In-store sales: the shop's Sepidar (SQL Server) connection string, ADO
+   * style (Server=host,port;User Id=…;Password=…;Encrypt=False). Use a login
+   * that can only read. The database named in it is ignored; see below.
+   */
+  SEPIDAR_DATABASE_URL: z.string().default(''),
+  /**
+   * Comma-separated Sepidar databases, oldest system first (the last one is the
+   * current system, earlier ones are archives). Empty: every database on the
+   * server that has Sepidar's sales tables, ordered by their fiscal years.
+   */
+  SEPIDAR_DATABASES: z.string().default(''),
+  /** Minutes between in-store sales syncs; 0 turns the schedule off (the admin button still works). */
+  SEPIDAR_SYNC_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
   /** Tehran units shown for a phone priced from a supplier's Telegram list, which gives no quantity. */
   SUPPLIER_LIST_TEHRAN_STOCK: z.coerce.number().int().min(0).max(10_000).default(5),
   MELIPAYAMAK_USERNAME: z.string().default(''),

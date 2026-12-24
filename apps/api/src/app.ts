@@ -53,6 +53,8 @@ import seoRoutes from './routes/seo.js';
 import orderRoutes from './routes/orders.js';
 import paymentRoutes from './routes/payment.js';
 import walletRoutes from './routes/wallet.js';
+import inStoreRoutes from './routes/in-store.js';
+import { adminSepidarRoutes } from './routes/admin/sepidar.js';
 import adminWalletRoutes from './routes/admin/wallets.js';
 import crmRoutes from './routes/crm.js';
 
@@ -233,6 +235,8 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(adminInstallmentScheduleRoutes);
         await api.register(funnelRoutes);
         await api.register(adminFunnelRoutes);
+        await api.register(inStoreRoutes);
+        await api.register(adminSepidarRoutes);
       },
       { prefix: '/api' },
     );

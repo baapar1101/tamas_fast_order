@@ -1609,3 +1609,100 @@ export const supplierPriceChanges = pgTable('supplier_price_changes', {
   appliedBy: integer('applied_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('supplier_price_changes_product_idx').on(t.productDbId, t.createdAt)]);
+
+/* --- In-store sales copied from Sepidar (the shop's accounting software) --- */
+
+/** One Sepidar database: the current system or an archive of an earlier one. */
+export const sepidarSources = pgTable('sepidar_sources', {
+  name: varchar('name', { length: 128 }).primaryKey(),
+  /** current | archive */
+  role: varchar('role', { length: 16 }).notNull(),
+  /** Archives: documents dated on or after this belong to the newer system and are skipped. */
+  cutoverAt: timestamp('cutover_at', { withTimezone: true }),
+  fiscalYears: jsonb('fiscal_years').$type<{ id: number; title: string; start: string; end: string }[]>().notNull().default(sql`'[]'::jsonb`),
+  firstDocumentAt: timestamp('first_document_at', { withTimezone: true }),
+  lastDocumentAt: timestamp('last_document_at', { withTimezone: true }),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A Sepidar customer (party), matched to a site account by mobile or by hand. */
+export const sepidarParties = pgTable('sepidar_parties', {
+  id: serial('id').primaryKey(),
+  source: varchar('source', { length: 128 }).notNull(),
+  partyId: integer('party_id').notNull(),
+  dlRef: integer('dl_ref'),
+  name: varchar('name', { length: 300 }).notNull().default(''),
+  /** Every mobile on the record, normalised to 09…. */
+  mobiles: text('mobiles').array().notNull().default(sql`'{}'::text[]`),
+  /** The ones no other party of the same source shares: only these match automatically. */
+  matchMobiles: text('match_mobiles').array().notNull().default(sql`'{}'::text[]`),
+  /** auto (by mobile) | manual (userId) | blocked (nobody) */
+  linkMode: varchar('link_mode', { length: 16 }).notNull().default('auto'),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  linkedBy: integer('linked_by').references(() => users.id, { onDelete: 'set null' }),
+  linkedAt: timestamp('linked_at', { withTimezone: true }),
+  /** Current source only: Sepidar's customer balance in rials (positive: the customer owes). */
+  balanceRial: bigint('balance_rial', { mode: 'number' }),
+  balanceWithoutChequesRial: bigint('balance_without_cheques_rial', { mode: 'number' }),
+  /** Per fiscal year statement, the way Sepidar's customer statement lists it. */
+  statements: jsonb('statements').$type<SepidarStoredStatement[]>().notNull().default(sql`'[]'::jsonb`),
+  invoiceCount: integer('invoice_count').notNull().default(0),
+  lastInvoiceAt: timestamp('last_invoice_at', { withTimezone: true }),
+  hash: varchar('hash', { length: 64 }).notNull().default(''),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('sepidar_parties_source_party_key').on(t.source, t.partyId),
+  index('sepidar_parties_match_mobiles_idx').using('gin', t.matchMobiles),
+  index('sepidar_parties_user_idx').on(t.userId),
+]);
+
+export interface SepidarStoredStatementLine {
+  date: string;
+  recordType: number;
+  number: number | null;
+  /** Rials; positive adds to what the customer owes. */
+  amountRial: number;
+  entityId: number | null;
+}
+
+export interface SepidarStoredStatement {
+  fiscalYear: string;
+  fiscalYearId: number;
+  lines: SepidarStoredStatementLine[];
+}
+
+/** Invoices, returns and customer receipts, one row each, with their lines or parts in `data`. */
+export const sepidarDocuments = pgTable('sepidar_documents', {
+  id: serial('id').primaryKey(),
+  source: varchar('source', { length: 128 }).notNull(),
+  /** invoice | return | receipt */
+  kind: varchar('kind', { length: 16 }).notNull(),
+  sepidarId: integer('sepidar_id').notNull(),
+  partyId: integer('party_id').notNull(),
+  number: integer('number').notNull(),
+  date: timestamp('date', { withTimezone: true }).notNull(),
+  fiscalYear: varchar('fiscal_year', { length: 32 }).notNull().default(''),
+  netRial: bigint('net_rial', { mode: 'number' }).notNull().default(0),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  hash: varchar('hash', { length: 64 }).notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('sepidar_documents_source_kind_id_key').on(t.source, t.kind, t.sepidarId),
+  index('sepidar_documents_party_idx').on(t.source, t.partyId, t.kind, t.date),
+]);
+
+export const sepidarSyncRuns = pgTable('sepidar_sync_runs', {
+  id: serial('id').primaryKey(),
+  /** schedule | manual */
+  trigger: varchar('trigger', { length: 16 }).notNull(),
+  /** running | ok | failed */
+  status: varchar('status', { length: 16 }).notNull().default('running'),
+  startedBy: integer('started_by').references(() => users.id, { onDelete: 'set null' }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  error: text('error'),
+  stats: jsonb('stats').$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
+}, (t) => [index('sepidar_sync_runs_started_idx').on(t.startedAt)]);

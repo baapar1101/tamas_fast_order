@@ -44,6 +44,7 @@ const CreditPage = page(() => import('./storefront/CreditPage'), 'CreditPage');
 const TelegramPage = page(() => import('./storefront/TelegramPage'), 'TelegramPage');
 const DocumentRequestsPage = page(() => import('./storefront/DocumentRequestsPage'), 'DocumentRequestsPage');
 const ReservationsPage = page(() => import('./storefront/ReservationsPage'), 'ReservationsPage');
+const InStoreSalesPage = page(() => import('./storefront/InStoreSalesPage'), 'InStoreSalesPage');
 const PaymentResultPage = page(() => import('./storefront/PaymentResultPage'), 'PaymentResultPage');
 const PayConnectPage = page(() => import('./storefront/PaySitePages'), 'PayConnectPage');
 const PayReturnPage = page(() => import('./storefront/PaySitePages'), 'PayReturnPage');
@@ -129,6 +130,7 @@ export function App() {
           <Route index element={<OrdersPage />} />
           <Route path="orders" element={<Navigate to="/account" replace />} />
           <Route path="reservations" element={<ReservationsPage />} />
+          <Route path="in-store" element={<InStoreSalesPage />} />
           <Route path="wallet" element={<PaySiteGate next="/wallet"><WalletPage /></PaySiteGate>} />
           <Route path="credit" element={<PaySiteGate next="/credit"><CreditPage /></PaySiteGate>} />
           <Route path="telegram" element={<TelegramPage />} />

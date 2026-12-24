@@ -25,3 +25,4 @@ export * from './points-campaign.js';
 export * from './price-lists.js';
 export * from './admin-background.js';
 export * from './pay-site.js';
+export * from './in-store.js';
