@@ -14,7 +14,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -221,78 +220,6 @@ export function VelocityStrip({ children, speed = 2, direction = 1, className }:
         <div className="flex shrink-0 gap-3 pe-3" dir="rtl" aria-hidden="true" inert>{children}</div>
       </motion.div>
     </div>
-  );
-}
-
-/**
- * Wide screens: the section pins and its row of cards slides sideways as the
- * page scrolls down. Elsewhere: an ordinary row you swipe.
- */
-export function HorizontalScrollSection({
-  id,
-  header,
-  children,
-  className,
-}: {
-  id?: string;
-  header: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  const mode = useMotionMode();
-  const outer = useRef<HTMLElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
-  const row = useRef<HTMLDivElement>(null);
-  const [distance, setDistance] = useState(0);
-  const distanceValue = useMotionValue(0);
-  const progress = useSectionProgress(outer);
-  const smooth = useSpring(progress, { stiffness: 140, damping: 32, mass: 0.35 });
-  const x = useTransform(() => smooth.get() * distanceValue.get());
-  const bar = useTransform(smooth, [0, 1], [0, 1]);
-
-  useLayoutEffect(() => {
-    if (mode !== 'full') return undefined;
-    const measure = () => {
-      if (!row.current || !viewport.current) return;
-      const next = Math.max(0, Math.ceil(row.current.offsetWidth - viewport.current.clientWidth));
-      distanceValue.set(next);
-      setDistance(next);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (row.current) observer.observe(row.current);
-    if (viewport.current) observer.observe(viewport.current);
-    return () => observer.disconnect();
-  }, [mode, distanceValue]);
-
-  if (mode !== 'full') {
-    return (
-      <section id={id} ref={outer} className={cn('scroll-mt-24 py-12', className)}>
-        <div className="mx-auto max-w-7xl px-4">{header}</div>
-        <div className="lp-hide-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scroll-padding-inline:1rem]">{children}</div>
-      </section>
-    );
-  }
-
-  const pinned = distance > 48;
-  return (
-    <section id={id} ref={outer} className={cn('relative scroll-mt-24', className)} style={{ height: pinned ? `calc(100svh + ${distance}px)` : undefined }}>
-      <div className={cn('flex flex-col justify-center overflow-hidden', pinned ? 'sticky top-0 h-[100svh] pt-20' : 'py-14')}>
-        <div className="mx-auto w-full max-w-7xl px-4">
-          {header}
-          {pinned && (
-            <div className="-mt-4 mb-6 h-1 overflow-hidden rounded-full bg-background-soft-100" aria-hidden="true">
-              <motion.div className="h-full origin-right rounded-full bg-gradient-to-l from-primary-500 to-cyan-400" style={{ scaleX: bar }} />
-            </div>
-          )}
-        </div>
-        <div ref={viewport} className="w-full">
-          <motion.div ref={row} className="flex w-max gap-5 px-[max(1rem,calc((100vw-80rem)/2+1rem))]" style={pinned ? { x } : undefined}>
-            {children}
-          </motion.div>
-        </div>
-      </div>
-    </section>
   );
 }
 

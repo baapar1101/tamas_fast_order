@@ -41,7 +41,6 @@ import type { StorefrontSlide } from '../hooks';
 import { GlowCard, Reveal, SpotCard } from './effects';
 import {
   CountUp,
-  HorizontalScrollSection,
   ParallaxMedia,
   ScrollWords,
   StackedCards,
@@ -218,6 +217,7 @@ function WholesaleSectionView({ section, onLogin }: { section: Section<'wholesal
 
 interface ProductsResponse { groups: ProductGroupDTO[] }
 
+/** A small product card for the home page's product rows. */
 function FeaturedCard({ group, canViewPrices }: { group: ProductGroupDTO; canViewPrices: boolean }) {
   const first = group.variants[0];
   if (!first) return null;
@@ -228,32 +228,32 @@ function FeaturedCard({ group, canViewPrices }: { group: ProductGroupDTO; canVie
   const cheapest = group.variants.filter((variant) => variant.price > 0).sort((a, b) => a.price - b.price)[0];
   const oldPrice = cheapest && hasRealDiscount(cheapest.price, cheapest.oldPrice) ? cheapest.oldPrice : null;
   return (
-    <GlowCard className="h-full rounded-2xl border border-base-100 bg-card-background-50 transition duration-200 hover:-translate-y-1 hover:shadow-xl">
+    <GlowCard className="h-full rounded-xl border border-base-100 bg-card-background-50 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
       <Link to={`/p/${first.productId}`} className="flex h-full flex-col">
-        <div className="relative m-2 overflow-hidden rounded-xl bg-white">
-          {group.promotion && <span className="absolute start-2 top-2 z-[1] inline-flex items-center gap-1 rounded-full bg-gradient-to-l from-orange-500 to-rose-500 px-2.5 py-1 text-[11px] font-bold text-white"><Sparkles className="size-3" /> پیشنهاد ویژه</span>}
+        <div className="relative m-1.5 overflow-hidden rounded-lg bg-white">
+          {group.promotion && <span className="absolute start-1.5 top-1.5 z-[1] inline-flex items-center gap-1 rounded-full bg-gradient-to-l from-orange-500 to-rose-500 px-2 py-0.5 text-[10px] font-bold text-white"><Sparkles className="size-2.5" /> ویژه</span>}
           <img
             src={resolveImageUrl(group.imageUrl)}
             alt={group.title}
             loading="lazy"
             onError={useImageFallback}
-            className="aspect-square w-full object-contain p-4 transition duration-300 hover:scale-105"
+            className="aspect-square w-full object-contain p-2.5 transition duration-300 hover:scale-105"
           />
         </div>
-        <div className="flex flex-1 flex-col gap-1.5 px-4 pb-4 pt-1">
-          {brand && <span className="text-xs font-medium text-primary-500">{brand}</span>}
-          <h3 className="line-clamp-2 text-sm font-normal leading-6 text-title-50">{group.title}</h3>
-          {group.variants.length > 1 && <span className="text-xs text-text-200">{formatNumber(group.variants.length)} تنوع</span>}
-          <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5">
+          {brand && <span className="text-[11px] font-medium text-primary-500">{brand}</span>}
+          <h3 className="line-clamp-2 text-xs font-normal leading-5 text-title-50">{group.title}</h3>
+          {group.variants.length > 1 && <span className="text-[11px] text-text-200">{formatNumber(group.variants.length)} تنوع</span>}
+          <div className="mt-auto flex items-center justify-between gap-1.5 pt-1.5">
             {canViewPrices && prices.length > 0 ? (
-              <span className="flex flex-col">
-                {oldPrice && <span className="text-[11px] font-medium text-text-200 line-through decoration-rose-600 decoration-[1.5px]">{formatMoney(oldPrice)}</span>}
-                <span className="text-sm font-black text-title-50">{varies && <small className="font-normal text-text-100">از </small>}{formatMoney(Math.min(...prices))}</span>
+              <span className="flex min-w-0 flex-col">
+                {oldPrice && <span className="text-[10px] font-medium text-text-200 line-through decoration-rose-600 decoration-[1.5px]">{formatMoney(oldPrice)}</span>}
+                <span className="truncate text-xs font-black text-title-50">{varies && <small className="font-normal text-text-100">از </small>}{formatMoney(Math.min(...prices))}</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-background-soft-100 px-2 py-1.5 text-[11px] font-medium text-text-100 sm:gap-1.5 sm:px-2.5 sm:text-xs"><Lock className="size-3.5" /> قیمت همکاری</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-background-soft-100 px-1.5 py-1 text-[10px] font-medium text-text-100"><Lock className="size-3" /> قیمت همکاری</span>
             )}
-            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-500 text-white sm:size-9"><ArrowLeft className="size-4" /></span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary-500 text-white"><ArrowLeft className="size-3.5" /></span>
           </div>
         </div>
       </Link>
@@ -263,10 +263,10 @@ function FeaturedCard({ group, canViewPrices }: { group: ProductGroupDTO; canVie
 
 function CardSkeleton() {
   return (
-    <div className="h-full animate-pulse rounded-2xl border border-base-100 bg-card-background-50 p-2">
-      <div className="aspect-square rounded-xl bg-background-soft-100" />
-      <div className="mt-3 h-4 w-4/5 rounded bg-background-soft-100" />
-      <div className="mt-2 h-4 w-1/2 rounded bg-background-soft-100" />
+    <div className="h-full animate-pulse rounded-xl border border-base-100 bg-card-background-50 p-1.5">
+      <div className="aspect-square rounded-lg bg-background-soft-100" />
+      <div className="mt-2 h-3 w-4/5 rounded bg-background-soft-100" />
+      <div className="mt-1.5 h-3 w-1/2 rounded bg-background-soft-100" />
     </div>
   );
 }
@@ -283,46 +283,45 @@ function useFeatured(section: Section<'featured'>) {
   return { query, groups, hidden };
 }
 
-function FeaturedSectionView({ section, canViewPrices, strip }: { section: Section<'featured'>; canViewPrices: boolean; strip: boolean }) {
-  const mode = useMotionMode();
+/** A product section: one compact row of small cards you swipe or page with the arrows. */
+function FeaturedSectionView({ section, canViewPrices }: { section: Section<'featured'>; canViewPrices: boolean }) {
   const { query, groups, hidden } = useFeatured(section);
+  const trackRef = useRef<HTMLDivElement>(null);
   if (hidden) return null;
-  const seeAll = (
-    <Link to={featuredShopHref(section)} className="inline-flex items-center gap-1.5 rounded-xl border border-base-300 px-4 py-2 text-sm font-bold text-title-50 transition hover:border-primary-500 hover:text-primary-500">
-      مشاهدهٔ همه <ArrowLeft className="size-4" />
-    </Link>
-  );
-  const empty = query.isSuccess && groups.length === 0 && <p className="text-sm text-text-200">از فروش ۳۰ روز اخیر، کالای موجودی برای نمایش نیست.</p>;
-  const skeletons = Array.from({ length: Math.min(section.limit, 8) }, (_, index) => index);
+  // RTL: moving towards the next cards scrolls left (negative).
+  const scroll = (direction: 1 | -1) => trackRef.current?.scrollBy({ left: -direction * trackRef.current.clientWidth * 0.8, behavior: 'smooth' });
+  const cell = 'w-[38vw] max-w-40 shrink-0 snap-start sm:w-40 lg:w-44';
+  const arrow = 'hidden size-8 place-items-center rounded-full border border-base-300 text-title-50 transition hover:border-primary-500 hover:text-primary-500 md:grid';
 
-  if (strip || mode !== 'full') {
-    const cell = mode === 'full' ? 'w-[17rem] shrink-0' : 'w-[46vw] max-w-60 shrink-0 snap-start';
-    return (
-      <HorizontalScrollSection id={section.id} header={<><SectionHeading title={section.title} subtitle={section.subtitle} action={seeAll} />{empty}</>}>
+  return (
+    <section id={section.id} className="scroll-mt-24 py-6 md:py-8">
+      <div className="mx-auto max-w-7xl px-4">
+        <Reveal className="mb-3 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-black text-title-50 md:text-2xl">{section.title}</h2>
+            {section.subtitle && <p className="mt-0.5 text-xs text-text-100 md:text-sm">{section.subtitle}</p>}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button type="button" aria-label="کالاهای قبلی" onClick={() => scroll(-1)} className={arrow}><ChevronRight className="size-4" /></button>
+            <button type="button" aria-label="کالاهای بعدی" onClick={() => scroll(1)} className={arrow}><ChevronLeft className="size-4" /></button>
+            <Link to={featuredShopHref(section)} className="inline-flex items-center gap-1 rounded-lg border border-base-300 px-2.5 py-1.5 text-xs font-bold text-title-50 transition hover:border-primary-500 hover:text-primary-500">
+              مشاهدهٔ همه <ArrowLeft className="size-3.5" />
+            </Link>
+          </div>
+        </Reveal>
+        {query.isSuccess && groups.length === 0 && <p className="text-sm text-text-200">از فروش ۳۰ روز اخیر، کالای موجودی برای نمایش نیست.</p>}
+      </div>
+      <div ref={trackRef} className="lp-hide-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-2 [scroll-padding-inline:1rem] md:px-[max(1rem,calc((100vw-80rem)/2+1rem))] md:[scroll-padding-inline:max(1rem,calc((100vw-80rem)/2+1rem))]">
         {query.isLoading
-          ? skeletons.map((index) => <div key={index} className={cell}><CardSkeleton /></div>)
+          ? Array.from({ length: Math.min(section.limit, 8) }, (_, index) => <div key={index} className={cell}><CardSkeleton /></div>)
           : groups.map((group) => <div key={group.key} className={cell}><FeaturedCard group={group} canViewPrices={canViewPrices} /></div>)}
         {groups.length > 0 && (
-          <Link to={featuredShopHref(section)} className={cn(cell, 'flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-primary-400/60 bg-primary-50/40 p-6 text-center font-black text-primary-500 transition hover:bg-primary-50')}>
-            <span className="grid size-14 place-items-center rounded-full bg-primary-500 text-white"><ArrowLeft className="size-6" /></span>
+          <Link to={featuredShopHref(section)} className={cn(cell, 'flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-primary-400/60 bg-primary-50/40 p-4 text-center text-xs font-black text-primary-500 transition hover:bg-primary-50')}>
+            <span className="grid size-10 place-items-center rounded-full bg-primary-500 text-white"><ArrowLeft className="size-5" /></span>
             مشاهدهٔ همهٔ {section.title}
           </Link>
         )}
-      </HorizontalScrollSection>
-    );
-  }
-
-  return (
-    <section id={section.id} className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title={section.title} subtitle={section.subtitle} action={seeAll} /></Reveal>
-      {empty}
-      <TiltIn>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
-          {query.isLoading
-            ? skeletons.map((index) => <CardSkeleton key={index} />)
-            : groups.map((group) => <FeaturedCard key={group.key} group={group} canViewPrices={canViewPrices} />)}
-        </div>
-      </TiltIn>
+      </div>
     </section>
   );
 }
@@ -743,7 +742,6 @@ export interface LandingSectionsProps {
 export default function LandingSections({ config, slides, categories, brands, canViewPrices, payUrl, onLogin }: LandingSectionsProps) {
   const sections: ReactNode[] = [];
   let paymentShown = false;
-  let featuredIndex = 0;
   const payment = () => {
     paymentShown = true;
     return <PaymentScene key="payment" payUrl={payUrl} />;
@@ -754,8 +752,7 @@ export default function LandingSections({ config, slides, categories, brands, ca
     if (section.type === 'cta' && !paymentShown) sections.push(payment());
     switch (section.type) {
       case 'wholesale': sections.push(<WholesaleSectionView key={section.id} section={section} onLogin={onLogin} />); break;
-      // Alternate pinned strips and grids, so the page keeps changing pace.
-      case 'featured': sections.push(<FeaturedSectionView key={section.id} section={section} canViewPrices={canViewPrices} strip={featuredIndex++ % 2 === 0} />); break;
+      case 'featured': sections.push(<FeaturedSectionView key={section.id} section={section} canViewPrices={canViewPrices} />); break;
       case 'categories': sections.push(<CategoriesSectionView key={section.id} section={section} categories={categories} />); break;
       case 'banners': sections.push(<BannersSectionView key={section.id} section={section} slides={slides} />); break;
       case 'benefits': sections.push(<BenefitsSectionView key={section.id} section={section} />); break;
