@@ -87,6 +87,14 @@
 .proforma-total span:last-of-type, .proforma-total strong:last-child { border-bottom: 0; }
 .proforma-total strong:last-child { color: #D7795B; font-size: 13px; }
 
+.proforma-settlement { margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
+.proforma-settlement h2 { margin: 0 0 6px; color: #087f8c; font-size: 12px; }
+.proforma-settlement table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.proforma-settlement th { padding: 6px 5px; background: #f1f5f9; color: #334155; font-size: 9px; font-weight: 800; text-align: center; border: 1px solid #e2e8f0; }
+.proforma-settlement td { padding: 6px 5px; border: 1px solid #e2e8f0; color: #334155; text-align: center; font-size: 9px; }
+.proforma-settlement td:first-child { text-align: right; }
+.proforma-settlement-upfront td { background: #fff7ed; color: #7c2d12; font-weight: 800; }
+
 .proforma-footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 18px; padding-top: 9px; border-top: 1px dashed #cbd5e1; color: #64748b; font-size: 8.5px; }
 .proforma-footer p { margin: 0; }
 .proforma-footer span { color: #087f8c; font-weight: 800; direction: ltr; }

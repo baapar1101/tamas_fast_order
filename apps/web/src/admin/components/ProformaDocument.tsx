@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { OrderDTO } from '@tamas/shared';
 import { ORDER_STATUS_LABELS, WAREHOUSE_LABELS, formatNumber } from '@tamas/shared';
 import { waitForImages } from '../../lib/images';
+import { settlementSummary } from '../../lib/settlement';
 import './proforma.css';
 
 const paymentStatusLabel = (status: OrderDTO['paymentStatus']) => {
@@ -33,6 +34,8 @@ export function ProformaDocument({ order }: { order: OrderDTO }) {
   const displayedPaymentLabel = order.paymentPlan?.kind === 'cash'
     ? paymentLabel.replace(/\s*\(ماه[‌ ]*به[‌ ]*ماه\)\s*$/, '')
     : paymentLabel;
+  const settlement = settlementSummary(order.paymentPlan, order.total);
+  const settlementDates = settlement?.rows.some((row) => row.dueDate) ?? false;
 
   return (
     <article className="proforma-sheet" dir="rtl">
@@ -111,6 +114,29 @@ export function ProformaDocument({ order }: { order: OrderDTO }) {
           <span>مبلغ کل</span><strong>{money(order.total)}</strong>
         </div>
       </section>
+
+      {settlement && (
+        <section className="proforma-settlement">
+          <h2>برنامهٔ تسویه — {settlement.planLabel}</h2>
+          <table>
+            <thead><tr><th>شرح</th>{settlementDates && <th>تاریخ</th>}<th>مبلغ</th></tr></thead>
+            <tbody>
+              <tr className="proforma-settlement-upfront">
+                <td>پیش‌پرداخت{settlement.upfrontPercent != null ? ` (${formatNumber(settlement.upfrontPercent)}٪)` : ''}</td>
+                {settlementDates && <td>هنگام تأیید فاکتور</td>}
+                <td>{settlement.upfrontAmount > 0 ? money(settlement.upfrontAmount) : 'بدون پیش‌پرداخت'}</td>
+              </tr>
+              {settlement.rows.map((row, index) => (
+                <tr key={`${row.label}-${index}`}>
+                  <td>{row.label}</td>
+                  {settlementDates && <td>{row.dueDate ? new Date(row.dueDate).toLocaleDateString('fa-IR') : '—'}</td>}
+                  <td>{row.amount == null ? 'اختیاری' : money(row.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       <footer className="proforma-footer">
         <p>این سند پیش‌فاکتور است و به‌تنهایی ارزش فاکتور رسمی یا رسید پرداخت ندارد.</p>

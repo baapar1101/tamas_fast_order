@@ -27,3 +27,29 @@
 
 .orders-total-box { border: 1px solid var(--a-border); background: var(--a-surface-2); }
 .orders-total-value { color: var(--a-t1); font-variant-numeric: tabular-nums; }
+
+/* Credit invoice settlement: upfront payment and due amounts. */
+.order-settlement-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-2);
+  margin-bottom: var(--ds-space-3);
+}
+.order-settlement-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--a-border);
+  border-radius: var(--a-radius-md);
+  background: var(--a-surface-2);
+}
+.order-settlement-stats span { color: var(--a-t3); font-size: var(--ds-text-2xs); }
+.order-settlement-stats strong { color: var(--a-t1); font-variant-numeric: tabular-nums; }
+.order-settlement-stats > .order-settlement-upfront { border-color: var(--a-brand); background: var(--a-brand-soft); }
+.orders-upfront-note { color: var(--a-t2); font-size: var(--ds-text-2xs); }
+.order-settlement-table { width: 100%; border-collapse: collapse; font-size: var(--ds-text-xs); }
+.order-settlement-table th { padding: var(--ds-space-2); color: var(--a-t3); font-weight: 600; text-align: start; border-bottom: 1px solid var(--a-border); }
+.order-settlement-table td { padding: var(--ds-space-2); color: var(--a-t2); border-bottom: 1px solid var(--a-divider); }
+.order-settlement-table tr:last-child td { border-bottom: 0; }
+.order-settlement-table th:last-child, .order-settlement-table td:last-child { text-align: end; color: var(--a-t1); font-variant-numeric: tabular-nums; }

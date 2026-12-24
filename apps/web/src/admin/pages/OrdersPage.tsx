@@ -12,6 +12,8 @@ import { useDebounced } from '../../storefront/hooks';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AdminState } from '../components/AdminState';
 import { OrderFullEditor } from '../components/OrderFullEditor';
+import { OrderSettlementCard } from '../components/OrderSettlementCard';
+import { settlementSummary } from '../../lib/settlement';
 import './orders-page.css';
 
 interface OrdersResponse {
@@ -458,6 +460,10 @@ export function OrdersPage() {
                     </td>
                     <td className="a-cell-sub">
                       {o.paymentPlan?.label ?? (o.paymentMethod === 'card_to_card' ? 'کارت به کارت' : 'آنلاین / نقدی')}
+                      {(() => {
+                        const upfront = settlementSummary(o.paymentPlan, o.total)?.upfrontAmount ?? 0;
+                        return upfront > 0 ? <div className="orders-upfront-note">پیش‌پرداخت <Price amount={upfront} /></div> : null;
+                      })()}
                     </td>
                     <td className="a-cell-sub">
                       {new Date(o.createdAt).toLocaleDateString('fa-IR')}
@@ -641,6 +647,8 @@ export function OrdersPage() {
                   <span className="orders-detail-value">{detail.address || '—'}</span>
                 </div>
               </div>
+
+              <OrderSettlementCard order={detail} />
 
               {(detail.paymentInstructions || detail.total > 50_000_000) && (
                 <div className="a-card">
