@@ -6,6 +6,7 @@ import { App } from './App';
 import { ToastProvider } from './components/Toast';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { ApiRequestError, readToken, setCatalogViewer } from './lib/api';
+import { cleanSharedLink } from './lib/sharedLink';
 import { useAuth } from './store/auth';
 import { notifyAppUpdate, installForcedAppUpdates } from './lib/forceAppUpdate';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
@@ -13,6 +14,10 @@ import './styles/design-system.css';
 import './styles/global.css';
 import './styles/platform-ui.css';
 import './styles/document-recovery.css';
+
+// Before the router reads it: a link sent as «*…/prices*» arrives with the star still on it.
+const sharedLink = cleanSharedLink(window.location);
+if (sharedLink) window.history.replaceState(window.history.state, '', sharedLink);
 
 // Offer long-lived tabs the latest version without discarding an unfinished form.
 if (import.meta.env.PROD) installForcedAppUpdates();
