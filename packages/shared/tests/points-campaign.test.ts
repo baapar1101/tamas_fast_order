@@ -16,6 +16,7 @@ import {
   yaldaLotteryCredit,
   yaldaQualifyingSpend,
   yaldaTicketRanges,
+  YALDA_MAXIMUM_CREDIT,
   YALDA_MINIMUM_CREDIT,
 } from '../src/points-campaign.js';
 
@@ -95,5 +96,8 @@ describe('points campaign', () => {
     assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), YALDA_MINIMUM_CREDIT, 'phones only');
     assert.equal(yaldaQualifyingSpend(100, 100, 120), 0);
     assert.equal(yaldaLotteryCredit(11), 2);
+    assert.equal(yaldaLotteryCredit(99_999_996), 24_999_999, 'just under the ceiling');
+    assert.equal(yaldaLotteryCredit(100_000_000), YALDA_MAXIMUM_CREDIT);
+    assert.equal(yaldaLotteryCredit(276_705_000), YALDA_MAXIMUM_CREDIT, 'never above the ceiling');
   });
 });
