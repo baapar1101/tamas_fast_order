@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Gift, ScrollText, Star, Trophy } from 'lucide-react';
-import { formatNumber, POINTS_LOTTERY_RULE, YALDA_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
+import { formatNumber, POINTS_LOTTERY_RULE, YALDA_DRAW_RULE, YALDA_LOTTERY_RULE, type PointsCampaignShowcase, type ProductGroupDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { resolveImageUrl, useImageFallback } from '../../lib/images';
 import { useAuth } from '../../store/auth';
@@ -290,6 +290,7 @@ export function PointsCampaignPage({ yaldaOnly = false }: { yaldaOnly?: boolean 
   const running = campaign?.phase === 'running';
   const showYaldaVideo = yalda && running;
   const lotteryRule = campaign?.lotteryMode === 'weighted-active-customers' ? YALDA_LOTTERY_RULE
+    : campaign?.lotteryMode === 'weighted-campaign-entrants' ? YALDA_DRAW_RULE
     : campaign?.lotteryMode === 'weighted' ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE;
   useLivePointsCampaign(campaign?.phase === 'running');
   const [authOpen, setAuthOpen] = useState(false);

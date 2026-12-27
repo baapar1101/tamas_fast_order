@@ -45,6 +45,7 @@ const TelegramPage = page(() => import('./storefront/TelegramPage'), 'TelegramPa
 const DocumentRequestsPage = page(() => import('./storefront/DocumentRequestsPage'), 'DocumentRequestsPage');
 const ReservationsPage = page(() => import('./storefront/ReservationsPage'), 'ReservationsPage');
 const InStoreSalesPage = page(() => import('./storefront/InStoreSalesPage'), 'InStoreSalesPage');
+const LiveDrawPage = page(() => import('./admin/live-draw/LiveDrawPage'), 'LiveDrawPage');
 const PaymentResultPage = page(() => import('./storefront/PaymentResultPage'), 'PaymentResultPage');
 const PayConnectPage = page(() => import('./storefront/PaySitePages'), 'PayConnectPage');
 const PayReturnPage = page(() => import('./storefront/PaySitePages'), 'PayReturnPage');
@@ -143,6 +144,8 @@ export function App() {
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/p/:productId" element={<ProductPage />} />
         <Route path="/admin/preview/p/:productId" element={<ProductPage adminPreview />} />
+        {/* Broadcast on a live stream, so it stands outside the admin's menus. */}
+        <Route path="/admin/live-draw" element={<LiveDrawPage />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
         <Route path="/pay-connect" element={<PayConnectPage />} />
         <Route path="/pay-return" element={<PayReturnPage />} />

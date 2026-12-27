@@ -14,6 +14,10 @@ export const POINTS_CAMPAIGN_SETTING_KEY = 'points_campaign';
 export const POINTS_LOTTERY_RULE = 'همهٔ مشتریانی که تا پایان کمپین ثبت‌نام کرده‌اند، حتی بدون امتیاز، در قرعه‌کشی شانس برابر دارند.';
 export const YALDA_LOTTERY_RULE = 'هر امتیاز یک شانس در قرعه‌کشی است؛ مثلاً ۱۰۰ امتیاز یعنی ۱۰۰ شانس. همهٔ کاربرانی که تا پایان جشنواره حساب کاربری خود را فعال کرده باشند، حتی بدون خرید، یک شانس دارند.';
 export const YALDA_LOTTERY_PRIZE = 'یک نفر با قرعه‌کشی برندهٔ اعتبار کیف پول تماس پی می‌شود. مبلغ اعتبار برابر با ۲۵٪ مبلغ خالص خرید کالاهای غیرموبایلی همان برنده در طول جشنواره است.';
+/** What the Yalda draw really does, as the shop's manager settled it after the festival. */
+export const YALDA_DRAW_RULE = 'هر امتیاز یک شانس است و هر ثبت‌نام در طول جشنواره هم یک شانس دارد. نفر اول جدول جایزهٔ خودش را گرفته و در قرعه‌کشی نیست.';
+/** The lottery winner gets this much when they bought no non-mobile goods (25% of nothing). */
+export const YALDA_MINIMUM_CREDIT = 3_000_000;
 export const YALDA_CREDIT_RULE = 'اعتبار برندهٔ قرعه‌کشی تا پایان ۳۰ دی برای خرید کالای غیرموبایلی از تماس مارکت قابل استفاده است.';
 export const YALDA_REWARD_EXPIRES_AT = '2027-01-20T20:30:00.000Z';
 const OLD_LOTTERY_RULE = 'بقیهٔ شرکت‌کنندگان در قرعه‌کشی هستند و هر امتیاز یک شانس است.';
@@ -43,7 +47,12 @@ export const pointsCampaignDrawSchema = z.object({
   /** Customers and their total points at the moment of the draw. */
   entrants: z.number().int(),
   totalPoints: z.number().int(),
-  lotteryMode: z.enum(['all-customers', 'weighted-active-customers']).optional(),
+  lotteryMode: z.enum(['all-customers', 'weighted-active-customers', 'weighted-campaign-entrants']).optional(),
+  /** The drawn chance, 1 to totalTickets. */
+  ticket: z.number().int().positive().optional(),
+  totalTickets: z.number().int().positive().optional(),
+  /** The public page keeps the winners back until then, so it cannot spoil the live reveal. */
+  publishAt: z.string().optional(),
   /** Retained for archived draws that awarded wallet credit to all buyers. */
   cashback: z.object({ customers: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
   winners: z.array(pointsCampaignWinnerSchema),
@@ -135,9 +144,9 @@ export function yaldaQualifyingSpend(eligibleSubtotal: number, subtotal: number,
   return Number(BigInt(eligibleSubtotal) * BigInt(Math.max(0, subtotal - discount)) / BigInt(subtotal));
 }
 
-/** The draw winner receives a quarter of their net non-mobile spend. */
+/** The draw winner receives a quarter of their net non-mobile spend, or a fixed credit when that is nothing. */
 export function yaldaLotteryCredit(spend: number): number {
-  return spend > 0 ? Math.floor(spend / 4) : 0;
+  return (spend > 0 ? Math.floor(spend / 4) : 0) || YALDA_MINIMUM_CREDIT;
 }
 
 /** «۰۹۱۲***۴۵۶۷»: enough to recognise yourself, not enough to call someone. */
@@ -172,7 +181,7 @@ export interface PointsCampaignShowcase {
   firstPrize: string;
   lotteryPrize: string;
   lotteryWinners: number;
-  lotteryMode?: 'all-customers' | 'weighted' | 'weighted-active-customers';
+  lotteryMode?: 'all-customers' | 'weighted' | 'weighted-active-customers' | 'weighted-campaign-entrants';
   rules: string[];
   participants: number;
   leaderboard: PointsLeaderboardEntry[];
@@ -193,16 +202,40 @@ export function drawUniform<T>(entrants: readonly T[], count: number, randomInde
   return pool.slice(0, limit);
 }
 
-/** One entry per point, with a single entry for accounts that earned no points. */
-export function drawYaldaLotteryWinner<T extends { points: number }>(
-  entrants: readonly T[],
-  randomTicket: (size: bigint) => bigint,
-): T | undefined {
-  if (entrants.length === 0) return undefined;
-  const tickets = (entrant: T) => BigInt(Math.max(1, entrant.points));
-  let ticket = randomTicket(entrants.reduce((total, entrant) => total + tickets(entrant), 0n));
-  return entrants.find((entrant) => {
-    ticket -= tickets(entrant);
-    return ticket < 0n;
+/** Consecutive chances per entrant, starting at 1: one per point, and one for an entrant without points. */
+export function yaldaTicketRanges<T extends { points: number }>(entrants: readonly T[]): Array<T & { from: number; to: number }> {
+  let last = 0;
+  return entrants.map((entrant) => {
+    const from = last + 1;
+    last += Math.max(1, entrant.points);
+    return { ...entrant, from, to: last };
   });
+}
+
+/** Whose chance a ticket number is. */
+export function ticketOwner<T extends { from: number; to: number }>(ranges: readonly T[], ticket: number): T | undefined {
+  return ranges.find((range) => ticket >= range.from && ticket <= range.to);
+}
+
+/** The live-draw page's data: public names and masked phones only, because the screen is on air. */
+export interface LiveDrawEntrant {
+  name: string;
+  phone: string;
+  /** 0 for someone who only signed up during the campaign. */
+  points: number;
+  from: number;
+  to: number;
+}
+
+export interface LiveDrawView {
+  title: string;
+  phase: PointsCampaignPhase;
+  firstPrize: string;
+  rule: string;
+  first: { name: string; phone: string; points: number } | null;
+  entrants: LiveDrawEntrant[];
+  totalTickets: number;
+  /** Identifies this exact list; the draw is refused if the list has changed since it was shown. */
+  fingerprint: string;
+  result: { drawnAt: string; ticket: number | null; totalTickets: number | null; name: string; phone: string; points: number; creditAmount: number } | null;
 }

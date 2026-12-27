@@ -1,0 +1,162 @@
+/* The live-draw page is broadcast: one fixed Yalda look, whatever the admin's theme, sized to be read off a phone. */
+.ld {
+  --ld-night: #1d060c;
+  --ld-wine: #86213b;
+  --ld-paper: #fff0d4;
+  --ld-gold: #f1cb89;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  overflow: hidden;
+  background: var(--ld-night) url('/assets/slides/yalda-1405.webp') left center / cover no-repeat;
+  color: var(--ld-paper);
+  font-variant-numeric: tabular-nums;
+}
+.ld::before {
+  position: absolute;
+  inset: 0;
+  background: var(--ld-night);
+  content: '';
+  opacity: 0;
+  transition: opacity 0.6s ease-out;
+}
+.ld--pool::before { opacity: 0.86; }
+.ld--spinning::before { opacity: 0.72; }
+
+.ld-stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(100%, 56vw);
+  align-content: center;
+  justify-items: start;
+  gap: clamp(0.75rem, 2.2vh, 1.75rem);
+  padding: clamp(1.25rem, 4vw, 4.5rem);
+  animation: ld-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes ld-in { from { transform: translateY(1.5rem); opacity: 0; } }
+
+.ld-title { margin: 0; color: var(--ld-paper); font-size: clamp(2rem, 4.6vw, 4.5rem); font-weight: 800; line-height: 1.35; text-wrap: balance; }
+.ld-name { margin: 0; color: var(--ld-paper); font-size: clamp(3.5rem, 9vw, 9rem); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.ld-lead { max-width: 46ch; margin: 0; color: var(--ld-gold); font-size: clamp(1rem, 1.7vw, 1.6rem); line-height: 1.9; text-wrap: pretty; }
+.ld-note { margin: 0; color: var(--ld-paper); font-size: clamp(0.95rem, 1.2vw, 1.15rem); }
+.ld-phone { margin: 0; font-size: clamp(1.5rem, 3vw, 3rem); font-weight: 600; }
+.ld-prize { margin: 0; color: var(--ld-paper); font-size: clamp(1.4rem, 2.6vw, 2.6rem); font-weight: 700; line-height: 1.6; }
+
+.ld-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.ld-btn {
+  min-height: 3.5rem;
+  padding: 0.75rem 2.25rem;
+  border: 2px solid var(--ld-paper);
+  border-radius: 999px;
+  background: var(--ld-paper);
+  color: #5c1226;
+  font: inherit;
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.15s;
+}
+.ld-btn:hover { background: var(--ld-gold); }
+.ld-btn:active { transform: scale(0.97); }
+.ld-btn:disabled { cursor: default; opacity: 0.55; }
+.ld-btn--quiet { background: transparent; color: var(--ld-paper); }
+.ld-btn--quiet:hover { background: rgb(255 240 212 / 14%); }
+.ld-btn:focus-visible, .ld-tools :focus-visible, .ld-lists:focus-visible { outline: 3px solid var(--ld-gold); outline-offset: 4px; }
+.ld-confirm { display: grid; max-width: 40rem; gap: 1.25rem; padding: 1.5rem; border-radius: 1.25rem; background: #4a0f20; }
+.ld-confirm p { margin: 0; font-size: clamp(1.1rem, 1.6vw, 1.5rem); line-height: 1.9; }
+.ld-error { margin: 0; padding: 0.75rem 1.25rem; border-radius: 0.75rem; background: var(--ld-paper); color: #7a1029; font-weight: 700; }
+
+.ld-rehearsal {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 0.5rem;
+  background: var(--ld-gold);
+  color: #3a0b17;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ld-pool {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(1rem, 2.5vh, 2rem);
+  padding: clamp(3.25rem, 6vh, 4.5rem) clamp(1rem, 4vw, 4.5rem) clamp(1.25rem, 4vh, 3rem);
+  animation: ld-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ld-pool > .ld-btn { justify-self: center; }
+.ld-pool > .ld-error { justify-self: center; }
+.ld-pool:has(> .ld-error) { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.ld-lists { overflow-y: auto; scrollbar-color: var(--ld-wine) transparent; }
+.ld-lists h2 { margin: 1.75rem 0 0.75rem; color: var(--ld-gold); font-size: clamp(1.05rem, 1.5vw, 1.4rem); font-weight: 700; }
+.ld-buyers, .ld-signups { margin: 0; padding: 0; list-style: none; }
+.ld-buyers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); gap: 0.6rem; }
+.ld-buyers li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.15rem 0.75rem; padding: 0.75rem 1rem; border-radius: 0.9rem; background: #4a0f20; }
+.ld-buyers strong { overflow: hidden; font-size: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
+.ld-buyers span { color: var(--ld-gold); }
+.ld-buyers b, .ld-buyers small { grid-column: 1 / -1; }
+.ld-buyers b { font-weight: 700; }
+.ld-buyers small { color: var(--ld-gold); font-size: 0.9rem; }
+.ld-signups { display: flex; flex-wrap: wrap; gap: 0.35rem 1.5rem; line-height: 1.9; }
+.ld-signups span { color: var(--ld-gold); }
+
+.ld-stage--reel { width: 100%; padding-inline: 0; }
+.ld-stage--reel .ld-title { justify-self: center; }
+.ld-reel { position: relative; width: 100vw; overflow: hidden; padding-block: 1.75rem; }
+.ld-reel-strip { display: flex; width: max-content; gap: 1rem; padding-inline: 1rem; will-change: transform; }
+.ld-card {
+  display: grid;
+  width: clamp(13rem, 24vw, 24rem);
+  min-height: clamp(9rem, 24vh, 15rem);
+  flex: none;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--ld-paper);
+  color: #5c1226;
+  transition: background-color 0.3s, color 0.3s, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ld-card strong { max-width: 100%; overflow: hidden; font-size: clamp(1.9rem, 3.6vw, 3.6rem); font-weight: 800; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.ld-card span { font-size: clamp(1.05rem, 1.5vw, 1.5rem); font-weight: 600; }
+.ld-card.is-winner { background: #b3243f; color: var(--ld-paper); transform: scale(1.08); }
+.ld-reel-pointer { position: absolute; top: 0; left: 50%; width: 0; height: 0; border: 1rem solid transparent; border-top: 1.4rem solid var(--ld-gold); transform: translateX(-50%); }
+
+.ld-seeds { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+.ld-seeds i { position: absolute; top: 0; border-radius: 55% 45% 60% 40%; background: #c3203f; opacity: 0; }
+.ld-seeds i.is-gold { background: var(--ld-gold); }
+
+.ld-tools { position: absolute; z-index: 2; bottom: 1rem; left: 1.25rem; display: flex; gap: 0.5rem; }
+.ld-tools > * { padding: 0.5rem 0.9rem; border: 0; border-radius: 999px; background: rgb(29 6 12 / 80%); color: var(--ld-paper); font: inherit; font-size: 0.9rem; text-decoration: none; cursor: pointer; }
+
+/* Portrait: a phone held upright, or a vertical broadcast. The fruit sits below, the words above it. */
+@media (max-aspect-ratio: 1 / 1) {
+  .ld { background-position: 8% bottom; background-size: auto 46%; }
+  .ld--intro::after, .ld--first::after, .ld--result::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, var(--ld-night) 54%, transparent 72%);
+    content: '';
+  }
+  .ld-stage { width: 100%; align-content: start; justify-items: center; padding-top: clamp(4rem, 9vh, 8rem); text-align: center; }
+  .ld-stage--reel { align-content: center; padding-top: 0; }
+  .ld-actions { justify-content: center; }
+  .ld-title { font-size: clamp(1.9rem, 8vw, 4rem); }
+  .ld-name { font-size: clamp(3.5rem, 18vw, 9rem); }
+  .ld-lead { font-size: clamp(1rem, 4.2vw, 1.9rem); }
+  .ld-card { width: clamp(12rem, 58vw, 26rem); }
+  .ld-card strong { font-size: clamp(2rem, 9vw, 4.5rem); }
+  .ld-card span { font-size: clamp(1.1rem, 4.5vw, 2rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-stage, .ld-pool { animation: none; }
+}

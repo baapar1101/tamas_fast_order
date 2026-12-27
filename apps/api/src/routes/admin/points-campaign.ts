@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { and, count, gt, isNull } from 'drizzle-orm';
-import { pointsCampaignConfigSchema, pointsCampaignPhase } from '@tamas/shared';
+import { z } from 'zod';
+import { pointsCampaignConfigSchema, pointsCampaignPhase, yaldaLotteryCredit } from '@tamas/shared';
 import { db } from '../../db/client.js';
 import { products } from '../../db/schema.js';
 import { badRequest } from '../../lib/errors.js';
@@ -11,7 +12,9 @@ import {
   countLotteryEntrants,
   drawPointsCampaign,
   getPointsCampaignConfig,
+  liveDrawView,
   savePointsCampaignConfig,
+  yaldaNonMobileSpend,
 } from '../../services/points-campaign.js';
 
 /** The points campaign: settings, the full standings with contact details, and the draw. */
@@ -25,12 +28,15 @@ const routes: FastifyPluginAsync = async (app) => {
       db.select({ n: count() }).from(products).where(and(isNull(products.deletedAt), gt(products.campaignPoints, 0))),
       countLotteryEntrants(config),
     ]);
+    // What each customer would get if the lottery picked them.
+    const spend = config.theme === 'yalda-1405' && config.startsAt && config.endsAt
+      ? await yaldaNonMobileSpend(db, new Date(config.startsAt), new Date(config.endsAt)) : null;
     return {
       ok: true,
       config,
       phase: pointsCampaignPhase(config),
       productsWithPoints: Number(withPoints?.n ?? 0),
-      standings: standings.slice(0, 500),
+      standings: standings.slice(0, 500).map((row) => ({ ...row, lotteryCredit: spend ? yaldaLotteryCredit(spend.get(row.userId) ?? 0) : null })),
       participants: standings.length,
       lotteryEntrants,
     };
@@ -49,12 +55,17 @@ const routes: FastifyPluginAsync = async (app) => {
     return { ok: true, config, phase: pointsCampaignPhase(config), message: 'تنظیمات کمپین ذخیره شد.' };
   });
 
+  app.get('/admin/points-campaign/live-draw', async () => ({ ok: true, view: await liveDrawView() }));
+
   app.post('/admin/points-campaign/draw', async (req) => {
-    const draw = await drawPointsCampaign();
+    const { fingerprint } = z.object({ fingerprint: z.string().max(64).optional() }).parse(req.body ?? {});
+    const draw = await drawPointsCampaign(fingerprint);
     await logAction(req.currentUser!.id, 'DRAW_POINTS_CAMPAIGN', 'settings', 'points_campaign', {
       winners: draw.winners.map((winner) => `${winner.kind}:${winner.userId}:${winner.points}`),
       entrants: draw.entrants,
       totalPoints: draw.totalPoints,
+      ticket: draw.ticket,
+      totalTickets: draw.totalTickets,
     });
     return { ok: true, draw, message: 'قرعه‌کشی انجام شد.' };
   });

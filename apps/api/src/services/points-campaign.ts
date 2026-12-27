@@ -1,22 +1,25 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { and, count, desc, eq, gte, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import {
   POINTS_CAMPAIGN_SETTING_KEY,
+  YALDA_DRAW_RULE,
   drawUniform,
-  drawYaldaLotteryWinner,
   maskPhone,
   parsePointsCampaignConfig,
   pointsCampaignPhase,
   publicFirstName,
+  ticketOwner,
   yaldaLotteryCredit,
   yaldaQualifyingSpend,
+  yaldaTicketRanges,
+  type LiveDrawView,
   type PointsCampaignConfig,
   type PointsCampaignDraw,
   type PointsCampaignShowcase,
 } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { orderItems, orders, settings, users } from '../db/schema.js';
-import { badRequest } from '../lib/errors.js';
+import { badRequest, conflict } from '../lib/errors.js';
 import { getSetting, invalidateSettings } from './settings.js';
 import { grantYaldaCredit } from './yalda-reward.js';
 
@@ -142,6 +145,13 @@ function cachedStandings(config: PointsCampaignConfig): Promise<Standing[]> {
   return rows;
 }
 
+/** The live page spins for a few seconds after the result is stored; the public page waits for it. */
+const PUBLISH_DELAY_MS = 40_000;
+
+function drawPublished(draw: PointsCampaignDraw, now: Date): boolean {
+  return !draw.publishAt || now.getTime() >= Date.parse(draw.publishAt);
+}
+
 export async function pointsCampaignShowcase(userId: number | null, now: Date = new Date()): Promise<PointsCampaignShowcase | null> {
   const config = await getPointsCampaignConfig();
   const phase = pointsCampaignPhase(config, now);
@@ -159,7 +169,7 @@ export async function pointsCampaignShowcase(userId: number | null, now: Date = 
     firstPrize: config.firstPrize,
     lotteryPrize: config.lotteryPrize,
     lotteryWinners: config.lotteryWinners,
-    lotteryMode: config.draw ? config.draw.lotteryMode ?? 'weighted'
+    lotteryMode: config.draw && drawPublished(config.draw, now) ? config.draw.lotteryMode ?? 'weighted'
       : config.theme === 'yalda-1405' ? 'weighted-active-customers' : 'all-customers',
     rules: config.rules.split('\n').map((line) => line.trim()).filter(Boolean),
     participants: standings.length,
@@ -172,7 +182,7 @@ export async function pointsCampaignShowcase(userId: number | null, now: Date = 
     me: userId && (config.theme !== 'yalda-1405' || phase === 'running')
       ? { rank: index >= 0 ? index + 1 : null, points: index >= 0 ? standings[index]!.points : 0 }
       : null,
-    winners: config.draw
+    winners: config.draw && drawPublished(config.draw, now)
       ? config.draw.winners.map((winner) => ({ name: publicFirstName(winner.name), phone: maskPhone(winner.phone), points: winner.points, kind: winner.kind }))
       : null,
   };
@@ -185,15 +195,68 @@ function eligibleLotteryCustomers(config: PointsCampaignConfig, now: Date) {
     yalda ? eq(users.isActive, true) : undefined, yalda ? lte(users.activatedAt, cutoff) : undefined);
 }
 
+/**
+ * The Yalda pool, best score first, with each entrant's chances: customers with
+ * points, and accounts that signed up during the campaign (one chance). First
+ * place has their own prize and is left out.
+ */
+async function yaldaDrawPool(config: PointsCampaignConfig, reader: Reader, now: Date) {
+  const [standings, eligible] = await Promise.all([
+    campaignStandings(config, reader),
+    reader.select({ userId: users.id, name: users.name, lastName: users.lastName, phone: users.phone, createdAt: users.createdAt })
+      .from(users).where(eligibleLotteryCustomers(config, now)),
+  ]);
+  const first = standings[0];
+  const points = new Map(standings.map((row) => [row.userId, row.points]));
+  const start = config.startsAt ? Date.parse(config.startsAt) : Infinity;
+  const entrants = yaldaTicketRanges(eligible
+    .map(({ createdAt, ...row }) => ({ ...row, points: points.get(row.userId) ?? 0, signedUp: createdAt.getTime() >= start }))
+    .filter((row) => row.userId !== first?.userId && (row.points > 0 || row.signedUp))
+    .sort((a, b) => b.points - a.points || a.userId - b.userId));
+  const totalTickets = entrants.at(-1)?.to ?? 0;
+  const fingerprint = createHash('sha256').update(JSON.stringify([first?.userId, first?.points, entrants.map((row) => [row.userId, row.points])])).digest('hex').slice(0, 16);
+  return { first, entrants, totalTickets, fingerprint };
+}
+
 export async function countLotteryEntrants(config: PointsCampaignConfig, now = new Date()): Promise<number> {
   if (config.draw) return config.draw.entrants;
+  if (config.theme === 'yalda-1405') return (await yaldaDrawPool(config, db, now)).entrants.length;
   const [row] = await db.select({ count: count() }).from(users).where(eligibleLotteryCustomers(config, now));
   return row?.count ?? 0;
 }
 
-/** The lottery winner's net non-mobile spend on qualifying Yalda orders. */
-async function awardYaldaLotteryCredit(tx: Transaction, userId: number, startsAt: Date, endsAt: Date): Promise<number> {
-  const rows = await tx.select({
+/** What the live-draw page shows. It is on air, so names are first names and phones are masked. */
+export async function liveDrawView(now = new Date()): Promise<LiveDrawView> {
+  const config = await getPointsCampaignConfig();
+  if (config.theme !== 'yalda-1405') throw badRequest('صفحهٔ قرعه‌کشی زنده فقط برای جشنوارهٔ یلداست.');
+  const pool = await yaldaDrawPool(config, db, now);
+  const person = (row: { name: string | null; phone: string; points: number }) => ({ name: publicFirstName(row.name), phone: maskPhone(row.phone), points: row.points });
+  const winner = config.draw?.winners.find((row) => row.kind === 'lottery');
+  // Once drawn, first place comes from the record: a later cancellation must not rewrite it.
+  const first = config.draw ? config.draw.winners.find((row) => row.kind === 'first') : pool.first;
+  return {
+    title: config.title,
+    phase: pointsCampaignPhase(config, now),
+    firstPrize: config.firstPrize,
+    rule: YALDA_DRAW_RULE,
+    first: first ? person(first) : null,
+    entrants: pool.entrants.map((row) => ({ ...person(row), from: row.from, to: row.to })),
+    totalTickets: pool.totalTickets,
+    fingerprint: pool.fingerprint,
+    result: config.draw && winner ? {
+      ...person(winner),
+      drawnAt: config.draw.drawnAt,
+      ticket: config.draw.ticket ?? null,
+      totalTickets: config.draw.totalTickets ?? null,
+      creditAmount: winner.creditAmount ?? 0,
+    } : null,
+  };
+}
+
+/** Each customer's net non-mobile spend on qualifying Yalda orders. */
+export async function yaldaNonMobileSpend(reader: Reader, startsAt: Date, endsAt: Date, userId?: number): Promise<Map<number, number>> {
+  const rows = await reader.select({
+    userId: orders.userId,
     subtotal: orders.subtotal,
     total: orders.total,
     discount: orders.discountAmount,
@@ -201,65 +264,82 @@ async function awardYaldaLotteryCredit(tx: Transaction, userId: number, startsAt
   })
     .from(orders)
     .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
-    .where(and(eq(orders.userId, userId), eq(orderItems.yaldaNonMobile, true),
+    .where(and(userId === undefined ? undefined : eq(orders.userId, userId), eq(orderItems.yaldaNonMobile, true),
       orderInCampaign(startsAt, endsAt, true)))
     .groupBy(orders.id);
-  const spend = rows.reduce((sum, row) => sum + yaldaQualifyingSpend(
-    row.eligibleSubtotal, row.subtotal, Math.max(row.discount, row.subtotal - row.total),
-  ), 0);
-  const amount = yaldaLotteryCredit(spend);
+  const spend = new Map<number, number>();
+  for (const row of rows) {
+    if (row.userId == null) continue;
+    spend.set(row.userId, (spend.get(row.userId) ?? 0) + yaldaQualifyingSpend(
+      row.eligibleSubtotal, row.subtotal, Math.max(row.discount, row.subtotal - row.total),
+    ));
+  }
+  return spend;
+}
+
+async function awardYaldaLotteryCredit(tx: Transaction, userId: number, startsAt: Date, endsAt: Date): Promise<number> {
+  const spend = await yaldaNonMobileSpend(tx, startsAt, endsAt, userId);
+  const amount = yaldaLotteryCredit(spend.get(userId) ?? 0);
   await grantYaldaCredit(tx, userId, startsAt, amount);
   return amount;
 }
 
-/** Generate an unbiased ticket index even when the total is larger than randomInt supports. */
-function randomTicket(size: bigint): bigint {
-  const bytes = Math.ceil(size.toString(2).length / 8);
-  const range = 1n << BigInt(bytes * 8);
-  const limit = range - (range % size);
-  let ticket: bigint;
-  do {
-    ticket = BigInt(`0x${randomBytes(bytes).toString('hex')}`);
-  } while (ticket >= limit);
-  return ticket % size;
-}
-
-/** First place is settled by score. Eligible first-place and zero-point accounts can also enter the lottery. */
-export function drawPointsCampaign(now: Date = new Date()): Promise<PointsCampaignDraw> {
+/**
+ * First place is settled by score and the lottery by chance, once. For Yalda,
+ * `shownFingerprint` is the list the live page displayed: if an order changed
+ * it since, nobody is drawn and the page shows the new list first.
+ */
+export function drawPointsCampaign(shownFingerprint?: string, now: Date = new Date()): Promise<PointsCampaignDraw> {
   return changeCampaign(async (config, tx) => {
     if (pointsCampaignPhase(config, now) !== 'ended') throw badRequest('قرعه‌کشی بعد از پایان کمپین انجام می‌شود.');
     if (config.draw) throw badRequest('برندگان این کمپین قبلاً ثبت شده‌اند.');
-
-    const standings = await campaignStandings(config, tx);
-    const [first] = standings;
-    const eligible = config.lotteryWinners > 0 ? await tx.select({
-      userId: users.id, name: users.name, lastName: users.lastName, phone: users.phone,
-    }).from(users).where(eligibleLotteryCustomers(config, now)) : [];
-    const points = new Map(standings.map((row) => [row.userId, row.points]));
-    const yalda = config.theme === 'yalda-1405';
-    const entrants = eligible.map((row) => ({ ...row, points: points.get(row.userId) ?? 0 }));
-    const winner = yalda ? drawYaldaLotteryWinner(entrants, randomTicket) : undefined;
-    const lottery = yalda ? (winner ? [winner] : []) : drawUniform(entrants, config.lotteryWinners, randomInt);
-    if (!first && !lottery.length) throw badRequest('مشتری واجد شرایط برای جایزه یا قرعه‌کشی پیدا نشد.');
-    const creditAmount = winner && config.startsAt && config.endsAt
-      ? await awardYaldaLotteryCredit(tx, winner.userId, new Date(config.startsAt), new Date(config.endsAt))
-      : undefined;
-    const lotteryWinners = lottery.map((row) => ({
-      userId: row.userId, name: `${row.name ?? ''} ${row.lastName ?? ''}`.trim(), phone: row.phone,
-      points: row.points, kind: 'lottery' as const, creditAmount,
-    }));
-    const draw: PointsCampaignDraw = {
-      drawnAt: now.toISOString(),
-      entrants: eligible.length,
-      totalPoints: entrants.reduce((sum, row) => sum + row.points, 0),
-      lotteryMode: yalda ? 'weighted-active-customers' : 'all-customers',
-      winners: [
-        ...(first ? [{ userId: first.userId, name: `${first.name} ${first.lastName}`.trim(), phone: first.phone, points: first.points, kind: 'first' as const }] : []),
-        ...lotteryWinners,
-      ],
-    };
+    const draw = config.theme === 'yalda-1405' ? await drawYalda(config, tx, shownFingerprint, now) : await drawGeneric(config, tx, now);
     return { config: { ...config, draw }, result: draw };
   });
+}
+
+type DrawnRow = { userId: number; name: string | null; lastName: string | null; phone: string; points: number };
+const winnerRow = (row: DrawnRow, kind: 'first' | 'lottery', creditAmount?: number) => ({
+  userId: row.userId, name: `${row.name ?? ''} ${row.lastName ?? ''}`.trim(), phone: row.phone, points: row.points, kind, creditAmount,
+});
+
+async function drawYalda(config: PointsCampaignConfig, tx: Transaction, shownFingerprint: string | undefined, now: Date): Promise<PointsCampaignDraw> {
+  const { first, entrants, totalTickets, fingerprint } = await yaldaDrawPool(config, tx, now);
+  if (!shownFingerprint) throw badRequest('قرعه‌کشی یلدا از صفحهٔ «قرعه‌کشی زنده» انجام می‌شود.');
+  if (shownFingerprint !== fingerprint) throw conflict('فهرست شرکت‌کننده‌ها تغییر کرده است. فهرست تازه را ببینید و دوباره شروع کنید.');
+  if (!totalTickets) throw badRequest('کسی برای قرعه‌کشی پیدا نشد.');
+  const ticket = randomInt(1, totalTickets + 1);
+  const winner = ticketOwner(entrants, ticket)!;
+  const creditAmount = await awardYaldaLotteryCredit(tx, winner.userId, new Date(config.startsAt!), new Date(config.endsAt!));
+  return {
+    drawnAt: now.toISOString(),
+    entrants: entrants.length,
+    totalPoints: entrants.reduce((sum, row) => sum + row.points, 0),
+    lotteryMode: 'weighted-campaign-entrants',
+    ticket,
+    totalTickets,
+    publishAt: new Date(now.getTime() + PUBLISH_DELAY_MS).toISOString(),
+    winners: [...(first ? [winnerRow(first, 'first')] : []), winnerRow(winner, 'lottery', creditAmount)],
+  };
+}
+
+async function drawGeneric(config: PointsCampaignConfig, tx: Transaction, now: Date): Promise<PointsCampaignDraw> {
+  const standings = await campaignStandings(config, tx);
+  const [first] = standings;
+  const eligible = config.lotteryWinners > 0 ? await tx.select({
+    userId: users.id, name: users.name, lastName: users.lastName, phone: users.phone,
+  }).from(users).where(eligibleLotteryCustomers(config, now)) : [];
+  const points = new Map(standings.map((row) => [row.userId, row.points]));
+  const entrants = eligible.map((row) => ({ ...row, points: points.get(row.userId) ?? 0 }));
+  const lottery = drawUniform(entrants, config.lotteryWinners, randomInt);
+  if (!first && !lottery.length) throw badRequest('مشتری واجد شرایط برای جایزه یا قرعه‌کشی پیدا نشد.');
+  return {
+    drawnAt: now.toISOString(),
+    entrants: eligible.length,
+    totalPoints: entrants.reduce((sum, row) => sum + row.points, 0),
+    lotteryMode: 'all-customers',
+    winners: [...(first ? [winnerRow(first, 'first')] : []), ...lottery.map((row) => winnerRow(row, 'lottery'))],
+  };
 }
 
 /** A fingerprint of what the campaign page shows; equal on every API replica for the same data. */
@@ -267,7 +347,7 @@ async function campaignRevision(): Promise<string> {
   const config = await getPointsCampaignConfig();
   const phase = pointsCampaignPhase(config);
   const rows = phase === 'running' || phase === 'ended' ? await cachedStandings(config) : [];
-  return createHash('sha256').update(JSON.stringify([config, phase, rows.map((row) => [row.userId, row.points, row.name, row.phone])])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([config, phase, config.draw && drawPublished(config.draw, new Date()), rows.map((row) => [row.userId, row.points, row.name, row.phone])])).digest('hex');
 }
 
 /** How long one live request waits for a change before answering with the current revision. */

@@ -7,6 +7,7 @@ import {
   isoToTehranJalali,
   POINTS_LOTTERY_RULE,
   tehranJalaliToIso,
+  YALDA_DRAW_RULE,
   YALDA_LOTTERY_RULE,
   type PointsCampaignConfig,
   type PointsCampaignDraw,
@@ -28,6 +29,8 @@ interface Standing {
   storeName: string;
   points: number;
   orders: number;
+  /** Yalda: the credit this customer would get if the lottery picked them. */
+  lotteryCredit: number | null;
 }
 
 interface Loaded {
@@ -123,8 +126,8 @@ export function PointsCampaignPage() {
   const phase = PHASE_TEXT[data.phase];
   const savedDraw = data.config.draw;
   const yalda = data.config.theme === 'yalda-1405';
-  const lotteryRule = yalda && (!savedDraw || savedDraw.lotteryMode === 'weighted-active-customers')
-    ? YALDA_LOTTERY_RULE : savedDraw && !savedDraw.lotteryMode
+  const lotteryRule = yalda && (!savedDraw || savedDraw.lotteryMode === 'weighted-campaign-entrants') ? YALDA_DRAW_RULE
+    : yalda && savedDraw?.lotteryMode === 'weighted-active-customers' ? YALDA_LOTTERY_RULE : savedDraw && !savedDraw.lotteryMode
       ? 'شانس شرکت‌کنندگان متناسب با امتیازشان بود.' : POINTS_LOTTERY_RULE;
 
   return (
@@ -223,12 +226,14 @@ export function PointsCampaignPage() {
               {savedDraw
                 ? `انجام‌شده در ${formatMoment(savedDraw.drawnAt)} با ${formatNumber(savedDraw.entrants)} شرکت‌کننده در قرعه‌کشی.${savedDraw.cashback
                   ? ` شارژ ۲۵٪: ${formatNumber(savedDraw.cashback.customers)} خریدار، جمعاً ${formatNumber(savedDraw.cashback.total)} تومان.` : ''}`
+                : yalda
+                  ? `${formatNumber(data.lotteryEntrants)} نفر در قرعه هستند. قرعه‌کشی در یک صفحهٔ تمام‌صفحه برای لایو انجام می‌شود؛ حالت تمرین هم دارد.`
                 : data.phase === 'ended'
                   ? 'رتبهٔ اول بر اساس امتیاز مشخص می‌شود و نتیجهٔ قرعه‌کشی فقط یک‌بار ثبت می‌شود.'
                   : 'بعد از پایان کمپین فعال می‌شود.'}
             </p>
           </div>
-          {!savedDraw && (
+          {yalda ? <Link className="a-btn a-btn--primary" to="/admin/live-draw">{savedDraw ? 'نمایش دوبارهٔ نتیجه' : 'قرعه‌کشی زنده'}</Link> : !savedDraw && (
             <button
               type="button"
               className="a-btn a-btn--primary"
@@ -271,7 +276,7 @@ export function PointsCampaignPage() {
         </div>
         <div className="a-table-wrap points-standings-wrap">
           <table className="a-table">
-            <thead><tr><th className="a-num">رتبه</th><th>نام</th><th>فروشگاه</th><th className="a-ltr">موبایل</th><th className="a-num">سفارش‌ها</th><th className="a-num">امتیاز</th></tr></thead>
+            <thead><tr><th className="a-num">رتبه</th><th>نام</th><th>فروشگاه</th><th className="a-ltr">موبایل</th><th className="a-num">سفارش‌ها</th><th className="a-num">امتیاز</th>{yalda && <th className="a-num">جایزه در صورت برد (تومان)</th>}</tr></thead>
             <tbody>
               {data.standings.map((row, index) => (
                 <tr key={row.userId}>
@@ -281,9 +286,10 @@ export function PointsCampaignPage() {
                   <td className="a-ltr">{row.phone}</td>
                   <td className="a-num">{formatNumber(row.orders)}</td>
                   <td className="a-num a-strong">{formatNumber(row.points)}</td>
+                  {yalda && <td className="a-num">{index === 0 || row.lotteryCredit === null ? '—' : formatNumber(row.lotteryCredit)}</td>}
                 </tr>
               ))}
-              {!data.standings.length && <TableState colSpan={6} kind="empty" title="هنوز کسی امتیاز نگرفته است." />}
+              {!data.standings.length && <TableState colSpan={yalda ? 7 : 6} kind="empty" title="هنوز کسی امتیاز نگرفته است." />}
             </tbody>
           </table>
         </div>
@@ -292,7 +298,7 @@ export function PointsCampaignPage() {
       <ConfirmDialog
         open={drawConfirmOpen}
         title="انجام قرعه‌کشی"
-        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} ${yalda ? 'با ثبت نتیجه، معادل ۲۵٪ مبلغ خالص خرید غیرموبایلی برندهٔ قرعه‌کشی به کیف پول تماس پی او اضافه می‌شود.' : 'نتیجه یک‌بار منتشر می‌شود.'}`}
+        description={`رتبهٔ اول بر اساس امتیاز ثبت می‌شود. ${formatNumber(data.lotteryEntrants)} مشتری برای ${formatNumber(data.config.lotteryWinners)} جایزه در قرعه‌کشی شرکت می‌کنند. ${lotteryRule} نتیجه یک‌بار منتشر می‌شود.`}
         confirmLabel="انجام قرعه‌کشی"
         busyLabel="در حال قرعه‌کشی…"
         tone="primary"

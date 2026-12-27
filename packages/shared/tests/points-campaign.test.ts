@@ -7,14 +7,16 @@ import {
   YALDA_LOTTERY_PRIZE,
   YALDA_LOTTERY_RULE,
   drawUniform,
-  drawYaldaLotteryWinner,
   maskPhone,
   parsePointsCampaignConfig,
   pointsCampaignConfigSchema,
   pointsCampaignPhase,
+  ticketOwner,
   publicFirstName,
   yaldaLotteryCredit,
   yaldaQualifyingSpend,
+  yaldaTicketRanges,
+  YALDA_MINIMUM_CREDIT,
 } from '../src/points-campaign.js';
 
 describe('points campaign', () => {
@@ -57,14 +59,13 @@ describe('points campaign', () => {
     assert.deepEqual(drawUniform([], 3, () => { throw new Error('no tickets'); }), []);
   });
 
-  it('counts exactly one ticket per point with one ticket for a zero-point account', () => {
-    const people = [{ id: 1, points: 5 }, { id: 2, points: 2 }, { id: 3, points: 0 }];
-    const winningIds = Array.from({ length: 8 }, (_, ticket) => drawYaldaLotteryWinner(people, (size) => {
-      assert.equal(size, 8n);
-      return BigInt(ticket);
-    })?.id);
-    assert.deepEqual(winningIds, [1, 1, 1, 1, 1, 2, 2, 3]);
-    assert.equal(drawYaldaLotteryWinner([], () => { throw new Error('no tickets'); }), undefined);
+  it('gives one chance per point, and one to an entrant without points', () => {
+    const ranges = yaldaTicketRanges([{ id: 1, points: 5 }, { id: 2, points: 2 }, { id: 3, points: 0 }]);
+    assert.deepEqual(ranges.map((r) => [r.from, r.to]), [[1, 5], [6, 7], [8, 8]]);
+    assert.deepEqual(Array.from({ length: 8 }, (_, i) => ticketOwner(ranges, i + 1)!.id), [1, 1, 1, 1, 1, 2, 2, 3]);
+    assert.equal(ticketOwner(ranges, 0), undefined);
+    assert.equal(ticketOwner(ranges, 9), undefined);
+    assert.deepEqual(yaldaTicketRanges([]), []);
   });
 
   it('upgrades the upcoming Yalda rules while retaining a historical draw', () => {
@@ -91,7 +92,7 @@ describe('points campaign', () => {
     const netNonMobile = yaldaQualifyingSpend(3_000_000, 4_000_000, 200_000);
     assert.equal(netNonMobile, 2_850_000);
     assert.equal(yaldaLotteryCredit(netNonMobile), 712_500);
-    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), 0);
+    assert.equal(yaldaLotteryCredit(yaldaQualifyingSpend(0, 4_000_000, 200_000)), YALDA_MINIMUM_CREDIT, 'phones only');
     assert.equal(yaldaQualifyingSpend(100, 100, 120), 0);
     assert.equal(yaldaLotteryCredit(11), 2);
   });
