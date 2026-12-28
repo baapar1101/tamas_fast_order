@@ -83,7 +83,8 @@ describe('campaign analysis', () => {
   });
 
   it('names a country in Persian, and keeps the given name without a valid code', () => {
-    assert.equal(countryLabel({ code: 'DE', name: 'DE' }), 'آلمان');
+    assert.equal(countryLabel({ code: 'IRN', name: 'IR' }), 'ایران');
+    assert.equal(countryLabel({ code: 'DE', name: 'Germany' }), 'آلمان');
     assert.equal(countryLabel({ code: '', name: 'نامشخص' }), 'نامشخص');
   });
 

@@ -239,9 +239,10 @@ export function extraProfit({ sales: { current, previous } }: Pick<CampaignAnaly
   return current.profit === null || previous.profit === null ? null : current.profit - previous.profit;
 }
 
-/** Named where it is shown: the server's Node has no Persian country names. */
+/** Persian name of a country. Arvan sends «IRN» as the code and «IR» as the name; only two letters can be looked up. */
 export function countryLabel({ code, name }: { code: string; name: string }): string {
-  try { return new Intl.DisplayNames(['fa'], { type: 'region' }).of(code) ?? name; } catch { return name; }
+  const region = [code, name].find((value) => /^[A-Z]{2}$/.test(value));
+  return (region && new Intl.DisplayNames(['fa'], { type: 'region' }).of(region)) ?? name;
 }
 
 /** Percent change of a CDN figure per day, since the earlier period may have lost days. */
