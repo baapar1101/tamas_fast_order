@@ -54,6 +54,9 @@
   "overrides": {
     "telegram": {
       "htmlparser2": "^12.0.0"
+    },
+    "pptxgenjs": {
+      "image-size": "^2.4.0"
     }
   }
 }

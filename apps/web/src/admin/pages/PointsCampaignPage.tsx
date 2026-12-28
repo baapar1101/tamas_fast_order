@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   DEFAULT_POINTS_CAMPAIGN_CONFIG,
@@ -50,6 +50,8 @@ const PHASE_TEXT: Record<PointsCampaignPhase, { text: string; badge: string }> =
   ended: { text: 'کمپین تمام شده است.', badge: 'a-badge a-badge--neutral' },
 };
 
+const CampaignAnalysisTab = lazy(() => import('../campaign-analysis/CampaignAnalysisTab').then((module) => ({ default: module.CampaignAnalysisTab })));
+
 const loadXlsx = () => import('@e965/xlsx');
 
 /**
@@ -60,6 +62,8 @@ const loadXlsx = () => import('@e965/xlsx');
 export function PointsCampaignPage() {
   const toast = useToast();
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const analysis = params.get('tab') === 'analysis';
   const query = useQuery({
     queryKey: ['admin', 'points-campaign'],
     queryFn: () => api.get<Loaded>('/admin/points-campaign'),
@@ -146,6 +150,12 @@ export function PointsCampaignPage() {
         </div>
       </section>
 
+      <div className="a-tabs mb-4" role="group" aria-label="بخش‌های کمپین">
+        <button type="button" className={`a-tab${analysis ? '' : ' a-tab--on'}`} aria-pressed={!analysis} onClick={() => setParams({})}>مدیریت کمپین</button>
+        <button type="button" className={`a-tab${analysis ? ' a-tab--on' : ''}`} aria-pressed={analysis} onClick={() => setParams({ tab: 'analysis' })}>تحلیل کمپین</button>
+      </div>
+
+      {analysis ? <Suspense fallback={<AdminState kind="loading" />}><CampaignAnalysisTab /></Suspense> : (<>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="a-stat"><span className="a-stat-label">کالاهای دارای امتیاز</span><span className="a-stat-value">{formatNumber(data.productsWithPoints)}</span></div>
         <div className="a-stat"><span className="a-stat-label">شرکت‌کنندگان</span><span className="a-stat-value">{formatNumber(data.participants)}</span></div>
@@ -294,6 +304,7 @@ export function PointsCampaignPage() {
           </table>
         </div>
       </section>
+      </>)}
 
       <ConfirmDialog
         open={drawConfirmOpen}

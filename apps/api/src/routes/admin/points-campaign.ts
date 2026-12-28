@@ -1,11 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { and, count, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { pointsCampaignConfigSchema, pointsCampaignPhase, yaldaLotteryCredit } from '@tamas/shared';
+import { campaignCostsSchema, pointsCampaignConfigSchema, pointsCampaignPhase, searchExportSchema, yaldaLotteryCredit } from '@tamas/shared';
 import { db } from '../../db/client.js';
 import { products } from '../../db/schema.js';
 import { badRequest } from '../../lib/errors.js';
 import { logAction } from '../../services/audit.js';
+import { campaignAnalysis, saveCampaignCosts, saveSearchExport } from '../../services/campaign-analysis.js';
 import { invalidateCatalog } from '../../services/catalog.js';
 import {
   campaignStandings,
@@ -53,6 +54,22 @@ const routes: FastifyPluginAsync = async (app) => {
       endsAt: config.endsAt,
     });
     return { ok: true, config, phase: pointsCampaignPhase(config), message: 'تنظیمات کمپین ذخیره شد.' };
+  });
+
+  app.get('/admin/points-campaign/analysis', async () => ({ ok: true, analysis: await campaignAnalysis() }));
+
+  app.put('/admin/points-campaign/analysis/search', async (req) => {
+    const { period, data } = z.object({ period: z.enum(['current', 'previous']), data: searchExportSchema.nullable() }).parse(req.body);
+    await saveSearchExport(period, data);
+    await logAction(req.currentUser!.id, 'UPDATE_CAMPAIGN_SEARCH_REPORT', 'settings', 'points_campaign', { period, file: data?.fileName ?? null, from: data?.from ?? null, to: data?.to ?? null });
+    return { ok: true, message: data ? 'گزارش گوگل اضافه شد.' : 'گزارش گوگل حذف شد.' };
+  });
+
+  app.put('/admin/points-campaign/analysis/costs', async (req) => {
+    const costs = campaignCostsSchema.parse(req.body);
+    await saveCampaignCosts(costs);
+    await logAction(req.currentUser!.id, 'UPDATE_CAMPAIGN_COSTS', 'settings', 'points_campaign', costs);
+    return { ok: true, message: 'هزینه‌های کمپین ذخیره شد.' };
   });
 
   app.get('/admin/points-campaign/live-draw', async () => ({ ok: true, view: await liveDrawView() }));

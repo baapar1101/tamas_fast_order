@@ -81,12 +81,19 @@ export async function isArvanConfigured(): Promise<boolean> {
   return Boolean(config.domain && (config.apiKey || config.secretKey));
 }
 
-async function request(config: ArvanConfig, path: string, period: ArvanReportPeriod): Promise<JsonObject> {
+/** A report's own window (ISO 8601, UTC) instead of a period that ends now. */
+export interface ArvanWindow { since: string; until: string }
+
+async function request(config: ArvanConfig, path: string, range: ArvanReportPeriod | ArvanWindow): Promise<JsonObject> {
   if (!config.domain) throw new Error('دامنه CDN اروان تنظیم نشده است.');
   if (!config.apiKey && !config.secretKey) throw new Error('کلید API اروان تنظیم نشده است.');
 
   const url = new URL(`${config.baseUrl}/domains/${encodeURIComponent(config.domain)}${path}`);
-  url.searchParams.set('period', period);
+  if (typeof range === 'string') url.searchParams.set('period', range);
+  else {
+    url.searchParams.set('since', range.since);
+    url.searchParams.set('until', range.until);
+  }
 
   // CDN v4 documents one API key in the Authorization header. Some machine-user
   // screens expose a key/secret pair, so try the API key first and the secret as
@@ -124,6 +131,11 @@ async function request(config: ArvanConfig, path: string, period: ArvanReportPer
   if (lastStatus === 404) throw new Error('دامنه در حساب CDN اروان پیدا نشد.');
   if (lastStatus === 422) throw new Error('بازه گزارش برای پلن فعلی دامنه قابل استفاده نیست.');
   throw new Error(lastMessage ? `خطای اروان کلاد: ${lastMessage}` : `دریافت گزارش اروان ناموفق بود (کد ${lastStatus || 'شبکه'}).`);
+}
+
+/** One raw report, for callers that read more than the analytics page shows. */
+export async function arvanReport(path: string, range: ArvanReportPeriod | ArvanWindow): Promise<unknown> {
+  return request(await getArvanConfig(), path, range);
 }
 
 export async function getArvanAnalytics(period: ArvanReportPeriod): Promise<ArvanAnalytics> {
