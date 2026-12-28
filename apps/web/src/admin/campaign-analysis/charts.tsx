@@ -41,7 +41,8 @@ export function ComparisonLegend() {
 
 /** One value per campaign day beside the same day of the comparison period. Time runs right to left. */
 export function DayChart({ days, values, previous, kind, label, unit }: {
-  days: string[]; values: number[]; previous: number[] | null; kind: 'bars' | 'lines'; label: string; unit: string;
+  /** A null day is one the source no longer has. */
+  days: string[]; values: number[]; previous: Array<number | null> | null; kind: 'bars' | 'lines'; label: string; unit: string;
 }) {
   const [ref, width] = useWidth();
   const gradientId = useId();
@@ -50,7 +51,7 @@ export function DayChart({ days, values, previous, kind, label, unit }: {
   const margin = { top: 12, right: 56, bottom: 28, left: 8 };
   const plotW = Math.max(0, width - margin.left - margin.right);
   const baseline = height - margin.bottom;
-  const ticks = axisTicks(Math.max(0, ...values, ...(previous ?? [])));
+  const ticks = axisTicks(Math.max(0, ...values, ...(previous ?? []).map((value) => value ?? 0)));
   const slot = plotW / Math.max(1, days.length);
   const x = (index: number) => width - margin.right - slot * (index + 0.5);
   const y = (value: number) => baseline - (value / ticks.at(-1)!) * (baseline - margin.top);
@@ -68,7 +69,7 @@ export function DayChart({ days, values, previous, kind, label, unit }: {
     event.preventDefault();
     setFocus((now) => Math.max(0, Math.min(days.length - 1, (now ?? (event.key === 'ArrowLeft' ? -1 : days.length)) + (event.key === 'ArrowLeft' ? 1 : -1))));
   };
-  const path = (list: number[]) => smoothPath(list.map((value, index) => ({ x: x(index), y: y(value) })));
+  const path = (list: Array<number | null>) => smoothPath(list.flatMap((value, index) => (value === null ? [] : [{ x: x(index), y: y(value) }])));
   const column = (left: number, value: number, className: string, key: string) => value > 0
     && <path key={key} className={className} d={`M${left},${baseline}V${y(value) + Math.min(3, baseline - y(value))}q0,-3 3,-3h${Math.max(0, bar - 6)}q3,0 3,3V${baseline}Z`} />;
 
@@ -92,14 +93,14 @@ export function DayChart({ days, values, previous, kind, label, unit }: {
           {kind === 'bars' ? days.map((day, index) => (
             <g key={day}>
               {column(previous ? x(index) - bar - 1 : x(index) - bar / 2, values[index]!, 'ca-bar', 'now')}
-              {previous && column(x(index) + 1, previous[index]!, 'ca-bar ca-bar--previous', 'before')}
+              {previous && column(x(index) + 1, previous[index] ?? 0, 'ca-bar ca-bar--previous', 'before')}
             </g>
           )) : (
             <>
               {previous && <path d={path(previous)} className="dash-trend__previous" />}
               <path d={`${path(values)}L${x(days.length - 1)},${baseline}L${x(0)},${baseline}Z`} fill={`url(#${gradientId})`} />
               <path d={path(values)} className="dash-trend__current" />
-              {focus !== null && previous && <circle cx={x(focus)} cy={y(previous[focus]!)} r={4} className="dash-dot dash-dot--muted" />}
+              {focus !== null && previous?.[focus] != null && <circle cx={x(focus)} cy={y(previous[focus])} r={4} className="dash-dot dash-dot--muted" />}
               {focus !== null && <circle cx={x(focus)} cy={y(values[focus]!)} r={5} className="dash-dot" />}
             </>
           )}
@@ -109,13 +110,13 @@ export function DayChart({ days, values, previous, kind, label, unit }: {
         <div className="dash-tip" role="status" style={{ left: Math.min(Math.max(x(focus), 84), width - 84) }}>
           <span className="dash-tip__title">{jalaliDay(days[focus]!, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <span className="dash-tip__row"><i className="dash-key" aria-hidden="true" /><strong>{formatNumber(values[focus]!)}</strong><span>{unit}</span></span>
-          {previous && <span className="dash-tip__row"><i className="dash-key dash-key--previous" aria-hidden="true" /><strong>{formatNumber(previous[focus]!)}</strong><span>دورهٔ قبل</span></span>}
+          {previous && <span className="dash-tip__row"><i className="dash-key dash-key--previous" aria-hidden="true" /><strong>{previous[focus] == null ? '—' : formatNumber(previous[focus])}</strong><span>دورهٔ قبل</span></span>}
         </div>
       )}
       <table className="a-sr-only" data-excel-export="off">
         <caption>{label}</caption>
         <thead><tr><th scope="col">روز</th><th scope="col">کمپین</th>{previous && <th scope="col">دورهٔ قبل</th>}</tr></thead>
-        <tbody>{days.map((day, index) => <tr key={day}><th scope="row">{jalaliDay(day)}</th><td>{formatNumber(values[index]!)}</td>{previous && <td>{formatNumber(previous[index]!)}</td>}</tr>)}</tbody>
+        <tbody>{days.map((day, index) => <tr key={day}><th scope="row">{jalaliDay(day)}</th><td>{formatNumber(values[index]!)}</td>{previous && <td>{previous[index] == null ? '—' : formatNumber(previous[index])}</td>}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -139,6 +140,10 @@ export function HourChart({ hours }: { hours: number[] }) {
 export function Change({ now, before }: { now: number; before: number }) {
   const change = changePercent(now, before);
   if (change === null) return <span className="ca-change">{now > 0 ? 'در دورهٔ قبل نبود' : '—'}</span>;
+  return <ChangeText change={change} />;
+}
+
+export function ChangeText({ change }: { change: number }) {
   if (Math.abs(change) < 0.5) return <span className="ca-change">بدون تغییر</span>;
   return (
     <span className={`ca-change ${change > 0 ? 'ca-change--up' : 'ca-change--down'}`}>

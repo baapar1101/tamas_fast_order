@@ -6,6 +6,7 @@ import {
   campaignInsights,
   campaignRecommendations,
   changePercent,
+  extraProfit,
   formatNumber,
   isBrandQuery,
   jalaliDay,
@@ -44,6 +45,7 @@ const REVERSED = 'maxMin' as unknown as 'minMax';
 const percent = (value: number, digits = 0) => `${value.toLocaleString('fa-IR', { maximumFractionDigits: digits })}٪`;
 const million = (value: number) => Math.round(value / 1e5) / 10;
 const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+const dayBefore = (day: string, dayCount: number) => new Date(Date.parse(`${day}T00:00:00Z`) - dayCount * 86_400_000).toISOString().slice(0, 10);
 const isoDay = (iso: string) => new Date(Date.parse(iso) + 3.5 * 3_600_000).toISOString().slice(0, 10);
 
 function changeText(now: number, before: number): string {
@@ -136,8 +138,8 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
   } as const;
   type Box = { x: number; y: number; w: number; h: number };
   /** Days run right to left, the comparison period first. */
-  const overTime = (s: Slide, kind: 'bar' | 'line', labels: string[], now: number[], before: number[] | null, unit: string, altText: string, box: Box) => {
-    const series = [...(before ? [{ name: 'دورهٔ قبل', labels, values: before }] : []), { name: 'کمپین', labels, values: now }];
+  const overTime = (s: Slide, kind: 'bar' | 'line', labels: string[], now: number[], before: Array<number | null> | null, unit: string, altText: string, box: Box) => {
+    const series = [...(before ? [{ name: 'دورهٔ قبل', labels, values: before as number[] }] : []), { name: 'کمپین', labels, values: now }];
     text(s, unit, { x: box.x, y: box.y, w: box.w, h: 0.28, fontSize: 11 });
     s.addChart(kind, series, {
       ...axis, ...box, y: box.y + 0.25, h: box.h - 0.25, altText, catAxisOrientation: REVERSED, chartColors: before ? [C.accent2, C.accent1] : [THEME.colors.accent1],
@@ -176,7 +178,9 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
   stats(s, 1.65, [
     [`${spokenAmount(current.finalTotal)}`, 'فروش قطعی (تومان)', changeText(current.finalTotal, previous.finalTotal)],
     [formatNumber(current.finalOrders), 'سفارش قطعی', changeText(current.finalOrders, previous.finalOrders)],
-    [`${spokenAmount(current.profit)}`, 'سود ناخالص (تومان)', changeText(current.profit, previous.profit)],
+    current.profit !== null
+      ? [spokenAmount(current.profit), 'سود ناخالص (تومان)', previous.profit !== null ? changeText(current.profit, previous.profit) : '']
+      : [spokenAmount(averageOrder(current)), 'میانگین هر سفارش (تومان)', changeText(averageOrder(current), averageOrder(previous))],
     [formatNumber(current.buyers), 'خریدار', `${formatNumber(current.newBuyers)} نفر برای اولین بار`],
   ]);
   const pickOne = (area: CampaignInsight['area']) => insights.slice(1).find((item) => item.area === area);
@@ -231,14 +235,14 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
   if (a.cdn) {
     const { current: now, previous: before } = a.cdn;
     s = slide(of('traffic').find((item) => item.title.includes('آروان'))?.title ?? `${formatNumber(now.visitors)} بازدیدکننده در آروان`, `گزارش CDN آروان برای ${a.cdn.domain}. روز آروان از ۳:۳۰ بامداد شروع می‌شود.`);
-    overTime(s, 'line', dayLabels, now.days.map((day) => day.visitors), before && before.days.length === now.days.length ? before.days.map((day) => day.visitors) : null, 'بازدیدکنندهٔ روزانه (آروان)', 'بازدیدکنندهٔ روزانهٔ آروان', { x: M, y: 1.55, w: INNER, h: 4 });
+    overTime(s, 'line', dayLabels, now.days.map((day) => day.visitors), before && now.days.map(({ day }) => before.days.find((row) => row.day === dayBefore(day, a.dayCount))?.visitors ?? null), 'بازدیدکنندهٔ روزانه (آروان)', 'بازدیدکنندهٔ روزانهٔ آروان', { x: M, y: 1.55, w: INNER, h: 4 });
     const requests = now.countries.reduce((sum, row) => sum + row.requests, 0);
     const answers = now.statuses.reduce((sum, row) => sum + row.count, 0);
     stats(s, 5.7, [
       [formatNumber(now.visitors), 'بازدیدکننده'] as [string, string],
       ...(now.requests !== null ? [[spokenAmount(now.requests), 'درخواست'] as [string, string]] : []),
       ...(now.requests && now.savedRequests !== null ? [[percent(share(now.savedRequests, now.requests), 1), 'پاسخ از کش'] as [string, string]] : []),
-      ...(now.countries[0] ? [[percent(share(now.countries[0].requests, requests)), `درخواست از ${now.countries[0].name}`] as [string, string]] : []),
+      ...(now.countries[0] ? [[percent(share(now.countries[0].requests, requests)), `درخواست از ${now.countries[0].name} (۳۰ روز)`] as [string, string]] : []),
       ...(answers ? [[percent(share(now.statuses.find((row) => row.group === '5xx')?.count ?? 0, answers), 2), 'خطای سرور'] as [string, string]] : []),
     ]);
   }
@@ -273,13 +277,19 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
   else text(s, 'در این دوره پیامی فرستاده نشده است.', { x: M, y: 1.7, w: half, h: 0.4 });
 
   const cost = campaignCost(a);
-  const extra = current.profit - previous.profit;
+  const extra = extraProfit(a);
+  const extraSales = current.finalTotal - previous.finalTotal;
   s = slide(of('finance').at(-1)?.title ?? 'سود و هزینه', 'سود یعنی مبلغ سفارش منهای کارمزد تماس پی و قیمت خرید ثبت‌شده روی همان سفارش.');
   ranked(s, [
-    { label: 'سود دورهٔ قبل', value: million(previous.profit) }, { label: 'سود کمپین', value: million(current.profit) }, ...(cost !== null ? [{ label: 'هزینهٔ کمپین', value: million(cost) }] : []),
-  ], 'میلیون تومان', 'سود دو دوره و هزینهٔ کمپین', { x: M + 4.6, y: 1.6, w: INNER - 4.6, h: 3 });
-  stat(s, M, 1.7, 4.1, percent(share(current.profit, current.finalTotal), 1), 'حاشیهٔ سود', `دورهٔ قبل ${percent(share(previous.profit, previous.finalTotal), 1)}`);
-  stat(s, M, 3.45, 4.1, spokenAmount(cost === null ? extra : extra - cost), cost === null ? 'سود بیشتر از دورهٔ قبل (تومان)' : 'سود اضافه پس از هزینه (تومان)');
+    ...(current.profit !== null && previous.profit !== null
+      ? [{ label: 'سود دورهٔ قبل', value: million(previous.profit) }, { label: 'سود کمپین', value: million(current.profit) }]
+      : [{ label: 'فروش دورهٔ قبل', value: million(previous.finalTotal) }, { label: 'فروش کمپین', value: million(current.finalTotal) }]),
+    ...(cost !== null ? [{ label: 'هزینهٔ کمپین', value: million(cost) }] : []),
+  ], 'میلیون تومان', 'دو دوره و هزینهٔ کمپین کنار هم', { x: M + 4.6, y: 1.6, w: INNER - 4.6, h: 3 });
+  if (current.profit !== null) stat(s, M, 1.7, 4.1, percent(share(current.profit, current.finalTotal), 1), 'حاشیهٔ سود', previous.profit !== null ? `دورهٔ قبل ${percent(share(previous.profit, previous.finalTotal), 1)}` : '', 1.55);
+  else stat(s, M, 1.7, 4.1, spokenAmount(extraSales), 'فروش بیشتر از دورهٔ قبل (تومان)', '', 1.55);
+  if (extra !== null) stat(s, M, 3.45, 4.1, spokenAmount(cost === null ? extra : extra - cost), cost === null ? 'سود بیشتر از دورهٔ قبل (تومان)' : 'سود اضافه پس از هزینه (تومان)');
+  else if (cost !== null && extraSales > 0) stat(s, M, 3.45, 4.1, percent(share(cost, extraSales), 1), 'هزینه به فروش اضافه');
   findings(s, of('finance'), { x: M, y: 5.3, w: INNER, h: 1.5 });
   if (cost === null) text(s, 'هزینهٔ سفر و تبلیغات وارد نشده است؛ سودآوری نهایی قابل قضاوت نیست.', { x: M + 4.6, y: 4.65, w: INNER - 4.6, h: 0.4, fontSize: 13 });
 

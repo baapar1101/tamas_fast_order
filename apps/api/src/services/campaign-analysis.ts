@@ -97,13 +97,22 @@ export async function saveCampaignCosts(costs: CampaignCosts): Promise<void> {
 let lastCdnFailure: { at: number; campaign: string; message: string } | null = null;
 const CDN_RETRY_MS = 5 * 60 * 1000;
 
-async function fetchCdnPeriod(days: string[]) {
-  const window = { since: `${days[0]}T00:00:00Z`, until: iso(new Date(Date.parse(`${days.at(-1)}T00:00:00Z`) + 24 * HOUR_MS)).replace('.000', '') };
-  const optional = (path: string) => arvanReport(path, window).catch(() => null);
-  const [visitors, saved, map, statuses] = await Promise.all([
-    arvanReport('/reports/visitors', window), optional('/reports/traffics/saved'), optional('/reports/traffics/map'), optional('/reports/status'),
+/**
+ * Arvan refuses a window of one's own dates, so the days are taken out of its
+ * last-30-days reports.
+ */
+async function fetchCdn(domain: string, current: string[], previous: string[], now: Date): Promise<CdnAnalysis> {
+  const optional = (path: string) => arvanReport(path, '30d').catch(() => null);
+  const [visitors, traffics, map, statuses] = await Promise.all([
+    arvanReport('/reports/visitors', '30d'), optional('/reports/traffics'), optional('/reports/traffics/map'), optional('/reports/status'),
   ]);
-  return cdnPeriod({ visitors, saved, map, statuses }, days);
+  const answers = { visitors, traffics, map, statuses };
+  // The reports start at this hour 30 days ago, so that day is cut short.
+  const cutDay = iso(new Date(now.getTime() - 30 * 24 * HOUR_MS)).slice(0, 10);
+  const whole = (days: string[]) => days.filter((day) => day > cutDay);
+  const period = cdnPeriod(answers, whole(current));
+  if (period?.days.length !== current.length) throw new Error('آروان گزارش همهٔ روزهای کمپین را ندارد؛ فقط ۳۰ روز اخیر را نگه می‌دارد.');
+  return { domain, current: period, previous: cdnPeriod(answers, whole(previous)), fetchedAt: iso(now) };
 }
 
 async function readCdn(campaign: string, current: string[], previous: string[], now: Date): Promise<{ cdn: CdnAnalysis | null; error: string | null }> {
@@ -112,9 +121,7 @@ async function readCdn(campaign: string, current: string[], previous: string[], 
   if (!(await isArvanConfigured())) return { cdn: null, error: 'کلید API آروان در تنظیمات وارد نشده است.' };
   if (lastCdnFailure?.campaign === campaign && now.getTime() - lastCdnFailure.at < CDN_RETRY_MS) return { cdn: null, error: lastCdnFailure.message };
   try {
-    const [period, before] = await Promise.all([fetchCdnPeriod(current), fetchCdnPeriod(previous).catch(() => null)]);
-    if (!period) throw new Error('آروان برای همهٔ روزهای کمپین گزارش نداد.');
-    const cdn: CdnAnalysis = { domain: (await getArvanConfig()).domain, current: period, previous: before, fetchedAt: iso(now) };
+    const cdn = await fetchCdn((await getArvanConfig()).domain, current, previous, now);
     // An hour past the last (UTC) day its counts no longer change.
     if (now.getTime() > Date.parse(`${current.at(-1)}T00:00:00Z`) + 25 * HOUR_MS) {
       await setSetting(CDN_KEY, JSON.stringify({ campaign, version: CDN_VERSION, cdn }));
@@ -230,14 +237,14 @@ async function buildAnalysis(config: PointsCampaignConfig, now: Date): Promise<C
         count(*) filter (where exists (select 1 from orders o where o.user_id = m.user_id and o.deleted_at is null and o.status <> 'cancelled'
           and o.created_at > m.created_at and o.created_at <= m.created_at + interval '3 days')) as ordered
       from funnel_messages m where m.kind <> 'unpaid_order' and ${between(sql`m.created_at`, current)} group by m.kind order by sent desc`),
-    // Announcements go out shortly before the start; the same text sent twice is one row.
+    // Announcements go out shortly before the start; the same text sent twice is one row, and a try-out to a few phones is none.
     rows(sql`select min(c.created_at) as at, c.body, count(*) filter (where d.status = 'accepted') as sent,
         count(*) filter (where d.status not in ('accepted', 'queued', 'processing')) as failed,
         count(distinct d.user_id) filter (where d.status = 'accepted' and exists (select 1 from orders o where o.user_id = d.user_id and o.deleted_at is null
           and o.status <> 'cancelled' and o.created_at > d.sent_at and o.created_at <= d.sent_at + interval '3 days')) as ordered
       from sms_campaigns c join sms_campaign_deliveries d on d.campaign_id = c.id
       where ${between(sql`c.created_at`, { from: new Date(current.from.getTime() - 72 * HOUR_MS), to: current.to })}
-      group by c.body having count(*) filter (where d.status = 'accepted') > 0 order by at limit 30`),
+      group by c.body having count(*) filter (where d.status = 'accepted') >= 5 order by at limit 30`),
     rows(sql`select count(*) as synced,
         count(*) filter (where day between ${days[0]!} and ${days.at(-1)!}) as invoices,
         coalesce(sum(net_rial) filter (where day between ${days[0]!} and ${days.at(-1)!}), 0) as total,

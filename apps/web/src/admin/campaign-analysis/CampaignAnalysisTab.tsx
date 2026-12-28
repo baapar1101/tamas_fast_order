@@ -5,6 +5,8 @@ import {
   campaignCost,
   campaignInsights,
   campaignRecommendations,
+  cdnChange,
+  extraProfit,
   formatNumber,
   isBrandQuery,
   jalaliDay,
@@ -13,6 +15,7 @@ import {
   share,
   spokenAmount,
   type CampaignAnalysis,
+  type CdnAnalysis,
   type RankedSale,
   type SearchExport,
   type SearchRow,
@@ -21,7 +24,7 @@ import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { AdminState, TableState } from '../components/AdminState';
 import { formatMoment } from '../components/FestivalSettings';
-import { BarList, Change, ComparisonLegend, DayChart, HourChart } from './charts';
+import { BarList, Change, ChangeText, ComparisonLegend, DayChart, HourChart } from './charts';
 import '../pages/dashboard-page.css';
 import './campaign-analysis.css';
 
@@ -95,10 +98,10 @@ function Analysis({ data }: { data: CampaignAnalysis }) {
           <Kpi label="فروش قطعی" value={spokenAmount(current.finalTotal)} unit="تومان"><Change now={current.finalTotal} before={previous.finalTotal} /></Kpi>
           <Kpi label="سفارش قطعی" value={formatNumber(current.finalOrders)}><Change now={current.finalOrders} before={previous.finalOrders} /></Kpi>
           <Kpi label="میانگین هر سفارش" value={spokenAmount(averageOrder(current))} unit="تومان"><Change now={averageOrder(current)} before={averageOrder(previous)} /></Kpi>
-          <Kpi label="سود ناخالص" value={spokenAmount(current.profit)} unit="تومان"><Change now={current.profit} before={previous.profit} /></Kpi>
+          <ProfitKpi sales={data.sales} />
           <Kpi label="خریدار" value={formatNumber(current.buyers)}>{formatNumber(current.newBuyers)} نفر برای اولین بار</Kpi>
           <Kpi label="ثبت‌نام تازه" value={formatNumber(current.signups)}><Change now={current.signups} before={previous.signups} /></Kpi>
-          {data.cdn && <Kpi label="بازدیدکننده (آروان)" value={formatNumber(data.cdn.current.visitors)}>{data.cdn.previous && <Change now={data.cdn.current.visitors} before={data.cdn.previous.visitors} />}</Kpi>}
+          {data.cdn && <Kpi label="بازدیدکننده (آروان)" value={formatNumber(data.cdn.current.visitors)}><CdnChange cdn={data.cdn} figure="visitors" /></Kpi>}
           <Kpi label="شرکت‌کننده در جدول امتیاز" value={formatNumber(data.points.participants)}>{formatNumber(data.points.total)} امتیاز</Kpi>
         </div>
         <Card title="عددها چه می‌گویند" desc="این جمله‌ها از روی همین داده‌ها ساخته می‌شوند. مقایسه با دورهٔ قبل نشان می‌دهد چه تغییر کرده، نه اینکه علتش فقط کمپین بوده است.">
@@ -249,6 +252,19 @@ function Analysis({ data }: { data: CampaignAnalysis }) {
   );
 }
 
+/** The day of the comparison period that stands beside this campaign day. */
+const dayBefore = (day: string, dayCount: number) => new Date(Date.parse(`${day}T00:00:00Z`) - dayCount * 86_400_000).toISOString().slice(0, 10);
+
+function CdnChange({ cdn, figure }: { cdn: CdnAnalysis; figure: 'visitors' | 'requests' }) {
+  const change = cdnChange(cdn, figure);
+  return change === null ? null : <ChangeText change={change} />;
+}
+
+function ProfitKpi({ sales: { current, previous } }: { sales: CampaignAnalysis['sales'] }) {
+  if (current.profit === null) return <Kpi label="سود ناخالص" value="نامعلوم">قیمت خرید {percentText(current.costCoverage)} فروش ثبت شده</Kpi>;
+  return <Kpi label="سود ناخالص" value={spokenAmount(current.profit)} unit="تومان">{previous.profit !== null && <Change now={current.profit} before={previous.profit} />}</Kpi>;
+}
+
 function CdnCards({ cdn, days }: { cdn: NonNullable<CampaignAnalysis['cdn']>; days: string[] }) {
   const { current, previous } = cdn;
   const requests = current.countries.reduce((sum, row) => sum + row.requests, 0);
@@ -257,17 +273,21 @@ function CdnCards({ cdn, days }: { cdn: NonNullable<CampaignAnalysis['cdn']>; da
   return (
     <>
       <Card title="بازدید آروان در هر روز" desc={`گزارش CDN دامنهٔ ${cdn.domain}؛ روز آروان از ۳:۳۰ بامداد شروع می‌شود.`} actions={previous && <ComparisonLegend />}>
-        <DayChart kind="lines" days={days} values={days.map((day) => current.days.find((row) => row.day === day)?.visitors ?? 0)} previous={previous ? days.map((_, index) => previous.days[index]?.visitors ?? 0) : null} label="بازدید روزانهٔ آروان" unit="بازدیدکننده" />
-        {!previous && <p className="ca-hint">آروان گزارش دورهٔ قبل را دیگر نگه نداشته است؛ مقایسه ممکن نیست.</p>}
+        <DayChart kind="lines" days={days} values={days.map((day) => current.days.find((row) => row.day === day)?.visitors ?? 0)} previous={previous && days.map((day) => previous.days.find((row) => row.day === dayBefore(day, days.length))?.visitors ?? null)} label="بازدید روزانهٔ آروان" unit="بازدیدکننده" />
+        {previous?.days.length !== days.length && (
+          <p className="ca-hint">{previous
+            ? `آروان فقط ۳۰ روز را نگه می‌دارد و از دورهٔ قبل ${formatNumber(previous.days.length)} روز را داشت؛ درصدها میانگین هر روز را مقایسه می‌کنند.`
+            : 'آروان گزارش دورهٔ قبل را دیگر نگه نداشته است؛ مقایسه ممکن نیست.'}</p>
+        )}
       </Card>
       <div className="ca-kpis">
-        <Kpi label="بازدیدکننده" value={formatNumber(current.visitors)}>{previous && <Change now={current.visitors} before={previous.visitors} />}</Kpi>
-        {current.requests !== null && <Kpi label="درخواست" value={spokenAmount(current.requests)}>{previous?.requests ? <Change now={current.requests} before={previous.requests} /> : null}</Kpi>}
+        <Kpi label="بازدیدکننده" value={formatNumber(current.visitors)}><CdnChange cdn={cdn} figure="visitors" /></Kpi>
+        {current.requests !== null && <Kpi label="درخواست" value={spokenAmount(current.requests)}><CdnChange cdn={cdn} figure="requests" /></Kpi>}
         {current.requests !== null && current.savedRequests !== null && <Kpi label="پاسخ از کش" value={percentText(share(current.savedRequests, current.requests), 1)}>{spokenAmount(current.savedRequests)} درخواست به سرور نرسید</Kpi>}
         {current.trafficBytes !== null && <Kpi label="ترافیک" value={bytesText(current.trafficBytes)}>{current.savedTrafficBytes !== null && `${bytesText(current.savedTrafficBytes)} از کش`}</Kpi>}
       </div>
       <div className="ca-grid">
-        {current.countries.length > 0 && <Card title="درخواست بر اساس کشور" desc="فیلترشکن کشور بازدیدکننده را عوض نشان می‌دهد."><BarList empty="" rows={current.countries.slice(0, 6).map((row) => ({ key: row.code || row.name, label: row.name, value: row.requests, text: percentText(share(row.requests, requests), 1) }))} /></Card>}
+        {current.countries.length > 0 && <Card title="درخواست بر اساس کشور" desc={`۳۰ روز منتهی به ${jalaliDay(isoDay(cdn.fetchedAt))}؛ آروان کشورها را روز به روز نمی‌دهد. فیلترشکن کشور را عوض نشان می‌دهد.`}><BarList empty="" rows={current.countries.slice(0, 6).map((row) => ({ key: row.code || row.name, label: row.name, value: row.requests, text: percentText(share(row.requests, requests), 1) }))} /></Card>}
         {current.statuses.length > 0 && <Card title="سلامت پاسخ‌ها"><BarList empty="" rows={current.statuses.map((row) => ({ key: row.group, label: STATUS[row.group] ?? row.group, value: row.count, text: `${formatNumber(row.count)} · ${percentText(share(row.count, answers), 1)}` }))} /></Card>}
       </div>
     </>
@@ -390,20 +410,23 @@ function FinanceSection({ data }: { data: CampaignAnalysis }) {
     onError: (error: Error) => toast.error(error.message),
   });
   const cost = campaignCost(data);
-  const extra = current.profit - previous.profit;
+  const extra = extraProfit(data);
+  const extraSales = current.finalTotal - previous.finalTotal;
   return (
     <section className="ca-section" id="ca-finance">
       <h3>سود و هزینه</h3>
       <div className="ca-kpis">
-        <Kpi label="سود ناخالص" value={spokenAmount(current.profit)} unit="تومان"><Change now={current.profit} before={previous.profit} /></Kpi>
-        <Kpi label="حاشیهٔ سود" value={percentText(share(current.profit, current.finalTotal), 1)}>دورهٔ قبل {percentText(share(previous.profit, previous.finalTotal), 1)}</Kpi>
-        <Kpi label="سود بیشتر از دورهٔ قبل" value={spokenAmount(extra)} unit="تومان" />
+        <ProfitKpi sales={data.sales} />
+        {current.profit !== null && <Kpi label="حاشیهٔ سود" value={percentText(share(current.profit, current.finalTotal), 1)}>{previous.profit !== null && `دورهٔ قبل ${percentText(share(previous.profit, previous.finalTotal), 1)}`}</Kpi>}
+        <Kpi label="فروش بیشتر از دورهٔ قبل" value={spokenAmount(extraSales)} unit="تومان" />
+        {extra !== null && <Kpi label="سود بیشتر از دورهٔ قبل" value={spokenAmount(extra)} unit="تومان" />}
         <Kpi label="هزینهٔ کمپین" value={cost === null ? 'وارد نشده' : spokenAmount(cost)} unit={cost === null ? undefined : 'تومان'}>{data.draw && `شامل ${spokenAmount(data.draw.credit)} تومان جایزهٔ قرعه`}</Kpi>
-        {cost !== null && <Kpi label="سود اضافه پس از هزینه" value={spokenAmount(extra - cost)} unit="تومان" />}
+        {cost !== null && extra !== null && <Kpi label="سود اضافه پس از هزینه" value={spokenAmount(extra - cost)} unit="تومان" />}
+        {cost !== null && extra === null && extraSales > 0 && <Kpi label="هزینه به فروش اضافه" value={percentText(share(cost, extraSales), 1)}>کمترین حاشیهٔ سود لازم برای پوشاندن هزینه</Kpi>}
       </div>
       <p className="ca-hint">
         سود یعنی مبلغ سفارش منهای کارمزد تماس پی و قیمت خرید ثبت‌شده روی همان سفارش.
-        {current.missingCostLines > 0 && ` ${formatNumber(current.missingCostLines)} ردیف کالا قیمت خرید ندارد، پس سود واقعی کمتر از این است.`}
+        {current.profit === null && ` قیمت خرید فقط برای ${percentText(current.costCoverage)} فروش کمپین ثبت شده است و با این مقدار، عدد سود گمراه‌کننده می‌شد.`}
       </p>
       <form className="a-card a-form" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
         <div className="a-card-head"><h4 className="a-card-title">هزینه‌های کمپین</h4><p className="a-card-desc">شارژ برندهٔ قرعه خودکار حساب می‌شود؛ این‌جا فقط بقیهٔ هزینه‌ها را به تومان بنویسید.</p></div>

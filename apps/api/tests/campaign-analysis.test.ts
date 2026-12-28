@@ -39,8 +39,9 @@ test('totals separate registered, final and cancelled orders', () => {
   assert.deepEqual([totals.buyers, totals.newBuyers, totals.signups, totals.units, totals.discount], [2, 1, 7, 3, 100]);
   // The order's 10% discount is spread over its lines: 810 phone, 90 cable.
   assert.deepEqual([totals.phoneTotal, totals.otherTotal], [810, 190]);
-  assert.equal(totals.profit, 900 - 860 + 100);
-  assert.equal(totals.missingCostLines, 1);
+  // The last order's cable has no cost: 10% of the sales, too much to call the rest profit.
+  assert.deepEqual([totals.costCoverage, totals.profit], [90, null]);
+  assert.equal(salesTotals(orders.slice(0, 1), first, starts, 0).profit, 900 - 860);
 
   const products = rankLines(orders, [order({ total: 50 })], (row) => ({ key: row.group, label: row.title }), 5);
   assert.deepEqual(products, [{ label: 'گوشی', units: 1, total: 810, previousTotal: 0 }, { label: 'کابل', units: 2, total: 190, previousTotal: 50 }]);
@@ -54,16 +55,21 @@ test('sources keep a channel that only sold before', () => {
   assert.deepEqual(rows.map((row) => [row.label, row.orders, row.total, row.previousTotal]), [['گوگل', 1, 100, 0], ['مستقیم یا نامشخص', 1, 100, 0], ['تلگرام', 0, 0, 40]]);
 });
 
-test('reads Arvan reports, and refuses a period with a missing day', () => {
+test('reads the campaign days out of Arvan reports, and leaves out days it no longer has', () => {
+  const categories = ['2026-12-11T00:00:00Z', '2026-12-12T00:00:00Z', '2026-12-13T00:00:00Z'];
+  const chart = (...series: Array<[string, number[]]>) => ({ categories, series: series.map(([name, data]) => ({ name, data })) });
   const answers = {
-    visitors: { data: { charts: { visitors: { categories: ['2026-12-12T00:00:00Z', '2026-12-13T00:00:00Z'], series: [{ data: [10, 20] }] } } } },
-    saved: { data: { statistics: { request: { total: 100, saved: 25 }, traffic: { total: 5000, saved: 1000 } } } },
+    visitors: { data: { charts: { visitors: chart(['reports.visitors.visitors', [7, 10, 20]]) } } },
+    traffics: { data: { charts: { requests: chart(['reports.requests.total', [900, 60, 40]], ['reports.requests.saved', [800, 15, 10]]), traffics: chart(['reports.traffics.total', [1, 3000, 2000]], ['reports.traffics.saved', [1, 600, 400]]) } } },
     map: { data: { lists: [{ country: 'Germany', code: 'DE', requests: 5, traffics: 1 }, { country: 'Iran', code: 'ir', requests: 95, traffics: 9 }] } },
-    statuses: { data: { statistics: { status_codes: { '2xx_sum': 90, '3xx_sum': 5, '4xx_sum': 4, '5xx_sum': 1 } } } },
+    // Unknown names are read by their place.
+    statuses: { data: { charts: { status_code: chart(['a', [5, 50, 40]], ['b', [5, 3, 2]], ['c', [5, 2, 2]], ['d', [5, 1, 0]]) } } },
   };
   const period = cdnPeriod(answers, ['2026-12-12', '2026-12-13'])!;
-  assert.deepEqual([period.visitors, period.requests, period.savedRequests, period.countries[0]!.code, period.statuses[3]], [30, 100, 25, 'IR', { group: '5xx', count: 1 }]);
-  assert.equal(cdnPeriod(answers, ['2026-12-12', '2026-12-13', '2026-12-14']), null);
-  const bare = cdnPeriod({ ...answers, saved: null, map: null, statuses: null }, ['2026-12-12'])!;
+  assert.deepEqual([period.visitors, period.requests, period.savedRequests, period.trafficBytes, period.savedTrafficBytes, period.countries[0]!.code], [30, 100, 25, 5000, 1000, 'IR']);
+  assert.deepEqual(period.statuses.map((row) => row.count), [90, 5, 4, 1]);
+  assert.deepEqual(cdnPeriod(answers, ['2026-12-10', '2026-12-11'])!.days, [{ day: '2026-12-11', visitors: 7 }]);
+  assert.equal(cdnPeriod(answers, ['2026-12-01']), null);
+  const bare = cdnPeriod({ ...answers, traffics: null, map: null, statuses: null }, ['2026-12-12'])!;
   assert.deepEqual([bare.requests, bare.countries, bare.statuses], [null, [], []]);
 });

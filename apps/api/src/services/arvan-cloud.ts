@@ -81,19 +81,12 @@ export async function isArvanConfigured(): Promise<boolean> {
   return Boolean(config.domain && (config.apiKey || config.secretKey));
 }
 
-/** A report's own window (ISO 8601, UTC) instead of a period that ends now. */
-export interface ArvanWindow { since: string; until: string }
-
-async function request(config: ArvanConfig, path: string, range: ArvanReportPeriod | ArvanWindow): Promise<JsonObject> {
+async function request(config: ArvanConfig, path: string, period: ArvanReportPeriod): Promise<JsonObject> {
   if (!config.domain) throw new Error('دامنه CDN اروان تنظیم نشده است.');
   if (!config.apiKey && !config.secretKey) throw new Error('کلید API اروان تنظیم نشده است.');
 
   const url = new URL(`${config.baseUrl}/domains/${encodeURIComponent(config.domain)}${path}`);
-  if (typeof range === 'string') url.searchParams.set('period', range);
-  else {
-    url.searchParams.set('since', range.since);
-    url.searchParams.set('until', range.until);
-  }
+  url.searchParams.set('period', period);
 
   // CDN v4 documents one API key in the Authorization header. Some machine-user
   // screens expose a key/secret pair, so try the API key first and the secret as
@@ -134,8 +127,8 @@ async function request(config: ArvanConfig, path: string, range: ArvanReportPeri
 }
 
 /** One raw report, for callers that read more than the analytics page shows. */
-export async function arvanReport(path: string, range: ArvanReportPeriod | ArvanWindow): Promise<unknown> {
-  return request(await getArvanConfig(), path, range);
+export async function arvanReport(path: string, period: ArvanReportPeriod): Promise<unknown> {
+  return request(await getArvanConfig(), path, period);
 }
 
 export async function getArvanAnalytics(period: ArvanReportPeriod): Promise<ArvanAnalytics> {

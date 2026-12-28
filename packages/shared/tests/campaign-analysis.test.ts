@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { campaignCost, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
+import { campaignCost, cdnChange, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
 
 const totals = (over: Partial<CampaignSalesTotals> = {}): CampaignSalesTotals => ({
   registeredOrders: 0, registeredTotal: 0, finalOrders: 0, finalTotal: 0, cancelledOrders: 0, cancelledTotal: 0, units: 0, discount: 0, buyers: 0, newBuyers: 0,
-  profit: 0, missingCostLines: 0, phoneTotal: 0, otherTotal: 0, signups: 0, ...over,
+  profit: 0, costCoverage: 100, phoneTotal: 0, otherTotal: 0, signups: 0, ...over,
 });
 const analysis = (over: Partial<CampaignAnalysis> = {}): CampaignAnalysis => ({
   title: 'یلدا', phase: 'ended', yalda: true, current: { from: '', to: '' }, previous: { from: '', to: '' }, dayCount: 15, generatedAt: '',
@@ -66,5 +66,16 @@ describe('campaign analysis', () => {
     const known = analysis({ sales, draw, costs: { trip: 100, ads: null, other: null } });
     assert.equal(campaignCost(known), 150);
     assert.ok(campaignInsights(known).some((row) => row.tone === 'good' && row.title.includes('پوشاند')));
+  });
+
+  it('gives no profit verdict when most costs are missing', () => {
+    const sales = { current: totals({ finalTotal: 1000, profit: null, costCoverage: 12 }), previous: totals({ finalTotal: 500, profit: null, costCoverage: 0 }) };
+    const titles = campaignInsights(analysis({ sales, costs: { trip: 100, ads: null, other: null } })).filter((row) => row.area === 'finance').map((row) => row.title);
+    assert.deepEqual(titles, ['سود کمپین قابل محاسبه نیست', 'هزینهٔ کمپین ۲۰٪ فروش اضافه بود']);
+  });
+
+  it('compares CDN periods by day, not by total, when days are missing', () => {
+    const period = (visitors: number, count: number) => ({ visitors, days: Array.from({ length: count }, (_, i) => ({ day: String(i), visitors: visitors / count })), requests: null, savedRequests: null, trafficBytes: null, savedTrafficBytes: null, countries: [], statuses: [] });
+    assert.equal(cdnChange({ domain: '', fetchedAt: '', current: period(300, 3), previous: period(200, 2) }, 'visitors'), 0);
   });
 });

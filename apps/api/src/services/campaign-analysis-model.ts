@@ -1,5 +1,6 @@
 import {
   isPhoneProduct,
+  share,
   type CampaignBuyer,
   type CampaignSalesTotals,
   type CampaignSource,
@@ -97,6 +98,9 @@ function lineShares(order: AnalysisOrder): number[] {
   });
 }
 
+/** Below this share of sales with a known cost, a profit would mostly be missing costs. */
+const MIN_COST_COVERAGE = 95;
+
 export function salesTotals(orders: readonly AnalysisOrder[], firstSaleAt: ReadonlyMap<string, Date>, from: Date, signups: number): CampaignSalesTotals {
   const live = orders.filter((order) => !isCancelled(order));
   const cancelled = orders.filter(isCancelled);
@@ -104,12 +108,15 @@ export function salesTotals(orders: readonly AnalysisOrder[], firstSaleAt: Reado
   const buyers = new Set(final.map((order) => order.buyer));
   let phoneTotal = 0;
   let otherTotal = 0;
+  let costedTotal = 0;
   for (const order of final) {
     lineShares(order).forEach((part, index) => {
+      if (order.lines[index]!.costPrice > 0) costedTotal += part;
       if (lineIsPhone(order.lines[index]!)) phoneTotal += part;
       else otherTotal += part;
     });
   }
+  const costCoverage = share(costedTotal, phoneTotal + otherTotal);
   return {
     registeredOrders: live.length,
     registeredTotal: sum(live, (order) => order.total),
@@ -121,8 +128,8 @@ export function salesTotals(orders: readonly AnalysisOrder[], firstSaleAt: Reado
     discount: sum(final, (order) => order.discount),
     buyers: buyers.size,
     newBuyers: [...buyers].filter((buyer) => (firstSaleAt.get(buyer)?.getTime() ?? 0) >= from.getTime()).length,
-    profit: sum(final, (order) => order.total - planFee(order.plan).fee - sum(order.lines, (line) => line.costPrice * line.qty)),
-    missingCostLines: sum(final, (order) => order.lines.filter((line) => line.costPrice <= 0).length),
+    profit: final.length && costCoverage < MIN_COST_COVERAGE ? null : sum(final, (order) => order.total - planFee(order.plan).fee - sum(order.lines, (line) => line.costPrice * line.qty)),
+    costCoverage,
     phoneTotal,
     otherTotal,
     signups,
@@ -165,7 +172,7 @@ export function paymentKinds(current: readonly AnalysisOrder[], previous: readon
 }
 
 const SOURCE_LABELS: Record<string, string> = {
-  google: 'گوگل', instagram: 'اینستاگرام', telegram: 'تلگرام', whatsapp: 'واتساپ', eitaa: 'ایتا', sms: 'پیامک', direct: 'مستقیم یا نامشخص',
+  google: 'گوگل', instagram: 'اینستاگرام', telegram: 'تلگرام', whatsapp: 'واتساپ', eitaa: 'ایتا', sms: 'پیامک', android: 'اپ اندروید', 'copy-link': 'لینک کپی‌شده از سایت', direct: 'مستقیم یا نامشخص',
 };
 
 export function salesBySource(current: readonly AnalysisOrder[], previous: readonly AnalysisOrder[]): CampaignSource[] {
@@ -202,51 +209,56 @@ const object = (value: unknown): Json => (value !== null && typeof value === 'ob
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const amount = (value: unknown): number | null => (value != null && Number.isFinite(Number(value)) ? Number(value) : null);
 
-export interface CdnAnswers { visitors: unknown; saved: unknown; map: unknown; statuses: unknown }
+/** Answers of the last-30-days reports. */
+export interface CdnAnswers { visitors: unknown; traffics: unknown; map: unknown; statuses: unknown }
 
 const regionNames = new Intl.DisplayNames(['fa'], { type: 'region' });
 function countryName(code: string, fallback: string): string {
   try { return regionNames.of(code.toUpperCase()) ?? fallback; } catch { return fallback; }
 }
 
-/**
- * One period of CDN reports, or null when Arvan did not answer for every day:
- * a missing day must not read as a day without visitors.
- */
-export function cdnPeriod(answers: CdnAnswers, days: readonly string[]): CdnPeriod | null {
-  const visitors = object(object(answers.visitors).data);
-  const chart = object(object(visitors.charts).visitors);
-  const values = list(object(list(chart.series)[0]).data);
+/** One series of a report's chart by UTC day: the series with this name, else the one in this place. */
+function seriesByDay(answer: unknown, chartKey: string, name: RegExp, place: number): Map<string, number> {
+  const chart = object(object(object(object(answer).data).charts)[chartKey]);
+  const series = list(chart.series).map(object);
+  const values = list((series.find((row) => name.test(String(row.name ?? ''))) ?? series[place])?.data);
   const byDay = new Map<string, number>();
+  if (!values.length) return byDay;
   list(chart.categories).forEach((at, index) => {
     const date = new Date(String(at));
-    // Arvan's days are UTC days.
-    const day = Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+    if (Number.isNaN(date.getTime())) return;
+    const day = date.toISOString().slice(0, 10);
     byDay.set(day, (byDay.get(day) ?? 0) + (amount(values[index]) ?? 0));
   });
-  if (!days.length || days.some((day) => !byDay.has(day))) return null;
-  const inRange = days.map((day) => ({ day, visitors: byDay.get(day) ?? 0 }));
+  return byDay;
+}
 
-  const saved = object(object(object(answers.saved).data).statistics);
-  const requests = object(saved.request);
-  const traffic = object(saved.traffic);
+/**
+ * The given days out of Arvan's reports, or null when it has none of them.
+ * A day Arvan no longer keeps is left out, never counted as a day without
+ * visitors; the page compares daily averages for that reason. Countries come
+ * without days, so they describe the whole report.
+ */
+export function cdnPeriod(answers: CdnAnswers, days: readonly string[]): CdnPeriod | null {
+  const visitors = seriesByDay(answers.visitors, 'visitors', /visitor/i, 0);
+  const kept = days.filter((day) => visitors.has(day));
+  if (!kept.length) return null;
+  const total = (byDay: Map<string, number>) => (kept.some((day) => byDay.has(day)) ? sum(kept, (day) => byDay.get(day) ?? 0) : null);
 
-  const countryRows = list(object(object(answers.map).data).lists);
-  const countries = countryRows.map(object).map((row) => {
+  const countries = list(object(object(answers.map).data).lists).map(object).map((row) => {
     const code = String(row.code ?? '').toUpperCase();
     return { code, name: countryName(code, String(row.country ?? code)), requests: amount(row.requests) ?? 0 };
-  }).filter((row) => row.requests > 0).sort((a, b) => b.requests - a.requests).slice(0, 10);
+  }).filter((row) => row.requests > 0).sort((a, b) => b.requests - a.requests);
 
-  const codes = object(object(object(object(answers.statuses).data).statistics).status_codes);
-  const statuses = ['2xx', '3xx', '4xx', '5xx'].map((group) => ({ group, count: amount(codes[`${group}_sum`]) ?? 0 }));
+  const statuses = ['2xx', '3xx', '4xx', '5xx'].map((group, index) => ({ group, count: total(seriesByDay(answers.statuses, 'status_code', new RegExp(group), index)) ?? 0 }));
 
   return {
-    visitors: sum(inRange, (row) => row.visitors),
-    days: inRange,
-    requests: amount(requests.total),
-    savedRequests: amount(requests.saved),
-    trafficBytes: amount(traffic.total),
-    savedTrafficBytes: amount(traffic.saved),
+    visitors: sum(kept, (day) => visitors.get(day) ?? 0),
+    days: kept.map((day) => ({ day, visitors: visitors.get(day) ?? 0 })),
+    requests: total(seriesByDay(answers.traffics, 'requests', /total/i, 0)),
+    savedRequests: total(seriesByDay(answers.traffics, 'requests', /saved/i, 1)),
+    trafficBytes: total(seriesByDay(answers.traffics, 'traffics', /total/i, 0)),
+    savedTrafficBytes: total(seriesByDay(answers.traffics, 'traffics', /saved/i, 1)),
     countries,
     statuses: statuses.some((row) => row.count > 0) ? statuses : [],
   };

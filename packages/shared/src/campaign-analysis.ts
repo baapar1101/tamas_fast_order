@@ -29,10 +29,10 @@ export interface CampaignSalesTotals {
   discount: number;
   buyers: number;
   newBuyers: number;
-  /** Sale less Tamas Pay fee less the cost frozen on the lines. */
-  profit: number;
-  /** Lines without a recorded cost: the profit is overstated by them. */
-  missingCostLines: number;
+  /** Sale less Tamas Pay fee less the cost frozen on the lines. Null when too few lines have a cost. */
+  profit: number | null;
+  /** Percent of the final sales whose lines have a recorded cost. */
+  costCoverage: number;
   phoneTotal: number;
   otherTotal: number;
   /** Customer accounts created in the period. */
@@ -108,11 +108,13 @@ export interface CampaignSmsRow {
 
 export interface CdnPeriod {
   visitors: number;
+  /** The days Arvan still had: compare periods by their daily average. */
   days: Array<{ day: string; visitors: number }>;
   requests: number | null;
   savedRequests: number | null;
   trafficBytes: number | null;
   savedTrafficBytes: number | null;
+  /** Of the 30 days before the report was read: Arvan gives countries without days. */
   countries: Array<{ code: string; name: string; requests: number }>;
   /** Requests by the first digit of their answer. */
   statuses: Array<{ group: string; count: number }>;
@@ -224,6 +226,18 @@ export function searchTotals(data: Pick<SearchExport, 'days'>): Omit<SearchRow, 
 /** Somebody who types the shop's name already knows it; the rest is what SEO brought. */
 export function isBrandQuery(query: string): boolean {
   return /تماس\s*مارکت|tamas\s*-?\s*market|^\s*(تماس|tamas)\s*$/i.test(query.replace(/\u200c/g, ' '));
+}
+
+/** How much more profit than in the period before. Null when either is not known. */
+export function extraProfit({ sales: { current, previous } }: Pick<CampaignAnalysis, 'sales'>): number | null {
+  return current.profit === null || previous.profit === null ? null : current.profit - previous.profit;
+}
+
+/** Percent change of a CDN figure per day, since the earlier period may have lost days. */
+export function cdnChange(cdn: CdnAnalysis, figure: 'visitors' | 'requests'): number | null {
+  const now = cdn.current[figure];
+  const before = cdn.previous?.[figure];
+  return now === null || before == null ? null : changePercent(now / cdn.current.days.length, before / cdn.previous!.days.length);
 }
 
 /** What the campaign cost: the entered amounts and the lottery credit. Null until an amount is entered. */
@@ -342,6 +356,11 @@ export function campaignInsights(a: CampaignAnalysis): CampaignInsight[] {
   }
   const open = current.registeredOrders - current.finalOrders;
   if (open > 0) add('sales', 'bad', `${fa(open)} سفارش هنوز قطعی نشده`, `این سفارش‌ها ${spokenAmount(current.registeredTotal - current.finalTotal)} تومان ارزش دارند و در فروش قطعی نیامده‌اند.`);
+  const inStore = a.inStore && changePercent(a.inStore.total, a.inStore.previousTotal);
+  if (a.inStore && inStore != null && Math.abs(inStore) >= 10) {
+    add('sales', 'note', `فروش حضوری ${percent(inStore)} ${inStore > 0 ? 'بیشتر' : 'کمتر'}`,
+      `${spokenAmount(a.inStore.total)} تومان در برابر ${spokenAmount(a.inStore.previousTotal)}.${inStore < 0 && (growth ?? 0) > 0 ? ' بخشی از رشد سایت می‌تواند جابه‌جایی خرید حضوری به سایت باشد.' : ''}`);
+  }
   const allOrders = current.registeredOrders + current.cancelledOrders;
   if (allOrders >= SMALL_SAMPLE && share(current.cancelledOrders, allOrders) >= 25) {
     add('sales', 'bad', `${percent(share(current.cancelledOrders, allOrders))} سفارش‌ها لغو شد`, `${fa(current.cancelledOrders)} سفارش به ارزش ${spokenAmount(current.cancelledTotal)} تومان. سفارشی که در مهلت پرداخت نشود هم خودکار لغو می‌شود.`);
@@ -360,16 +379,26 @@ export function campaignInsights(a: CampaignAnalysis): CampaignInsight[] {
   const added = steps.get('add_to_cart') ?? 0;
   if (viewed >= 100) add('traffic', share(added, viewed) < 3 ? 'bad' : 'good', `از هر ۱۰۰ بینندهٔ کالا، ${fa(share(added, viewed), 1)} نفر به سبد رسید`,
     `${fa(viewed)} نفر صفحهٔ کالا را دیدند و ${fa(added)} نفر کالایی به سبد اضافه کردند.${share(added, viewed) < 3 ? ' بزرگ‌ترین ریزش مسیر خرید همین‌جاست.' : ''}`);
-  if (a.cdn?.previous?.visitors) {
-    const change = changePercent(a.cdn.current.visitors, a.cdn.previous.visitors)!;
-    add('traffic', change >= 0 ? 'good' : 'bad', `بازدید آروان ${percent(change)} ${change >= 0 ? 'بیشتر' : 'کمتر'}`, `${fa(a.cdn.current.visitors)} بازدیدکننده در برابر ${fa(a.cdn.previous.visitors)} در دورهٔ قبل.`);
+  const visit = a.behaviour.steps.find((step) => step.key === 'visit');
+  const visitChange = visit && a.behaviour.comparable ? changePercent(visit.people, visit.previousPeople) : null;
+  if (visit && visitChange !== null && Math.abs(visitChange) >= 10) {
+    add('traffic', visitChange > 0 ? 'good' : 'note', `بازدیدکنندهٔ سایت ${percent(visitChange)} ${visitChange > 0 ? 'بیشتر' : 'کمتر'}`,
+      `${fa(visit.people)} نفر در برابر ${fa(visit.previousPeople)}. بخشی از بازدید ناشناس می‌تواند ربات باشد؛ تعداد خریدار معیار مطمئن‌تری است.`);
+  }
+  const cdnVisitors = a.cdn && cdnChange(a.cdn, 'visitors');
+  if (a.cdn?.previous && cdnVisitors != null) {
+    const daily = (period: CdnPeriod) => fa(Math.round(period.visitors / period.days.length));
+    add('traffic', cdnVisitors >= 0 ? 'good' : 'bad', `بازدید آروان ${percent(cdnVisitors)} ${cdnVisitors >= 0 ? 'بیشتر' : 'کمتر'}`, `به‌طور میانگین روزی ${daily(a.cdn.current)} بازدیدکننده در برابر ${daily(a.cdn.previous)} در دورهٔ قبل.`);
   }
   const errors = a.cdn?.current.statuses.find((row) => row.group === '5xx')?.count ?? 0;
   const answers = a.cdn?.current.statuses.reduce((sum, row) => sum + row.count, 0) ?? 0;
   if (answers && share(errors, answers) >= 0.5) add('traffic', 'bad', `${percent(share(errors, answers))} پاسخ‌ها خطای سرور بود`, `${fa(errors)} درخواست در کمپین با خطای ۵xx جواب گرفت.`);
 
   const google = a.sources.find((row) => row.source === 'google');
-  if (google?.orders) add('search', 'good', `گوگل ${spokenAmount(google.total)} تومان فروش آورد`, `${fa(google.orders)} سفارش قطعی از کسانی بود که اولین بار از گوگل آمده بودند؛ ${percent(share(google.total, current.finalTotal))} فروش کمپین.`);
+  if (google?.orders) {
+    add('search', google.total >= google.previousTotal ? 'good' : 'bad', `گوگل ${spokenAmount(google.total)} تومان فروش آورد`,
+      `${fa(google.orders)} سفارش قطعی از کسانی بود که اولین بار از گوگل آمده بودند؛ ${percent(share(google.total, current.finalTotal))} فروش کمپین.${google.previousTotal ? ` در دورهٔ قبل ${spokenAmount(google.previousTotal)} تومان بود.` : ''}`);
+  }
   else if (current.finalOrders) add('search', 'note', 'هیچ سفارش قطعی از گوگل ثبت نشد', 'منبع هر سفارش اولین ورود مشتری با همان مرورگر است؛ مشتری قدیمی که مستقیم آمده «مستقیم» حساب می‌شود.');
   if (a.search.current) {
     const now = searchTotals(a.search.current);
@@ -385,13 +414,18 @@ export function campaignInsights(a: CampaignAnalysis): CampaignInsight[] {
   const sms = a.sms.reduce((sum, row) => ({ sent: sum.sent + row.sent, ordered: sum.ordered + row.ordered }), { sent: 0, ordered: 0 });
   if (sms.sent) add('messages', 'note', `${fa(sms.sent)} پیامک، ${fa(sms.ordered)} سفارش‌دهنده در سه روز`, 'سفارش بعد از پیامک لزوماً به‌خاطر پیامک نیست؛ این عدد سقف اثر آن است.');
 
-  if (current.finalTotal && current.profit) {
-    add('finance', current.profit > 0 ? 'good' : 'bad', `سود ناخالص ${spokenAmount(current.profit)} تومان`,
-      `${percent(share(current.profit, current.finalTotal))} فروش قطعی.${current.missingCostLines ? ` ${fa(current.missingCostLines)} ردیف قیمت خرید ندارد و سود واقعی کمتر است.` : ''}`);
+  if (current.finalTotal && current.profit === null) {
+    add('finance', 'bad', 'سود کمپین قابل محاسبه نیست', `قیمت خرید فقط برای ${percent(current.costCoverage)} فروش کمپین ثبت شده است.`);
+  } else if (current.finalTotal && current.profit) {
+    add('finance', current.profit > 0 ? 'good' : 'bad', `سود ناخالص ${spokenAmount(current.profit)} تومان`, `${percent(share(current.profit, current.finalTotal))} فروش قطعی.`);
   }
   const cost = campaignCost(a);
-  if (cost) {
-    const extra = current.profit - previous.profit;
+  const extra = extraProfit(a);
+  const extraSales = current.finalTotal - previous.finalTotal;
+  if (cost && extra === null && extraSales > 0) {
+    add('finance', 'note', `هزینهٔ کمپین ${percent(share(cost, extraSales))} فروش اضافه بود`,
+      `${spokenAmount(cost)} تومان هزینه در برابر ${spokenAmount(extraSales)} تومان فروش بیشتر از دورهٔ قبل؛ اگر حاشیهٔ سود از ${percent(share(cost, extraSales))} بیشتر باشد، کمپین هزینه‌اش را پوشانده است.`);
+  } else if (cost && extra !== null) {
     add('finance', extra >= cost ? 'good' : 'bad', extra >= cost ? 'سود اضافه هزینهٔ کمپین را پوشاند' : 'سود اضافه هزینهٔ کمپین را نپوشاند',
       `هزینه ${spokenAmount(cost)} تومان؛ سود نسبت به دورهٔ قبل ${spokenAmount(Math.abs(extra))} تومان ${extra >= 0 ? 'بیشتر' : 'کمتر'}.`);
   }
@@ -417,6 +451,7 @@ export function campaignRecommendations(a: CampaignAnalysis): Array<{ title: str
   if (a.customers.length > 3 && share(top, current.finalTotal) >= 50) out.push({ title: 'جایزه را بین مشتریان متوسط هم پخش کنید', text: 'بیشتر فروش از سه مشتری آمد. جایزهٔ پله‌ای (رسیدن به یک امتیاز مشخص) به خریدار کوچک‌تر هم دلیل خرید می‌دهد.' });
   if (a.catalog.live && share(a.catalog.withDescription, a.catalog.live) < 80) out.push({ title: 'برای گوگل متن کالاها را کامل کنید', text: `${fa(a.catalog.live - a.catalog.withDescription)} کالای فعال توضیح ندارد. از کالاهای پربازدید شروع کنید.` });
   if (!a.search.current) out.push({ title: 'گزارش سرچ کنسول را اضافه کنید', text: 'بدون آن معلوم نیست مشتری با چه جست‌وجویی به سایت رسیده است.' });
+  if (current.finalTotal && current.profit === null) out.push({ title: 'قیمت خرید کالاها را ثبت کنید', text: `قیمت خرید فقط برای ${percent(current.costCoverage)} فروش ثبت شده است؛ بدون آن سود هیچ کمپینی معلوم نمی‌شود.` });
   if (campaignCost(a) === null) out.push({ title: 'هزینه‌های کمپین را وارد کنید', text: 'تا هزینهٔ سفر و تبلیغات وارد نشود، سودآوری کمپین قابل قضاوت نیست.' });
   out.push({ title: 'لینک هر کانال را جدا کنید', text: 'در پیامک، اینستاگرام و تلگرام از لینک با ‎utm_source‎ استفاده کنید تا در کمپین بعدی فروش هر کانال جدا دیده شود.' });
   return out;
