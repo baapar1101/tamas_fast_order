@@ -239,6 +239,11 @@ export function extraProfit({ sales: { current, previous } }: Pick<CampaignAnaly
   return current.profit === null || previous.profit === null ? null : current.profit - previous.profit;
 }
 
+/** Named where it is shown: the server's Node has no Persian country names. */
+export function countryLabel({ code, name }: { code: string; name: string }): string {
+  try { return new Intl.DisplayNames(['fa'], { type: 'region' }).of(code) ?? name; } catch { return name; }
+}
+
 /** Percent change of a CDN figure per day, since the earlier period may have lost days. */
 export function cdnChange(cdn: CdnAnalysis, figure: 'visitors' | 'requests'): number | null {
   const now = cdn.current[figure];

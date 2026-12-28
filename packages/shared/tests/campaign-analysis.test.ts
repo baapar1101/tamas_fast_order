@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { campaignCost, cdnChange, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchChange, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
+import { campaignCost, cdnChange, countryLabel, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchChange, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
 
 const totals = (over: Partial<CampaignSalesTotals> = {}): CampaignSalesTotals => ({
   registeredOrders: 0, registeredTotal: 0, finalOrders: 0, finalTotal: 0, cancelledOrders: 0, cancelledTotal: 0, units: 0, discount: 0, buyers: 0, newBuyers: 0,
@@ -80,6 +80,11 @@ describe('campaign analysis', () => {
     assert.equal(Math.round(searchChange(search, 'clicks')!), 20);
     assert.equal(searchChange(search, 'impressions'), 0);
     assert.ok(campaignInsights(analysis({ search })).some((row) => row.title === 'کلیک گوگل ۲۰٪ بیشتر'));
+  });
+
+  it('names a country in Persian, and keeps the given name without a valid code', () => {
+    assert.equal(countryLabel({ code: 'DE', name: 'DE' }), 'آلمان');
+    assert.equal(countryLabel({ code: '', name: 'نامشخص' }), 'نامشخص');
   });
 
   it('compares CDN periods by day, not by total, when days are missing', () => {

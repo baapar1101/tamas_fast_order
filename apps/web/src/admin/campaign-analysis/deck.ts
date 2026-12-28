@@ -6,6 +6,7 @@ import {
   campaignInsights,
   campaignRecommendations,
   changePercent,
+  countryLabel,
   extraProfit,
   formatNumber,
   isBrandQuery,
@@ -246,7 +247,7 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
       [formatNumber(now.visitors), 'بازدیدکننده'] as [string, string],
       ...(now.requests !== null ? [[spokenAmount(now.requests), 'درخواست'] as [string, string]] : []),
       ...(now.requests && now.savedRequests !== null ? [[percent(share(now.savedRequests, now.requests), 1), 'پاسخ از کش'] as [string, string]] : []),
-      ...(now.countries[0] ? [[percent(share(now.countries[0].requests, requests)), `درخواست از ${now.countries[0].name} (۳۰ روز)`] as [string, string]] : []),
+      ...(now.countries[0] ? [[percent(share(now.countries[0].requests, requests)), `درخواست از ${countryLabel(now.countries[0])} (۳۰ روز)`] as [string, string]] : []),
       ...(answers ? [[percent(share(now.statuses.find((row) => row.group === '5xx')?.count ?? 0, answers), 2), 'خطای سرور'] as [string, string]] : []),
     ]);
   }

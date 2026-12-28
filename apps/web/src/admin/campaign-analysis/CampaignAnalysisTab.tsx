@@ -6,6 +6,7 @@ import {
   campaignInsights,
   campaignRecommendations,
   cdnChange,
+  countryLabel,
   extraProfit,
   formatNumber,
   isBrandQuery,
@@ -288,7 +289,7 @@ function CdnCards({ cdn, days }: { cdn: NonNullable<CampaignAnalysis['cdn']>; da
         {current.trafficBytes !== null && <Kpi label="ترافیک" value={bytesText(current.trafficBytes)}>{current.savedTrafficBytes !== null && `${bytesText(current.savedTrafficBytes)} از کش`}</Kpi>}
       </div>
       <div className="ca-grid">
-        {current.countries.length > 0 && <Card title="درخواست بر اساس کشور" desc={`۳۰ روز منتهی به ${jalaliDay(isoDay(cdn.fetchedAt))}؛ آروان کشورها را روز به روز نمی‌دهد. فیلترشکن کشور را عوض نشان می‌دهد.`}><BarList empty="" rows={current.countries.slice(0, 6).map((row) => ({ key: row.code || row.name, label: row.name, value: row.requests, text: percentText(share(row.requests, requests), 1) }))} /></Card>}
+        {current.countries.length > 0 && <Card title="درخواست بر اساس کشور" desc={`۳۰ روز منتهی به ${jalaliDay(isoDay(cdn.fetchedAt))}؛ آروان کشورها را روز به روز نمی‌دهد. فیلترشکن کشور را عوض نشان می‌دهد.`}><BarList empty="" rows={current.countries.slice(0, 6).map((row) => ({ key: row.code || row.name, label: countryLabel(row), value: row.requests, text: percentText(share(row.requests, requests), 1) }))} /></Card>}
         {current.statuses.length > 0 && <Card title="سلامت پاسخ‌ها"><BarList empty="" rows={current.statuses.map((row) => ({ key: row.group, label: STATUS[row.group] ?? row.group, value: row.count, text: `${formatNumber(row.count)} · ${percentText(share(row.count, answers), 1)}` }))} /></Card>}
       </div>
     </>

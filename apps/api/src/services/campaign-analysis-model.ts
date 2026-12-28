@@ -212,11 +212,6 @@ const amount = (value: unknown): number | null => (value != null && Number.isFin
 /** Answers of the last-30-days reports. */
 export interface CdnAnswers { visitors: unknown; traffics: unknown; map: unknown; statuses: unknown }
 
-const regionNames = new Intl.DisplayNames(['fa'], { type: 'region' });
-function countryName(code: string, fallback: string): string {
-  try { return regionNames.of(code.toUpperCase()) ?? fallback; } catch { return fallback; }
-}
-
 /** One series of a report's chart by UTC day: the series with this name, else the one in this place. */
 function seriesByDay(answer: unknown, chartKey: string, name: RegExp, place: number): Map<string, number> {
   const chart = object(object(object(object(answer).data).charts)[chartKey]);
@@ -247,7 +242,7 @@ export function cdnPeriod(answers: CdnAnswers, days: readonly string[]): CdnPeri
 
   const countries = list(object(object(answers.map).data).lists).map(object).map((row) => {
     const code = String(row.code ?? '').toUpperCase();
-    return { code, name: countryName(code, String(row.country ?? code)), requests: amount(row.requests) ?? 0 };
+    return { code, name: String(row.country ?? code), requests: amount(row.requests) ?? 0 };
   }).filter((row) => row.requests > 0).sort((a, b) => b.requests - a.requests);
 
   const statuses = ['2xx', '3xx', '4xx', '5xx'].map((group, index) => ({ group, count: total(seriesByDay(answers.statuses, 'status_code', new RegExp(group), index)) ?? 0 }));
