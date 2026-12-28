@@ -223,6 +223,12 @@ export function searchTotals(data: Pick<SearchExport, 'days'>): Omit<SearchRow, 
   return { clicks, impressions, ctr: impressions ? clicks / impressions : 0, position: impressions ? weighted / impressions : 0 };
 }
 
+/** Percent change per day: Google may have fewer days of the earlier period. */
+export function searchChange(search: CampaignAnalysis['search'], figure: 'clicks' | 'impressions'): number | null {
+  if (!search.current || !search.previous) return null;
+  return changePercent(searchTotals(search.current)[figure] / search.current.days.length, searchTotals(search.previous)[figure] / search.previous.days.length);
+}
+
 /** Somebody who types the shop's name already knows it; the rest is what SEO brought. */
 export function isBrandQuery(query: string): boolean {
   return /تماس\s*مارکت|tamas\s*-?\s*market|^\s*(تماس|tamas)\s*$/i.test(query.replace(/\u200c/g, ' '));
@@ -402,13 +408,13 @@ export function campaignInsights(a: CampaignAnalysis): CampaignInsight[] {
   else if (current.finalOrders) add('search', 'note', 'هیچ سفارش قطعی از گوگل ثبت نشد', 'منبع هر سفارش اولین ورود مشتری با همان مرورگر است؛ مشتری قدیمی که مستقیم آمده «مستقیم» حساب می‌شود.');
   if (a.search.current) {
     const now = searchTotals(a.search.current);
-    const before = a.search.previous ? searchTotals(a.search.previous) : null;
-    const change = before ? changePercent(now.clicks, before.clicks) : null;
+    const change = searchChange(a.search, 'clicks');
+    const daily = (data: SearchExport) => fa(searchTotals(data).clicks / data.days.length, 1);
     add('search', change === null ? 'note' : change >= 0 ? 'good' : 'bad', change === null ? `${fa(now.clicks)} کلیک از گوگل` : `کلیک گوگل ${percent(change)} ${change >= 0 ? 'بیشتر' : 'کمتر'}`,
-      `${fa(now.impressions)} نمایش، نرخ کلیک ${percent(now.ctr * 100)} و میانگین رتبهٔ ${fa(now.position, 1)}.`);
+      `${fa(now.impressions)} نمایش، نرخ کلیک ${percent(now.ctr * 100)} و میانگین رتبهٔ ${fa(now.position, 1)}.${change === null ? '' : ` به‌طور میانگین روزی ${daily(a.search.current)} کلیک در برابر ${daily(a.search.previous!)}.`}`);
     const clicks = a.search.current.queries.reduce((sum, row) => sum + row.clicks, 0);
     const brand = a.search.current.queries.filter((row) => isBrandQuery(row.key)).reduce((sum, row) => sum + row.clicks, 0);
-    if (clicks >= 20 && share(brand, clicks) >= 60) add('search', 'note', `${percent(share(brand, clicks))} کلیک‌ها با نام خود فروشگاه بود`, 'این افراد تماس مارکت را می‌شناختند؛ سهم جست‌وجوی نام کالا هنوز کم است.');
+    if (clicks >= 20 && share(brand, clicks) >= 60) add('search', 'note', `${percent(share(brand, clicks))} کلیک‌ها با نام خود فروشگاه بود`, `از ${fa(clicks)} کلیکی که گوگل عبارتشان را نشان می‌دهد. این افراد تماس مارکت را می‌شناختند؛ سهم جست‌وجوی نام کالا هنوز کم است.`);
   }
 
   const sms = a.sms.reduce((sum, row) => ({ sent: sum.sent + row.sent, ordered: sum.ordered + row.ordered }), { sent: 0, ordered: 0 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { campaignCost, cdnChange, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
+import { campaignCost, cdnChange, campaignInsights, campaignRecommendations, changePercent, isBrandQuery, parseSearchExport, searchChange, searchTotals, type CampaignAnalysis, type CampaignSalesTotals } from '../src/campaign-analysis.js';
 
 const totals = (over: Partial<CampaignSalesTotals> = {}): CampaignSalesTotals => ({
   registeredOrders: 0, registeredTotal: 0, finalOrders: 0, finalTotal: 0, cancelledOrders: 0, cancelledTotal: 0, units: 0, discount: 0, buyers: 0, newBuyers: 0,
@@ -72,6 +72,14 @@ describe('campaign analysis', () => {
     const sales = { current: totals({ finalTotal: 1000, profit: null, costCoverage: 12 }), previous: totals({ finalTotal: 500, profit: null, costCoverage: 0 }) };
     const titles = campaignInsights(analysis({ sales, costs: { trip: 100, ads: null, other: null } })).filter((row) => row.area === 'finance').map((row) => row.title);
     assert.deepEqual(titles, ['سود کمپین قابل محاسبه نیست', 'هزینهٔ کمپین ۲۰٪ فروش اضافه بود']);
+  });
+
+  it('compares Google clicks by day when Google has fewer days of the earlier period', () => {
+    const report = (count: number, clicks: number) => parseSearchExport([{ name: 'Chart', rows: [header('Date'), ...Array.from({ length: count }, (_, i) => [`2026-12-${10 + i}`, clicks, 40, 0.1, 5])] }], 'x.xlsx');
+    const search = { current: report(6, 12), previous: report(2, 10) };
+    assert.equal(Math.round(searchChange(search, 'clicks')!), 20);
+    assert.equal(searchChange(search, 'impressions'), 0);
+    assert.ok(campaignInsights(analysis({ search })).some((row) => row.title === 'کلیک گوگل ۲۰٪ بیشتر'));
   });
 
   it('compares CDN periods by day, not by total, when days are missing', () => {

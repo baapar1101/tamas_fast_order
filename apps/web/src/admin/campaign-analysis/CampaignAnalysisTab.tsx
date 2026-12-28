@@ -11,6 +11,7 @@ import {
   isBrandQuery,
   jalaliDay,
   parseSearchExport,
+  searchChange,
   searchTotals,
   share,
   spokenAmount,
@@ -314,6 +315,11 @@ function decodeSafe(value: string): string {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
+function SearchChange({ search, figure }: { search: CampaignAnalysis['search']; figure: 'clicks' | 'impressions' }) {
+  const change = searchChange(search, figure);
+  return change === null ? null : <ChangeText change={change} />;
+}
+
 function SearchSection({ data }: { data: CampaignAnalysis }) {
   const { current, previous } = data.search;
   const now = current && searchTotals(current);
@@ -326,15 +332,16 @@ function SearchSection({ data }: { data: CampaignAnalysis }) {
       <div className="ca-kpis">
         <Kpi label="فروش از گوگل" value={spokenAmount(google?.total ?? 0)} unit="تومان"><Change now={google?.total ?? 0} before={google?.previousTotal ?? 0} /></Kpi>
         <Kpi label="سفارش از گوگل" value={formatNumber(google?.orders ?? 0)}><Change now={google?.orders ?? 0} before={google?.previousOrders ?? 0} /></Kpi>
-        {now && <Kpi label="کلیک در گوگل" value={formatNumber(now.clicks)}>{before && <Change now={now.clicks} before={before.clicks} />}</Kpi>}
-        {now && <Kpi label="نمایش در گوگل" value={formatNumber(now.impressions)}>{before && <Change now={now.impressions} before={before.impressions} />}</Kpi>}
+        {now && <Kpi label="کلیک در گوگل" value={formatNumber(now.clicks)}><SearchChange search={data.search} figure="clicks" /></Kpi>}
+        {now && <Kpi label="نمایش در گوگل" value={formatNumber(now.impressions)}><SearchChange search={data.search} figure="impressions" /></Kpi>}
         {now && <Kpi label="نرخ کلیک" value={percentText(now.ctr * 100, 1)}>{before && `دورهٔ قبل ${percentText(before.ctr * 100, 1)}`}</Kpi>}
         {now && <Kpi label="میانگین رتبه" value={now.position.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}>{before && `دورهٔ قبل ${before.position.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}`}</Kpi>}
       </div>
       {current && (
         <>
-          <Card title="کلیک گوگل در هر روز" desc="روزها طبق سرچ کنسول و به وقت گوگل‌اند." actions={previous && previous.days.length === current.days.length && <ComparisonLegend />}>
-            <DayChart kind="lines" days={current.days.map((row) => row.key)} values={current.days.map((row) => row.clicks)} previous={previous && previous.days.length === current.days.length ? previous.days.map((row) => row.clicks) : null} label="کلیک روزانهٔ گوگل" unit="کلیک" />
+          <Card title="کلیک گوگل در هر روز" desc="روزها طبق سرچ کنسول و به وقت گوگل‌اند." actions={previous && <ComparisonLegend />}>
+            <DayChart kind="lines" days={current.days.map((row) => row.key)} values={current.days.map((row) => row.clicks)} previous={previous && current.days.map(({ key }) => previous.days.find((row) => row.key === dayBefore(key, data.dayCount))?.clicks ?? null)} label="کلیک روزانهٔ گوگل" unit="کلیک" />
+            {previous && previous.days.length !== current.days.length && <p className="ca-hint">گوگل از دورهٔ قبل فقط {formatNumber(previous.days.length)} روز داده دارد؛ درصدها میانگین هر روز را مقایسه می‌کنند.</p>}
           </Card>
           <div className="ca-grid">
             <SearchTable title="جست‌وجوها" head="عبارت" rows={current.queries} />

@@ -10,6 +10,7 @@ import {
   formatNumber,
   isBrandQuery,
   jalaliDay,
+  searchChange,
   searchTotals,
   share,
   spokenAmount,
@@ -49,7 +50,10 @@ const dayBefore = (day: string, dayCount: number) => new Date(Date.parse(`${day}
 const isoDay = (iso: string) => new Date(Date.parse(iso) + 3.5 * 3_600_000).toISOString().slice(0, 10);
 
 function changeText(now: number, before: number): string {
-  const change = changePercent(now, before);
+  return describeChange(changePercent(now, before));
+}
+
+function describeChange(change: number | null): string {
   if (change === null) return 'دورهٔ قبل: صفر';
   if (Math.abs(change) < 0.5) return 'برابر با دورهٔ قبل';
   return `${percent(Math.round(Math.abs(change)))} ${change > 0 ? 'بیشتر' : 'کمتر'} از دورهٔ قبل`;
@@ -251,9 +255,9 @@ export async function buildCampaignDeck(a: CampaignAnalysis): Promise<ArrayBuffe
   if (a.search.current) {
     const now = searchTotals(a.search.current);
     const before = a.search.previous ? searchTotals(a.search.previous) : null;
-    s = slide(of('search').find((item) => item.title.includes('کلیک'))?.title ?? 'سایت در گوگل', 'منبع: Google Search Console.');
+    s = slide(of('search').find((item) => item.title.includes('کلیک'))?.title ?? 'سایت در گوگل', `منبع: Google Search Console.${a.search.previous && a.search.previous.days.length !== a.search.current.days.length ? ` گوگل از دورهٔ قبل ${formatNumber(a.search.previous.days.length)} روز داده دارد؛ درصدها میانگین هر روز است.` : ''}`);
     stats(s, 1.6, [
-      [formatNumber(now.clicks), 'کلیک', before ? changeText(now.clicks, before.clicks) : ''], [formatNumber(now.impressions), 'نمایش', before ? changeText(now.impressions, before.impressions) : ''],
+      [formatNumber(now.clicks), 'کلیک', before ? describeChange(searchChange(a.search, 'clicks')) : ''], [formatNumber(now.impressions), 'نمایش', before ? describeChange(searchChange(a.search, 'impressions')) : ''],
       [percent(now.ctr * 100, 1), 'نرخ کلیک', before ? `دورهٔ قبل ${percent(before.ctr * 100, 1)}` : ''], [now.position.toLocaleString('fa-IR', { maximumFractionDigits: 1 }), 'میانگین رتبه', before ? `دورهٔ قبل ${before.position.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}` : ''],
     ]);
     overTime(s, 'line', a.search.current.days.map((row) => jalaliDay(row.key)), a.search.current.days.map((row) => row.clicks), null, 'کلیک روزانه', 'کلیک روزانهٔ گوگل', { x: M + half + 0.5, y: 3.4, w: half, h: 3.4 });
