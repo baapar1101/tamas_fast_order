@@ -14,6 +14,7 @@ import { paymentReturnUrl } from '../lib/sites.js';
 import { assertCanViewPrices } from '../lib/price-visibility.js';
 import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-reward.js';
 import { getPaymentTermsConfig } from '../services/payment-terms.js';
+import { loyaltyBenefitsFor } from '../services/loyalty/index.js';
 import { creditApprovalRequired, creditRefusal, creditStanding, planAllowed } from '../services/credit-standing.js';
 import { WAREHOUSES } from '@tamas/shared';
 import { confirmSettlementPaymentInTx, markSettlementPaymentFailed } from '../services/settlement-groups.js';
@@ -35,7 +36,7 @@ const routes: FastifyPluginAsync = async (app) => {
     }).parse(req.body);
     const userId = req.currentUser?.id;
     const [quote, credit] = await Promise.all([
-      quoteCartPaymentTerms(body.items),
+      loyaltyBenefitsFor(userId).then((club) => quoteCartPaymentTerms(body.items, club)),
       userId ? yaldaCreditBalance(db, userId) : null,
     ]);
     const yaldaCreditEligible = Boolean(credit && await yaldaCartCanUseCredit([...new Set(body.items.map((item) => item.productId))]));

@@ -1,0 +1,71 @@
+/* Customer club admin page. */
+
+.loy-page { display: grid; gap: var(--ds-space-4); min-width: 0; }
+.loy-page > * { min-width: 0; margin-block: 0; }
+
+.loy-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.loy-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--ds-space-4); margin: 0; }
+.loy-sums dt { color: var(--ds-admin-text-muted); font-size: var(--ds-text-caption); }
+.loy-sums dd { margin: var(--ds-space-1) 0 0; font-weight: 700; }
+
+.a-dialog-summary.loy-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.loy-filters { display: flex; flex-wrap: wrap; gap: var(--ds-space-3); }
+@media (min-width: 641px) {
+  .loy-filters .a-searchbar { flex: 1 1 260px; }
+}
+.loy-remaining { min-width: 220px; white-space: normal; }
+
+.loy-tiers { display: grid; gap: var(--ds-space-4); }
+.loy-tier {
+  min-width: 0;
+  margin: 0;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-admin-border);
+  border-radius: 12px;
+}
+.loy-tier legend { padding-inline: var(--ds-space-2); font-weight: 700; }
+
+.a-option-row.loy-check { display: flex; align-items: flex-start; justify-content: flex-start; gap: var(--ds-space-3); margin-top: var(--ds-space-4); cursor: pointer; }
+.loy-check input { flex: none; width: 18px; height: 18px; margin-top: 3px; }
+.loy-check span { display: grid; flex: 1; gap: var(--ds-space-1); }
+.loy-check small { color: var(--ds-admin-text-muted); line-height: 1.8; }
+
+.loy-sms-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); }
+
+.loy-history { display: grid; margin: 0; padding: 0; list-style: none; }
+.loy-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-1) var(--ds-space-4);
+  padding: var(--ds-space-3) 0;
+  border-bottom: 1px solid var(--ds-admin-border);
+}
+.loy-history li > div { display: grid; gap: var(--ds-space-1); min-width: 0; }
+.loy-history li:last-child { border-bottom: 0; }
+.loy-history p { margin: 0; }
+.loy-history small, .loy-history time { color: var(--ds-admin-text-muted); font-size: var(--ds-text-caption); }
+
+.loy-actions {
+  position: sticky;
+  bottom: var(--ds-space-3);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border: 1px solid var(--ds-admin-border);
+  border-radius: 12px;
+  background: var(--ds-admin-surface-raised);
+}
+
+@media (max-width: 640px) {
+  .a-dialog-summary.loy-summary { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 1024px) {
+  .loy-actions { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

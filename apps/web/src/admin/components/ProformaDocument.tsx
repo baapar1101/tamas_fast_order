@@ -111,6 +111,8 @@ export function ProformaDocument({ order }: { order: OrderDTO }) {
           <span>جمع تعداد</span><strong>{formatNumber(order.quantity)} عدد</strong>
           {order.subtotal !== order.total && <><span>جمع کالاها</span><strong>{money(order.subtotal)}</strong></>}
           {order.paymentPlan && order.paymentPlan.baseAmount > order.paymentPlan.finalAmount && <><span>{order.paymentPlan.kind === 'cash' ? 'سود مشتری از پرداخت نقدی' : 'سود مشتری از شرایط پرداخت'}</span><strong>{money(order.paymentPlan.baseAmount - order.paymentPlan.finalAmount)}</strong></>}
+          {order.club && order.club.discountAmount > 0 && <><span>تخفیف باشگاه (سطح {order.club.label})، در قیمت‌ها</span><strong>{money(order.club.discountAmount)}</strong></>}
+          {order.club?.freeShipping && <><span>ارسال</span><strong>رایگان با ماهکس</strong></>}
           <span>مبلغ کل</span><strong>{money(order.total)}</strong>
         </div>
       </section>

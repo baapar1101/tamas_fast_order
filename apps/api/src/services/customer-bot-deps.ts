@@ -4,6 +4,7 @@ import { db } from '../db/client.js';
 import { creditCheques, customerBotSessions, users, walletAccounts } from '../db/schema.js';
 import { findOrCreateUser, type UserRow } from './auth.js';
 import { quoteCartPaymentTerms } from './cart-quote.js';
+import { loyaltyBenefitsFor, loyaltyPricerFor } from './loyalty/index.js';
 import { findProductByPublicId, listBrands, listCategories, queryProducts } from './catalog.js';
 import { hasFreshCreditReport, latestCreditApplication, storeCreditReport, submitCreditApplication } from './credit-applications.js';
 import { saveCustomerProfile, verifyCustomerIdentity } from './customer-profile.js';
@@ -56,8 +57,16 @@ export function createCustomerBotDeps(): CustomerBotDeps {
     catalog: {
       categories: () => listCategories(),
       brands: () => listBrands(),
-      search: (query) => queryProducts(catalogQuerySchema.parse({ inStock: true, sort: 'featured', ...stripUndefined(query) })),
-      product: (lookupId) => findProductByPublicId(lookupId),
+      async search(query, userId) {
+        const [result, club] = await Promise.all([
+          queryProducts(catalogQuerySchema.parse({ inStock: true, sort: 'featured', ...stripUndefined(query) })), loyaltyPricerFor(userId),
+        ]);
+        return club ? { ...result, groups: result.groups.map(club.group) } : result;
+      },
+      async product(lookupId, userId) {
+        const [found, club] = await Promise.all([findProductByPublicId(lookupId), loyaltyPricerFor(userId)]);
+        return found && club ? { ...found, product: club.product(found.product), variants: found.variants.map(club.product) } : found;
+      },
     },
     cart: {
       get: (userId) => getSavedCart(userId),
@@ -65,7 +74,7 @@ export function createCustomerBotDeps(): CustomerBotDeps {
       clear: (userId) => clearUserCart(userId),
     },
     checkout: {
-      quote: (items) => quoteCartPaymentTerms(items),
+      quote: async (items, userId) => quoteCartPaymentTerms(items, await loyaltyBenefitsFor(userId)),
       async paymentMethods() {
         return parsePaymentMethods((await getPublicSettings()).payment_methods);
       },

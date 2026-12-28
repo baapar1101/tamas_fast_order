@@ -27,6 +27,7 @@ export const STATIC_SITEMAP_PATHS: readonly SitemapEntry[] = [
   { path: '/', changefreq: 'daily', priority: 1 },
   { path: '/shop', changefreq: 'daily', priority: 0.9 },
   { path: '/prices', changefreq: 'daily', priority: 0.6 },
+  { path: '/club', changefreq: 'weekly', priority: 0.6 },
   { path: '/terms', changefreq: 'monthly', priority: 0.2 },
 ];
 

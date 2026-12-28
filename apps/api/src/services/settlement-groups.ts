@@ -81,12 +81,14 @@ export interface MergedCheque {
 }
 
 function chequeKey(plan: PaymentPlanQuote, index: number, label: string): string {
-  if (plan.termWeeks) return `w:${index}`;
+  // Customer-club time moves every due date, so a shifted cheque belongs with a later month's.
+  const shift = plan.clubExtension?.mode === 'shift' ? plan.clubExtension : null;
+  if (plan.termWeeks) return `w:${index + (shift?.weeks ?? 0)}`;
   const parsed = Number(label.match(/\d+/)?.[0]);
   if (Number.isFinite(parsed) && parsed > 0) return `m:${parsed}`;
   const interval = Math.max(1, plan.installmentIntervalMonths ?? 1);
   const months = interval * (index + 1);
-  return `m:${plan.termMonths && plan.termMonths > 0 ? Math.min(months, plan.termMonths) : months}`;
+  return `m:${(plan.termMonths && plan.termMonths > 0 ? Math.min(months, plan.termMonths) : months) + (shift?.months ?? 0)}`;
 }
 
 /**

@@ -11,6 +11,7 @@ import { getPaymentTermsConfig } from '../services/payment-terms.js';
 import { getPublicSettings } from '../services/settings.js';
 import { flashSaleShowcase } from '../services/flash-sale.js';
 import { getFestivalState } from '../services/festival.js';
+import { loyaltyPricerFor } from '../services/loyalty/index.js';
 import { pointsCampaignShowcase, releasePointsCampaignWaiters, waitForPointsCampaignChange } from '../services/points-campaign.js';
 import { priceList, priceListSummaries } from '../services/price-lists.js';
 import { priceListImagePageCount, priceListThemeAt, renderPriceListImages } from '../services/price-list-image.js';
@@ -32,16 +33,19 @@ export interface CatalogRouteDeps {
   queryProducts: typeof queryProducts;
   findProductByPublicId: typeof findProductByPublicId;
   flashSaleShowcase: typeof flashSaleShowcase;
+  /** The viewer's customer-club prices, applied to copies of the shared answers. */
+  loyaltyPricerFor: typeof loyaltyPricerFor;
 }
 
-const defaultDeps: CatalogRouteDeps = { queryProducts, findProductByPublicId, flashSaleShowcase };
+const defaultDeps: CatalogRouteDeps = { queryProducts, findProductByPublicId, flashSaleShowcase, loyaltyPricerFor };
 
 /**
  * Everything a shopper's first paint needs. Guest responses carry a short
  * `s-maxage` so a CDN or reverse proxy in front of the API can absorb the
  * traffic spike of a promotion.
  */
-export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): FastifyPluginAsync {
+export function createCatalogRoutes(overrides: Partial<CatalogRouteDeps> = {}): FastifyPluginAsync {
+  const deps = { ...defaultDeps, ...overrides };
   return async (app) => {
     app.addHook('preClose', async () => releasePointsCampaignWaiters());
 
@@ -54,7 +58,9 @@ export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): Fasti
       const q = catalogQuerySchema.parse(req.query);
       const result = await deps.queryProducts(q);
       setViewerCaching(req, reply, GUEST_CATALOG_CACHE);
-      const groups = canViewPrices(req) ? result.groups : result.groups.map(groupWithoutPrices);
+      if (!canViewPrices(req)) return { ok: true, ...result, groups: result.groups.map(groupWithoutPrices) };
+      const club = await deps.loyaltyPricerFor(req.currentUser?.id);
+      const groups = club ? result.groups.map(club.group) : result.groups;
       return { ok: true, ...result, groups };
     });
 
@@ -64,11 +70,13 @@ export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): Fasti
       if (!result) throw notFound('این محصول پیدا نشد.');
       setViewerCaching(req, reply, GUEST_CATALOG_CACHE);
       const showPrices = canViewPrices(req);
+      const club = showPrices ? await deps.loyaltyPricerFor(req.currentUser?.id) : null;
+      const shown = (product: typeof result.product) => showPrices ? club?.product(product) ?? product : withoutPrices(product);
       const response: { ok: true } & NonNullable<Awaited<ReturnType<typeof findProductByPublicId>>> = {
         ok: true,
         ...result,
-        product: showPrices ? result.product : withoutPrices(result.product),
-        variants: showPrices ? result.variants : result.variants.map(withoutPrices),
+        product: shown(result.product),
+        variants: result.variants.map(shown),
       };
       return response;
     });
@@ -143,7 +151,9 @@ export function createCatalogRoutes(deps: CatalogRouteDeps = defaultDeps): Fasti
     app.get('/catalog/flash-sale', async (req, reply) => {
       reply.header('cache-control', 'no-store');
       const sale = await deps.flashSaleShowcase();
-      return { ok: true, sale: sale && !canViewPrices(req) ? flashSaleWithoutPrices(sale) : sale };
+      if (!sale) return { ok: true, sale };
+      if (!canViewPrices(req)) return { ok: true, sale: flashSaleWithoutPrices(sale) };
+      return { ok: true, sale: (await deps.loyaltyPricerFor(req.currentUser?.id))?.flashSale(sale) ?? sale };
     });
 
     app.get('/catalog/categories', async (_req, reply) => {

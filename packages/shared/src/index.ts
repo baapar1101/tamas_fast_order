@@ -27,3 +27,4 @@ export * from './admin-background.js';
 export * from './pay-site.js';
 export * from './in-store.js';
 export * from './campaign-analysis.js';
+export * from './loyalty.js';

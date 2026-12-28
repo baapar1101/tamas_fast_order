@@ -14,6 +14,7 @@ import { AdminState } from '../components/AdminState';
 import { OrderFullEditor } from '../components/OrderFullEditor';
 import { OrderSettlementCard } from '../components/OrderSettlementCard';
 import { settlementSummary } from '../../lib/settlement';
+import { clubOrderNotes } from '../../storefront/club/club';
 import './orders-page.css';
 
 interface OrdersResponse {
@@ -646,6 +647,18 @@ export function OrdersPage() {
                   <span className="orders-detail-label">آدرس تحویل:</span>{' '}
                   <span className="orders-detail-value">{detail.address || '—'}</span>
                 </div>
+                {detail.club && (
+                  <div className="col-span-2">
+                    <span className="orders-detail-label">باشگاه مشتریان:</span>{' '}
+                    <span className="orders-detail-value">
+                      {[
+                        `سطح ${detail.club.label}`,
+                        ...(detail.club.discountAmount > 0 ? [`${formatNumber(detail.club.discountAmount)} تومان تخفیف در قیمت‌ها`] : []),
+                        ...clubOrderNotes(detail.club),
+                      ].join('، ')}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <OrderSettlementCard order={detail} />

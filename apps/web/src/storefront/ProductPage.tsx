@@ -13,6 +13,7 @@ import { cartCount, isProductUnavailable, stockFor, useCart } from '../store/car
 import { AuthDialog } from './AuthDialog';
 import { CrmChat } from '../components/CrmChat';
 import { Price, ProductPrice } from '../components/Price';
+import { ClubPriceNote } from './club/ClubPrice';
 import { Icon } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ProductCard } from './ProductCard';
@@ -655,6 +656,7 @@ export function ProductPage({ adminPreview = false }: { adminPreview?: boolean }
                 {canViewPrices && saving > 0 && (
                   <p className="pp-saving">سود شما از این خرید: <Price amount={saving} /></p>
                 )}
+                <ClubPriceNote club={selected.club} />
               </div>
             )}
 

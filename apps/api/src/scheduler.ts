@@ -12,6 +12,7 @@ import { runScheduledTelegramBackup } from './services/telegram-backup.js';
 import { processNativeCampaigns } from './services/native-campaigns.js';
 import { processSmsCampaigns } from './services/sms-campaigns.js';
 import { runRankSms } from './services/campaign-rank-sms.js';
+import { runLoyaltyJob } from './services/loyalty/sms.js';
 import { expireSettlementGroups, refundClosedSettlementGroups } from './services/settlement-groups.js';
 import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
@@ -47,6 +48,19 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   };
   timers.push(setTimeout(() => void rankSms(), 120_000));
   timers.push(setInterval(() => void rankSms(), 10 * 60 * 1000));
+
+  // Customer club: levels follow purchases without anyone opening a page, then the texts that calls for.
+  let loyaltyRunning = false;
+  const loyalty = async () => {
+    if (loyaltyRunning) return;
+    loyaltyRunning = true;
+    try {
+      const result = await runLoyaltyJob();
+      if (result && (result.changed || result.queued)) log.info(result, 'customer club updated');
+    } catch (err) { log.error({ err }, 'customer club job failed'); } finally { loyaltyRunning = false; }
+  };
+  timers.push(setTimeout(() => void loyalty(), 40_000));
+  timers.push(setInterval(() => void loyalty(), 2 * 60 * 1000));
 
   // Kerman prices follow the admin's rule; pick up a change saved on another replica.
   const kermanRule = () => void syncKermanPriceRule().catch((err) => log.warn({ err }, 'kerman price rule sync failed'));

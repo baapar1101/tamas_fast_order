@@ -78,6 +78,18 @@ export interface PaymentScheduleItem {
   optional: boolean;
 }
 
+/** Extra settlement time a customer-club level adds to a plan, at the plan's own fee. */
+export interface PaymentPlanExtension {
+  tier: string;
+  label: string;
+  /** For cheques due by month, by week, and plans settled by days. */
+  months: number;
+  weeks: number;
+  days: number;
+  /** shift: every due date moves later; extra_cheque: the same amount over more cheques. */
+  mode: 'shift' | 'extra_cheque';
+}
+
 export interface PaymentPlanQuote {
   id: string;
   label: string;
@@ -107,6 +119,8 @@ export interface PaymentPlanQuote {
   alignedComponents?: boolean;
   /** Product discounts (struck-out prices) are cash-only: what this non-cash plan adds back for them. */
   restoredDiscountAmount?: number;
+  /** The customer club's extra time; the schedule below already includes it. */
+  clubExtension?: PaymentPlanExtension;
 }
 
 export interface PaymentTermsQuoteResult {
@@ -646,6 +660,7 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
       const repriced = combineAlignedPaymentPlans(components[0]!, components[1]!);
       return {
         ...repriced, instructions: plan.instructions, requiresPaymentInfo: plan.requiresPaymentInfo,
+        ...(plan.clubExtension ? { label: plan.label, description: plan.description, clubExtension: plan.clubExtension } : {}),
         ...(plan.restoredDiscountAmount != null
           ? {
             id: plan.id, label: plan.label, description: plan.description,
@@ -659,7 +674,10 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
       };
     }
     const repriced = compositeAccessoryPlan(baseAmount, components, plan.instructions);
-    return { ...repriced, id: plan.id, label: plan.label };
+    return {
+      ...repriced, id: plan.id, label: plan.label,
+      ...(plan.clubExtension ? { description: `${repriced.description}؛ ${extensionNote(plan.clubExtension)}`, clubExtension: plan.clubExtension } : {}),
+    };
   }
   const finalAmount = paymentPlanTotal(baseAmount, plan.kind, plan.discountPercent, plan.serviceFeePercent);
   const upfrontAmount = plan.upfrontPercent == null
@@ -683,6 +701,74 @@ export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, f
         ? amounts[pricedItems++]!
         : roundedPercent(finalAmount, item.percent),
     })),
+  };
+}
+
+const faNumber = (value: number): string => value.toLocaleString('fa-IR');
+
+const extensionNote = (extension: PaymentPlanExtension): string => {
+  const time = extension.months ? `${faNumber(extension.months)} ماه` : extension.weeks ? `${faNumber(extension.weeks)} هفته` : `${faNumber(extension.days)} روز`;
+  return `${time} بیشتر، باشگاه ${extension.label}`;
+};
+
+/** «ماه 2» → «ماه 4»; labels that already hold a date are left alone. */
+const shiftDueLabel = (item: PaymentScheduleItem, by: number): PaymentScheduleItem => /^(?:ماه|هفته|روز) \d+$/.test(item.dueLabel)
+  ? { ...item, dueLabel: item.dueLabel.replace(/\d+/, (value) => String(Number(value) + by)) }
+  : item;
+
+/**
+ * A plan with the customer club's extra time. The plan keeps its id, amount
+ * and fee: only the due dates move (or, with extra cheques, the same amount
+ * is spread over more of them). Cash plans have nothing to extend.
+ */
+export function extendPaymentPlan(plan: PaymentPlanQuote, extension: PaymentPlanExtension | null | undefined): PaymentPlanQuote {
+  if (!extension || plan.kind === 'cash' || plan.clubExtension) return plan;
+  if (plan.kind === 'daily') {
+    const days = plan.settlementDays;
+    if (!extension.days || !days || days < 1) return plan;
+    const total = days + extension.days;
+    const relabel = (text: string) => text.replace(`${faNumber(days)} روز`, `${faNumber(total)} روز`);
+    const applied = { ...extension, months: 0, weeks: 0, mode: 'shift' as const };
+    return {
+      ...plan,
+      label: `${relabel(plan.label)} (${extensionNote(applied)})`,
+      description: relabel(plan.description),
+      settlementDays: total,
+      schedule: plan.schedule.map((item) => shiftDueLabel(item, extension.days)),
+      clubExtension: applied,
+    };
+  }
+  const weekly = Boolean(plan.termWeeks);
+  const by = weekly ? extension.weeks : extension.months;
+  if (!by || plan.schedule.length === 0) return plan;
+  const note = extensionNote({ ...extension, months: weekly ? 0 : by, weeks: weekly ? by : 0, days: 0 });
+  const extended = { ...plan, label: `${plan.label} (${note})`, description: `${plan.description}؛ ${note}` };
+  // Several terms merged in one invoice have no single cheque count to raise: their dates move instead.
+  if (extension.mode === 'extra_cheque' && !plan.components?.length) {
+    const termMonths = weekly ? null : (plan.termMonths ?? 0) + by;
+    const termWeeks = weekly ? plan.termWeeks! + by : null;
+    const interval = Math.max(1, plan.installmentIntervalMonths ?? 1);
+    const dues = weekly
+      ? Array.from({ length: termWeeks! }, (_, index) => index + 1)
+      : [...new Set(Array.from({ length: Math.ceil(termMonths! / interval) }, (_, index) => Math.min(termMonths!, interval * (index + 1))))];
+    const amounts = chequeAmounts(plan.finalAmount - (plan.upfrontAmount ?? 0), dues.length);
+    const percent = plan.schedule.reduce((sum, item) => sum + (item.percent ?? 0), 0) / dues.length;
+    return {
+      ...extended, termMonths, termWeeks,
+      schedule: dues.map((due, index) => ({ dueLabel: `${weekly ? 'هفته' : 'ماه'} ${due}`, dueDate: null, percent, amount: amounts[index]!, optional: false })),
+      clubExtension: { ...extension, months: weekly ? 0 : by, weeks: weekly ? by : 0, days: 0 },
+    };
+  }
+  const applied: PaymentPlanExtension = { ...extension, mode: 'shift', months: weekly ? 0 : by, weeks: weekly ? by : 0, days: 0 };
+  return {
+    ...extended,
+    schedule: plan.schedule.map((item) => shiftDueLabel(item, by)),
+    ...(plan.components ? {
+      components: plan.components.map((component) => component.kind === 'cash' ? component : {
+        ...component, schedule: component.schedule.map((item) => shiftDueLabel(item, by)), clubExtension: applied,
+      }),
+    } : {}),
+    clubExtension: applied,
   };
 }
 

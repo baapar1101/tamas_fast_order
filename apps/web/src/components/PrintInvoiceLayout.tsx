@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { WAREHOUSE_LABELS, formatNumber } from '@tamas/shared';
+import { WAREHOUSE_LABELS, formatNumber, type LoyaltyOrderDTO } from '@tamas/shared';
 import { Price } from './Price';
 
 export interface PrintInvoiceItem {
@@ -15,6 +15,8 @@ interface Props {
   title: string;
   items: PrintInvoiceItem[];
   total: number;
+  /** Customer-club benefits the invoice was issued with. */
+  club?: LoyaltyOrderDTO | null;
   subtotal?: number;
   paymentLabel?: string;
   paymentSavings?: number;
@@ -30,7 +32,7 @@ interface Props {
   paymentSchedule?: Array<{ label: string; amount: number | null }>;
 }
 
-export function PrintInvoiceLayout({ title, items, total, subtotal, paymentLabel, paymentSavings = 0, paymentSavingsLabel, customerName, customerPhone, orderId, date, active = true, showStamp = true, paymentUpfront, paymentSchedule }: Props) {
+export function PrintInvoiceLayout({ title, items, total, subtotal, club, paymentLabel, paymentSavings = 0, paymentSavingsLabel, customerName, customerPhone, orderId, date, active = true, showStamp = true, paymentUpfront, paymentSchedule }: Props) {
   return createPortal(
     <div className={`print-invoice-layout${active ? ' is-print-target' : ''}`}>
       <div className="invoice-header">
@@ -82,6 +84,8 @@ export function PrintInvoiceLayout({ title, items, total, subtotal, paymentLabel
           {subtotal != null && subtotal !== total && <><span>جمع کالاها:</span><strong><Price amount={subtotal} /></strong></>}
           {paymentLabel && <><span>شرایط پرداخت:</span><strong>{paymentLabel}</strong></>}
           {paymentSavings > 0 && <><span>{paymentSavingsLabel || 'سود شما از شرایط پرداخت'}:</span><strong><Price amount={paymentSavings} /></strong></>}
+          {club && club.discountAmount > 0 && <><span>تخفیف باشگاه (سطح {club.label})، در قیمت‌ها:</span><strong><Price amount={club.discountAmount} /></strong></>}
+          {club?.freeShipping && <><span>ارسال:</span><strong>رایگان با ماهکس</strong></>}
           <span>مبلغ کل فاکتور:</span>
           <strong><Price amount={total} /></strong>
         </div>

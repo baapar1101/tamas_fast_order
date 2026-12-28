@@ -59,6 +59,7 @@ const ProductContentImportPage = lazy(() => import('./pages/ProductContentImport
 const LabPage = lazy(() => import('./lab/LabPage').then((m) => ({ default: m.LabPage })));
 const FlashSalePage = lazy(() => import('./pages/FlashSalePage').then((m) => ({ default: m.FlashSalePage })));
 const PriceListsAdminPage = lazy(() => import('./pages/PriceListsPage').then((m) => ({ default: m.PriceListsPage })));
+const LoyaltyPage = lazy(() => import('./pages/LoyaltyPage').then((m) => ({ default: m.LoyaltyPage })));
 const PointsCampaignPage = lazy(() => import('./pages/PointsCampaignPage').then((m) => ({ default: m.PointsCampaignPage })));
 const LandingEditorPage = lazy(() => import('./pages/LandingEditorPage').then((m) => ({ default: m.LandingEditorPage })));
 
@@ -390,6 +391,16 @@ const NAV_TOOLS = [
     requiredPermission: 'manage_products',
   },
   {
+    to: '/admin/loyalty',
+    label: 'باشگاه مشتریان',
+    icon: (
+      <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 3.75h12l3.75 5.25L12 20.25 2.25 9 6 3.75zM2.25 9h19.5M9 9l3 11.25L15 9l-3-5.25L9 9z" />
+      </svg>
+    ),
+    requiredPermission: 'manage_settings',
+  },
+  {
     to: '/admin/points-campaign',
     label: 'کمپین امتیاز و قرعه‌کشی',
     icon: (
@@ -498,7 +509,7 @@ const NAV_GROUPS = [
     id: 'customers',
     label: 'مشتریان و اعتبار',
     description: 'همکاران، اعتبارسنجی و مدارک',
-    paths: ['/admin/users', '/admin/credit', '/admin/credit-reports', '/admin/document-recovery'],
+    paths: ['/admin/users', '/admin/loyalty', '/admin/credit', '/admin/credit-reports', '/admin/document-recovery'],
     iconPath: 'M15 19.128A9.38 9.38 0 0017.625 19.5a9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0z',
   },
   {
@@ -1066,6 +1077,7 @@ export default function AdminApp() {
             <Route path="slides" element={<SlidesPage />} />
             <Route path="landing" element={<LandingEditorPage />} />
             <Route path="flash-sale" element={<FlashSalePage />} />
+            <Route path="loyalty" element={<LoyaltyPage />} />
             <Route path="points-campaign" element={<PointsCampaignPage />} />
             <Route path="price-lists" element={<PriceListsAdminPage />} />
             <Route path="orders" element={<OrdersPage />} />

@@ -25,6 +25,8 @@ export interface CartLine {
 
 interface CartState {
   lines: CartLine[];
+  /** Whose prices the lines carry: see `clubPriceKey`. */
+  priceKey?: string;
   /** Order note typed in the cart; carried into checkout and sent with the order. */
   note: string;
   setNote: (note: string) => void;
@@ -33,6 +35,8 @@ interface CartState {
   remove: (key: string) => void;
   /** Refreshes legacy and hidden prices by cart line (product and warehouse). */
   fillPrices: (prices: Record<string, number>) => void;
+  /** Another account or club level is shopping now: price every line again. */
+  setPriceKey: (key: string) => void;
   clear: () => void;
 }
 
@@ -120,6 +124,13 @@ export const useCart = create<CartState>()(
       fillPrices(prices) {
         const { lines, changed } = fillMissingPrices(get().lines, prices);
         if (changed) set({ lines });
+      },
+
+      setPriceKey(key) {
+        const { priceKey = 'regular', lines } = get();
+        if (priceKey === key) return;
+        // The old price stays on screen until the new one arrives.
+        set({ priceKey: key, lines: lines.map((line) => ({ ...line, priceVersion: undefined })) });
       },
 
       clear() {

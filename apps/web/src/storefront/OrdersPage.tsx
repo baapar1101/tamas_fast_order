@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { faText } from '../lib/text';
 import { OrderPaymentActions, PaymentStatusBadge, orderConfirmed } from './OrderPaymentActions';
+import { CLUB_EMOJI, clubOrderNotes } from './club/club';
 import './storefront.css';
 import './shopping-flow.css';
 import './orders-page.css';
@@ -112,6 +113,15 @@ export function OrdersPage() {
                     </p>
                   )}
 
+                  {order.club && (order.club.discountAmount > 0 || clubOrderNotes(order.club).length > 0) && (
+                    <p className="ord-final-note" role="note">
+                      <span aria-hidden="true">{CLUB_EMOJI[order.club.tier]}</span> باشگاه مشتریان، سطح {order.club.label}: {[
+                        ...(order.club.discountAmount > 0 ? [`${formatNumber(order.club.discountAmount)} تومان تخفیف در قیمت کالاها`] : []),
+                        ...clubOrderNotes(order.club),
+                      ].join('، ')}
+                    </p>
+                  )}
+
                   <div className="ord-items-head" aria-hidden="true">
                     <span>کالا</span>
                     <span>مشخصات</span>
@@ -163,6 +173,7 @@ export function OrdersPage() {
                     total={order.total}
                     subtotal={order.subtotal}
                     paymentLabel={plan?.label}
+                    club={order.club}
                     paymentSavings={plan ? Math.max(0, plan.baseAmount - plan.finalAmount) : 0}
                     paymentSavingsLabel={plan?.kind === 'cash' ? 'سود شما از پرداخت نقدی' : 'سود شما از شرایط پرداخت'}
                     paymentUpfront={plan && plan.kind !== 'cash' ? plan.upfrontAmount ?? undefined : undefined}

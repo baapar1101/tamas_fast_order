@@ -13,6 +13,7 @@ import { SiteHeader } from './SiteHeader';
 import { StoreFooter } from './StoreFooter';
 import { DocumentRequestsNotice } from './DocumentRequestsPage';
 import { YaldaAccountStanding } from './pointsCampaign';
+import { useClub } from './club/club';
 import './storefront.css';
 import './shopping-flow.css';
 import './account-page.css';
@@ -35,10 +36,13 @@ interface AccountSection {
   title: string;
   hint: string;
   customerOnly?: boolean;
+  /** Shown only once the customer club has been switched on. */
+  club?: boolean;
 }
 
 const SECTIONS: AccountSection[] = [
   { to: '/account', icon: 'bag', title: 'سفارش‌های من', hint: 'پیگیری، پرداخت و فاکتور' },
+  { to: '/account/club', icon: 'star', title: 'باشگاه مشتریان من', hint: 'سطح، پیشرفت خرید و مزایا', club: true },
   { to: '/account/in-store', icon: 'receipt', title: 'فروش‌های حضوری', hint: 'فاکتورها، چک‌ها و ماندهٔ حساب فروشگاه' },
   { to: '/account/reservations', icon: 'clock', title: 'سبد رزروهای من', hint: 'رزرو با بیعانه و تسویهٔ تجمیعی' },
   { to: '/account/wallet', icon: 'wallet', title: 'کیف پول', hint: 'موجودی و تراکنش‌ها' },
@@ -90,7 +94,8 @@ export function AccountLayout() {
     retry: false,
   });
 
-  const sections = SECTIONS.filter((section) => !section.customerOnly || user?.role === 'customer');
+  const clubOn = (useClub().data?.phase ?? 'off') !== 'off';
+  const sections = SECTIONS.filter((section) => (!section.customerOnly || user?.role === 'customer') && (!section.club || clubOn));
   const current = sections.find((section) => section.to === location.pathname.replace(/\/$/, '')) ?? sections[0];
 
   const openLogin = (step: 'phone' | 'profile' = 'phone') => {

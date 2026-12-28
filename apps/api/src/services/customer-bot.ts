@@ -165,8 +165,9 @@ export interface CustomerBotDeps {
   catalog: {
     categories(): Promise<CategoryDTO[]>;
     brands(): Promise<BrandDTO[]>;
-    search(query: Partial<CatalogQuery>): Promise<{ groups: ProductGroupDTO[]; total: number; page: number; perPage: number }>;
-    product(lookupId: string): Promise<{ product: ProductDTO; variants: ProductDTO[] } | null>;
+    /** `userId`: the customer looking, for their customer-club prices. */
+    search(query: Partial<CatalogQuery>, userId?: number): Promise<{ groups: ProductGroupDTO[]; total: number; page: number; perPage: number }>;
+    product(lookupId: string, userId?: number): Promise<{ product: ProductDTO; variants: ProductDTO[] } | null>;
   };
   cart: {
     get(userId: number): Promise<SavedCartLineDTO[]>;
@@ -174,7 +175,7 @@ export interface CustomerBotDeps {
     clear(userId: number): Promise<void>;
   };
   checkout: {
-    quote(items: Array<{ productId: string; warehouse: Warehouse; qty: number }>): Promise<CartPaymentQuote>;
+    quote(items: Array<{ productId: string; warehouse: Warehouse; qty: number }>, userId?: number): Promise<CartPaymentQuote>;
     paymentMethods(): Promise<PaymentMethodConfig[]>;
     wallet(userId: number): Promise<BotWalletState | null>;
     createOrder(user: UserRow, input: OrderCreate): Promise<OrderDTO>;
@@ -813,7 +814,7 @@ async function showBrowsePage(ctx: Ctx, page: number): Promise<void> {
   ctx.dirty = true;
   const result = await ctx.deps.catalog.search({
     q: browse.q, category: browse.category, ...(browse.brand ? { brands: [browse.brand] } : {}), page, perPage: BOT_PAGE_SIZE,
-  });
+  }, ctx.user?.id);
   const scope = [browse.categoryLabel ?? browse.category, browse.brandLabel ?? browse.brand].filter(Boolean).map((part) => escapeHtml(part)).join(' · ');
   const title = browse.q ? `نتایج «${escapeHtml(browse.q)}»` : scope || 'محصولات';
   if (!result.groups.length) {
@@ -850,7 +851,7 @@ function absoluteUrl(siteUrl: string, path: string | null | undefined): string |
 
 async function showProduct(ctx: Ctx, ref: string): Promise<void> {
   const lookup = productLookupId(ref);
-  const found = lookup ? await ctx.deps.catalog.product(lookup) : null;
+  const found = lookup ? await ctx.deps.catalog.product(lookup, ctx.user?.id) : null;
   if (!found) return send(ctx, 'این کالا دیگر در فروشگاه نیست.', { buttons: [[btn('🛍 محصولات', 'cat')], MENU_ROW] });
   const { product, variants } = found;
   const all = variants.length ? variants : [product];
@@ -891,7 +892,7 @@ async function addToCart(ctx: Ctx, ref: string, code: string | undefined, qty: n
   const user = requireActiveUser(ctx);
   const warehouse = warehouseFromCode(code);
   const lookup = productLookupId(ref);
-  const found = lookup && warehouse ? await ctx.deps.catalog.product(lookup) : null;
+  const found = lookup && warehouse ? await ctx.deps.catalog.product(lookup, ctx.user?.id) : null;
   if (!found || !warehouse) return send(ctx, 'این کالا دیگر در فروشگاه نیست.', { buttons: [MENU_ROW] });
   const product = found.product;
   if (!orderableWarehouses(product).includes(warehouse)) {
@@ -918,7 +919,7 @@ async function askQuantity(ctx: Ctx, ref: string, code: string | undefined): Pro
   const user = requireActiveUser(ctx);
   const warehouse = warehouseFromCode(code);
   const lookup = productLookupId(ref);
-  const found = lookup && warehouse ? await ctx.deps.catalog.product(lookup) : null;
+  const found = lookup && warehouse ? await ctx.deps.catalog.product(lookup, ctx.user?.id) : null;
   if (!found || !warehouse) return showCart(ctx);
   const key = cartKey(found.product.productId, warehouse);
   const lines = await ctx.deps.cart.get(user.id);
@@ -951,7 +952,7 @@ async function showCart(ctx: Ctx): Promise<void> {
   let total = cartTotal(lines);
   let warning = '';
   try {
-    total = (await ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })))).baseAmount;
+    total = (await ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })), user.id)).baseAmount;
   } catch (error) {
     warning = `\n\n⚠️ ${escapeHtml(persianMessage(error))}`;
   }
@@ -990,7 +991,7 @@ async function checkoutState(ctx: Ctx, user: UserRow): Promise<{ lines: SavedCar
   const lines = await ctx.deps.cart.get(user.id);
   if (!lines.length) throw new BotUserError('سبد خرید شما خالی است.');
   const [quote, methods, wallet] = await Promise.all([
-    ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty }))),
+    ctx.deps.checkout.quote(lines.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })), user.id),
     ctx.deps.checkout.paymentMethods(),
     ctx.deps.checkout.wallet(user.id),
   ]);

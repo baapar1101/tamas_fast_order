@@ -3,15 +3,23 @@ import { WAREHOUSES, warehouseUnitPrice, type ProductDTO } from '@tamas/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { productIdsMissingPrice, useCart } from '../store/cart';
+import { clubPriceKey, useMyClub } from './club/club';
 
 /**
  * Mounted once in the app. Guests and accounts awaiting approval may fill a
  * cart, but the catalogue sends them no prices. Once approved, fetch prices
- * for those and for any cart lines saved before warehouse pricing.
+ * for those and for any cart lines saved before warehouse pricing. A change of
+ * customer-club level (or of account) prices the whole cart again.
  */
 export function CartPriceSync() {
   const canViewPrices = useAuth((state) => Boolean(state.user?.isActive));
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const club = useMyClub().data;
+  const priceKey = clubPriceKey(userId, club);
   const missing = useCart((state) => productIdsMissingPrice(state.lines).join(','));
+  useEffect(() => {
+    if (canViewPrices && club) useCart.getState().setPriceKey(priceKey);
+  }, [canViewPrices, club, priceKey]);
   useEffect(() => {
     if (!canViewPrices || !missing) return;
     const controller = new AbortController();

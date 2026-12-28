@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
-import type { OrderAdminEdit, OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
+import type { LoyaltyOrderSnapshot, LoyaltyPricing, OrderAdminEdit, OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
 import { orderInSettlementGroup } from './settlement-groups.js';
 import {
   WAREHOUSE_LABELS,
@@ -12,7 +12,14 @@ import {
   repricePaymentPlan,
   requiresManualPaymentInstructions,
   tehranWeekWindow,
+  describeExtension,
+  extendPaymentPlan,
   hasWarehousePriceDifference,
+  loyaltyFreeShipping,
+  loyaltyPlanExtension,
+  loyaltyRegularPrice,
+  loyaltyUnitPrice,
+  loyaltyWarehouseRegular,
   warehouseUnitPrice,
   weeklyCreditAllowed,
 } from '@tamas/shared';
@@ -41,6 +48,7 @@ import {
   selectPaymentPlan,
   type PaymentTermsProductLine,
 } from './payment-terms.js';
+import { assertCodeWithClubPrice, forgetLoyaltyMember, loyaltyBenefitsFor, loyaltyGroups, loyaltyLinePricing } from './loyalty/index.js';
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts, isCampaignPaymentPlan } from './campaign-payment-terms.js';
@@ -69,6 +77,13 @@ export function toOrderDTO(row: OrderRow, items: OrderItemRow[], instruction?: P
     discountCode: row.discountCode ?? null,
     discountAmount: row.discountAmount ?? 0,
     freeShipping: row.freeShipping ?? false,
+    club: row.club ? {
+      tier: row.club.benefits.tier,
+      label: row.club.benefits.label,
+      discountAmount: row.club.discountAmount,
+      extension: row.club.extension ? describeExtension(row.club.extension) : null,
+      freeShipping: row.club.freeShipping,
+    } : null,
     paymentInstructions: instruction ? {
       status: instruction.status,
       instructions: instruction.instructions,
@@ -122,6 +137,41 @@ function stockIn(row: typeof products.$inferSelect, warehouse: Warehouse): numbe
   return row.stock;
 }
 
+const lineKey = (line: { productId: string; warehouse: Warehouse }) => `${line.productId}::${line.warehouse}`;
+
+/** The price of a line staff add to a placed order: the catalogue's, at the club level the order was placed with. */
+function addedLinePrice(product: typeof products.$inferSelect, warehouse: Warehouse, club: LoyaltyPricing | null): { price: number; saving: number } {
+  const price = warehouseUnitPrice(product.price, product, warehouse);
+  const regular = loyaltyWarehouseRegular(loyaltyRegularPrice(product), product.price, product, warehouse);
+  const unit = loyaltyUnitPrice({ price, originalPrice: null, regular }, club);
+  return { price: unit.price, saving: unit.cashSaving };
+}
+
+/** The order's club snapshot after its lines or its plan changed. */
+function editedClub(
+  order: OrderRow,
+  lines: Array<{ productId: string; warehouse?: Warehouse; qty: number }>,
+  addedSavings: ReadonlyMap<string, number>,
+  goodsAmount: number,
+  plan: PaymentPlanQuote | null,
+): { club: LoyaltyOrderSnapshot | null; freeShipping: boolean } {
+  if (!order.club) return { club: null, freeShipping: order.freeShipping };
+  const freeShipping = loyaltyFreeShipping(order.club.benefits, goodsAmount);
+  const savings: Record<string, number> = {};
+  let discountAmount = 0;
+  for (const line of lines) {
+    const key = lineKey({ productId: line.productId, warehouse: line.warehouse ?? 'site' });
+    const saving = addedSavings.get(key) ?? order.club.savings[key] ?? 0;
+    if (saving > 0) savings[key] = saving;
+    discountAmount += saving * line.qty;
+  }
+  return {
+    club: { ...order.club, savings, discountAmount, extension: plan?.clubExtension ?? null, freeShipping },
+    // Free shipping from a discount code stays.
+    freeShipping: freeShipping || (order.freeShipping && !order.club.freeShipping),
+  };
+}
+
 /**
  * Prices and titles are read from the database, never from the request body —
  * the browser only ever says *which* product and how many. Stock is decremented
@@ -164,6 +214,9 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
   const [paymentRouting, paymentTermsConfig] = await Promise.all([getPaymentRoutingConfig(), getPaymentTermsConfig()]);
   const campaignActive = (await getFestivalState()).onlyFestivalProducts;
   const campaignConfig = await getPointsCampaignConfig();
+  // The customer's club level is worked out here, at the moment of ordering, never taken from the page.
+  const club = await loyaltyBenefitsFor(user.id);
+  const clubPricing = loyaltyLinePricing(club, await loyaltyGroups());
   const created = await db.transaction(async (tx) => {
     let rows = await tx
       .select()
@@ -208,7 +261,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       if (!product) throw badRequest(`محصول «${line.productId}» دیگر موجود نیست.`);
       if (product.status !== 'active') throw conflict(`«${product.title}» در حال حاضر قابل سفارش نیست.`);
       if (campaignActive && !product.promotion) throw conflict(`«${product.title}» در فهرست فروش جشنواره نیست.`);
-      const prices = orderLinePrices(product, line.warehouse, flashSale, pricedAt);
+      const prices = orderLinePrices(product, line.warehouse, flashSale, pricedAt, clubPricing(product));
       paymentLines.push({ categoryId: product.categoryId, ...prices, qty: line.qty, sellType: product.sellType, ribbon: product.ribbon,
         tehranMobileCash: isTehranMobileCash(product, line.warehouse, paymentTermsConfig),
         brandId: product.brandId, warehouse: lineWarehouse(product, line.warehouse),
@@ -278,7 +331,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     let paymentPlan: PaymentPlanQuote | null = null;
     let total = discountedSubtotal;
     let paymentInstructionsPending = false;
-    const paymentQuote = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
+    const quoted = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
+    const paymentQuote = { ...quoted, plans: quoted.plans.map((plan) => extendPaymentPlan(plan, loyaltyPlanExtension(club, quoted.audience))) };
     if (paymentLines.some((line) => line.tehranMobileCash) && (
       selectPaymentPlan(paymentQuote, input.paymentPlanId)?.kind !== 'cash'
       || (input.paymentMethod && input.paymentMethod !== input.paymentPlanId && input.paymentMethod !== 'cash')
@@ -366,6 +420,21 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       paymentInstructionsPending = true;
     }
 
+    const onCredit = Boolean(paymentPlan && paymentPlan.kind !== 'cash');
+    const clubLineSavings = Object.fromEntries(lines.flatMap((line, index) => {
+      const saving = paymentLines[index]!.clubSaving?.[onCredit ? 'credit' : 'cash'] ?? 0;
+      return saving > 0 ? [[lineKey(line), saving]] : [];
+    }));
+    const clubSaving = lines.reduce((sum, line) => sum + (clubLineSavings[lineKey(line)] ?? 0) * line.qty, 0);
+    assertCodeWithClubPrice(club, clubSaving, appliedDiscount?.amount ?? 0);
+    const clubSnapshot: LoyaltyOrderSnapshot | null = club ? {
+      benefits: club,
+      savings: clubLineSavings,
+      discountAmount: clubSaving,
+      extension: paymentPlan?.clubExtension ?? null,
+      freeShipping: loyaltyFreeShipping(club, discountedSubtotal),
+    } : null;
+
     const customerName = [user.name, user.lastName].filter(Boolean).join(' ').trim() || user.phone;
 
     const [order] = await tx
@@ -387,7 +456,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
         paymentPlan,
         discountCode: appliedDiscount?.code ?? null,
         discountAmount: appliedDiscount?.amount ?? 0,
-        freeShipping: appliedDiscount?.freeShipping ?? false,
+        freeShipping: (appliedDiscount?.freeShipping ?? false) || (clubSnapshot?.freeShipping ?? false),
+        club: clubSnapshot,
         note: input.note?.trim() || null,
         // Staff-sent payment details start the clock when they are sent instead.
         paymentDueAt: !paymentInstructionsPending && orderPaymentWindowApplies(paymentPlan, walletPayment) ? orderPaymentDueAt(placedAt) : null,
@@ -552,6 +622,7 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
       ).catch((err) => console.error('[Customer messaging] wallet.changed failed:', err));
     }
   });
+  forgetLoyaltyMember(user.id);
   if (walletPayment) {
     void issueFirstPurchaseReward(created.id).catch((err) => console.error('[first purchase reward] wallet order failed:', err));
   }
@@ -735,7 +806,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
   previousItems: OrderItemRow[];
 }> {
   await syncKermanPriceRule();
-  const [campaignConfig, paymentTermsConfig] = await Promise.all([getPointsCampaignConfig(), getPaymentTermsConfig()]);
+  const [campaignConfig, paymentTermsConfig, clubGroups] = await Promise.all([getPointsCampaignConfig(), getPaymentTermsConfig(), loyaltyGroups()]);
   const result = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
@@ -798,6 +869,8 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     const nonMobile = yalda || usesCampaignTerms ? await yaldaNonMobileProducts(tx, productById) : new Set<string>();
     const campaignPaymentProducts = usesCampaignTerms ? await campaignPaymentEligibleProducts(tx, productById, paymentTermsConfig, nonMobile) : undefined;
     const replacementRows: Array<typeof orderItems.$inferInsert & { qty: number }> = [];
+    const clubPricing = loyaltyLinePricing(order.club?.benefits ?? null, clubGroups);
+    const addedSavings = new Map<string, number>();
     for (const [key, item] of desired) {
       const product = productById.get(item.productId);
       if (!product) throw badRequest(`محصول «${item.productId}» پیدا نشد.`);
@@ -813,13 +886,15 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
         && originalPlan?.kind !== 'cash' && !['cash', 'mobile-cash'].includes(order.paymentMethod ?? '')) {
         throw conflict('موبایل انبار تهران را در فاکتور نقدی جدا ثبت کنید.');
       }
+      const added = previous ? null : addedLinePrice(product, item.warehouse, clubPricing(product));
+      if (added?.saving) addedSavings.set(key, added.saving);
       replacementRows.push({
         orderId,
         productId: product.productId,
         sku: previous?.sku ?? product.sku,
         title: previous?.title ?? product.title,
         color: previous?.color ?? product.color,
-        price: previous?.price ?? warehouseUnitPrice(product.price, product, item.warehouse),
+        price: previous?.price ?? added!.price,
         costPrice: previous?.costPrice ?? product.costPrice,
         qty: item.qty,
         warehouse: item.warehouse,
@@ -852,7 +927,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     const inserted = await tx.insert(orderItems).values(replacementRows).returning();
     const [updated] = await tx
       .update(orders)
-      .set({ subtotal, total, paymentPlan, quantity, editedAt: new Date(), paymentDueAt: null, updatedAt: new Date() })
+      .set({ subtotal, total, paymentPlan, quantity, ...editedClub(order, replacementRows, addedSavings, discountedSubtotal, paymentPlan), editedAt: new Date(), paymentDueAt: null, updatedAt: new Date() })
       .where(eq(orders.id, orderId))
       .returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');
@@ -901,9 +976,10 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
       if (item.price != null) current.price = item.price;
     } else desired.set(key, { productId: item.productId, warehouse: item.warehouse, qty: item.qty, ...(item.price != null ? { price: item.price } : {}) });
   }
+  const clubGroups = await loyaltyGroups();
   // A new payment plan is quoted for the new lines, as checkout would.
   const quote = input.payment.mode === 'plan'
-    ? await quoteCartPaymentTerms([...desired.values()].map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })))
+    ? await quoteCartPaymentTerms([...desired.values()].map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })), await orderClubBenefits(orderId))
     : null;
 
   const result = await db.transaction(async (tx) => {
@@ -933,18 +1009,24 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
 
     const previousByKey = new Map(previousItems.map((item) => [`${item.productId}::${item.warehouse}`, item]));
     const replacementRows: Array<typeof orderItems.$inferInsert & { qty: number; price: number }> = [];
+    const clubPricing = loyaltyLinePricing(order.club?.benefits ?? null, clubGroups);
+    const addedSavings = new Map<string, number>();
     for (const [key, line] of desired) {
       const product = productById.get(line.productId);
       if (!product) throw badRequest(`محصول «${line.productId}» پیدا نشد.`);
       const previous = previousByKey.get(key);
       if (!previous && product.deletedAt) throw conflict(`محصول «${product.title}» حذف شده و قابل افزودن نیست.`);
+      const added = previous || line.price != null ? null : addedLinePrice(product, line.warehouse, clubPricing(product));
+      if (added?.saving) addedSavings.set(key, added.saving);
+      // A price staff typed is their own, not the club's.
+      if (line.price != null && line.price !== previous?.price) addedSavings.set(key, 0);
       replacementRows.push({
         orderId,
         productId: product.productId,
         sku: previous?.sku ?? product.sku,
         title: previous?.title ?? product.title,
         color: previous?.color ?? product.color,
-        price: line.price ?? previous?.price ?? warehouseUnitPrice(product.price, product, line.warehouse),
+        price: line.price ?? previous?.price ?? added!.price,
         costPrice: previous?.costPrice ?? product.costPrice,
         qty: line.qty,
         warehouse: line.warehouse,
@@ -1022,6 +1104,7 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
       quantity: replacementRows.reduce((sum, item) => sum + item.qty, 0),
       paymentPlan,
       paymentMethod,
+      ...editedClub(order, replacementRows, addedSavings, discountedSubtotal, paymentPlan),
       paymentDueAt: null,
       editedAt: new Date(),
       updatedAt: new Date(),
@@ -1049,6 +1132,12 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
     `سفارش ${result.order.orderCode} توسط تماس مارکت به‌روزرسانی شد. مبلغ جدید: ${result.order.total.toLocaleString('fa-IR')} تومان.`,
   )).catch((err) => console.error('[Customer Telegram] order edit notice failed:', err));
   return result;
+}
+
+/** The club benefits an order was placed with, for quoting its edited lines. */
+export async function orderClubBenefits(orderId: number) {
+  const [row] = await db.select({ club: orders.club }).from(orders).where(eq(orders.id, orderId)).limit(1);
+  return row?.club?.benefits ?? null;
 }
 
 export async function listOrdersForUser(userId: number, limit = 50): Promise<OrderDTO[]> {

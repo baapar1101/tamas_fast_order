@@ -1,3 +1,4 @@
+import type { LoyaltyOrderDTO, LoyaltyProductPrice } from './loyalty.js';
 import type { ChequeStatus, CreditStatus, InstallmentReceiptStatus, OrderStatus, UploadKind, Warehouse } from './schemas.js';
 import type { PaymentPlanQuote } from './payment-terms.js';
 
@@ -133,6 +134,8 @@ export interface ProductDTO {
    * Absent while the Tamas Pay table is off.
    */
   creditTerms?: { kerman: string | null; tehran: string | null };
+  /** Set for a signed-in customer-club member: `price` is already their price. */
+  club?: LoyaltyProductPrice;
   sortOrder: number;
   createdAt: string;
     updatedAt: string;
@@ -238,6 +241,8 @@ export interface OrderDTO {
   discountCode: string | null;
   discountAmount: number;
   freeShipping: boolean;
+  /** Customer-club benefits this order was placed with. */
+  club?: LoyaltyOrderDTO | null;
   paymentInstructions?: {
     status: 'pending' | 'sent';
     instructions: string | null;

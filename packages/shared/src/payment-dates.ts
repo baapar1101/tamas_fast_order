@@ -25,11 +25,11 @@ export function formatPersianDueDate(value: string | Date): string {
   }).format(date);
 }
 
-/** First cheque is the same Jalali day plus five, after the configured month interval. */
-export function chequeDueDate(orderDate: Date, installmentIndex: number, intervalMonths: number, termMonths?: number | null): string {
+/** First cheque is the same Jalali day plus five, after the configured month interval (and any extra months). */
+export function chequeDueDate(orderDate: Date, installmentIndex: number, intervalMonths: number, termMonths?: number | null, extraMonths = 0): string {
   const base = persianParts(orderDate);
   const regularOffset = Math.max(1, intervalMonths) * (installmentIndex + 1);
-  const monthsToAdd = termMonths && termMonths > 0 ? Math.min(regularOffset, termMonths) : regularOffset;
+  const monthsToAdd = (termMonths && termMonths > 0 ? Math.min(regularOffset, termMonths) : regularOffset) + Math.max(0, extraMonths);
   const absoluteMonth = (base.year * 12 + base.month - 1) + monthsToAdd;
   const targetYear = Math.floor(absoluteMonth / 12);
   const targetMonth = absoluteMonth % 12 + 1;
@@ -53,14 +53,19 @@ export function weeklyChequeDueDate(orderDate: Date, installmentIndex: number): 
   return isoDate(new Date(orderDate.getTime() + weeks * 7 * 86_400_000));
 }
 
+/** The customer club's extra time moves every cheque; with extra cheques the plan's own term already grew. */
 export function planChequeDueDate(
   orderDate: Date,
   installmentIndex: number,
-  plan: { termWeeks?: number | null; termMonths: number | null; installmentIntervalMonths: number | null },
+  plan: {
+    termWeeks?: number | null; termMonths: number | null; installmentIntervalMonths: number | null;
+    clubExtension?: { months: number; weeks: number; mode: 'shift' | 'extra_cheque' };
+  },
 ): string {
+  const shift = plan.clubExtension?.mode === 'shift' ? plan.clubExtension : null;
   return plan.termWeeks
-    ? weeklyChequeDueDate(orderDate, installmentIndex)
-    : chequeDueDate(orderDate, installmentIndex, plan.installmentIntervalMonths ?? 1, plan.termMonths);
+    ? weeklyChequeDueDate(orderDate, installmentIndex + (shift?.weeks ?? 0))
+    : chequeDueDate(orderDate, installmentIndex, plan.installmentIntervalMonths ?? 1, plan.termMonths, shift?.months ?? 0);
 }
 
 /** Weekly credit always settles on the first Thursday after the order date. */

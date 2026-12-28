@@ -8,7 +8,7 @@ import { db } from '../../db/client.js';
 import { orderItems, orderPaymentInstructions, orders, products, users } from '../../db/schema.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
-import { editOrderAsAdmin, replaceOrderItems, toOrderDTO } from '../../services/orders.js';
+import { editOrderAsAdmin, orderClubBenefits, replaceOrderItems, toOrderDTO } from '../../services/orders.js';
 import { quoteCartPaymentTerms } from '../../services/cart-quote.js';
 import { transitionOrderStatus, transitionOrdersStatus } from '../../services/order-inventory.js';
 import { upsertOrderPayment } from '../../services/payments.js';
@@ -291,8 +291,9 @@ const routes: FastifyPluginAsync = async (app) => {
 
   /** Payment plans the new lines would get at checkout, for the full editor's payment picker. */
   app.post('/admin/orders/:id/payment-options', async (req) => {
+    const id = z.coerce.number().int().positive().parse((req.params as { id: string }).id);
     const body = z.object({ items: orderAdminEditSchema.shape.items }).parse(req.body);
-    const quote = await quoteCartPaymentTerms(body.items.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })));
+    const quote = await quoteCartPaymentTerms(body.items.map(({ productId, warehouse, qty }) => ({ productId, warehouse, qty })), await orderClubBenefits(id));
     return {
       ok: true,
       audience: quote.audience,

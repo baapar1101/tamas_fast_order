@@ -17,6 +17,7 @@ import { hasMobileWarehouseStock, MobileWarehousePaymentBadge, SupplierDispatchB
 
 import type { CartLine } from '../store/cart';
 import { PointsBadge } from './pointsCampaign';
+import { ClubBadge } from './club/ClubPrice';
 
 interface Props {
   group: ProductGroupDTO;
@@ -130,6 +131,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
                     </div>
                     <div className="sell-types">
                       {v.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(v.discount)}</span>}
+                      <ClubBadge club={v.club} />
                       <PointsBadge points={v.campaignPoints} />
                       <SupplierDispatchBadge product={v} />
                       {types.map((t) => (
@@ -276,6 +278,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
 
           <div className="sell-types">
             {selectedVariant.flashSale && <span className="sell-badge flash-sale-badge">{flashSaleLabel(selectedVariant.discount)}</span>}
+            <ClubBadge club={selectedVariant.club} />
             <PointsBadge points={selectedVariant.campaignPoints} />
             <SupplierDispatchBadge product={selectedVariant} />
             {!hasMobileWarehouseStock(selectedVariant) && !selectedVariant.creditTerms && sellTypes(selectedVariant.sellType).map((t) => (

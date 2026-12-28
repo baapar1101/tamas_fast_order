@@ -45,6 +45,8 @@ const TelegramPage = page(() => import('./storefront/TelegramPage'), 'TelegramPa
 const DocumentRequestsPage = page(() => import('./storefront/DocumentRequestsPage'), 'DocumentRequestsPage');
 const ReservationsPage = page(() => import('./storefront/ReservationsPage'), 'ReservationsPage');
 const InStoreSalesPage = page(() => import('./storefront/InStoreSalesPage'), 'InStoreSalesPage');
+const ClubPage = page(() => import('./storefront/club/ClubPage'), 'ClubPage');
+const MyClubPage = page(() => import('./storefront/club/MyClubPage'), 'MyClubPage');
 const LiveDrawPage = page(() => import('./admin/live-draw/LiveDrawPage'), 'LiveDrawPage');
 const PaymentResultPage = page(() => import('./storefront/PaymentResultPage'), 'PaymentResultPage');
 const PayConnectPage = page(() => import('./storefront/PaySitePages'), 'PayConnectPage');
@@ -125,11 +127,13 @@ export function App() {
         <Route path="/flash-sale" element={<FlashSalePage />} />
         <Route path="/campaign" element={<PointsCampaignPage />} />
         <Route path="/yalda" element={<PointsCampaignPage yaldaOnly />} />
+        <Route path="/club" element={<ClubPage />} />
         <Route path="/prices" element={<PriceListsPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/account" element={<AccountLayout />}>
           <Route index element={<OrdersPage />} />
           <Route path="orders" element={<Navigate to="/account" replace />} />
+          <Route path="club" element={<MyClubPage />} />
           <Route path="reservations" element={<ReservationsPage />} />
           <Route path="in-store" element={<InStoreSalesPage />} />
           <Route path="wallet" element={<PaySiteGate next="/wallet"><WalletPage /></PaySiteGate>} />

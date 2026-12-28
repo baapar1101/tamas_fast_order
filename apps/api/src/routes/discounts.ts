@@ -5,11 +5,18 @@ import { db } from '../db/client.js';
 import { discountCodes, products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { assertCanViewPrices } from '../lib/price-visibility.js';
+import { WAREHOUSES } from '@tamas/shared';
+import { quoteCartPaymentTerms } from '../services/cart-quote.js';
+import { assertCodeWithClubPrice, loyaltyBenefitsFor } from '../services/loyalty/index.js';
 import { ensureCustomerDiscount, validateCustomerDiscount } from '../services/discounts.js';
 
 const quoteSchema = z.object({
   code: z.string().trim().min(1).max(40),
-  items: z.array(z.object({ productId: z.string().trim().min(1).max(80), qty: z.coerce.number().int().min(1).max(10_000) })).min(1).max(200),
+  items: z.array(z.object({
+    productId: z.string().trim().min(1).max(80),
+    qty: z.coerce.number().int().min(1).max(10_000),
+    warehouse: z.enum(WAREHOUSES).optional(),
+  })).min(1).max(200),
 });
 
 const routes: FastifyPluginAsync = async (app) => {
@@ -43,7 +50,11 @@ const routes: FastifyPluginAsync = async (app) => {
       if (price == null) throw badRequest('یکی از کالاهای سبد دیگر قابل سفارش نیست.');
       subtotal += price * item.qty;
     }
+    const club = await loyaltyBenefitsFor(req.currentUser!.id);
+    const clubQuote = club ? await quoteCartPaymentTerms(body.items, club) : null;
+    if (clubQuote?.club?.cashSaving) subtotal = clubQuote.baseAmount;
     const discount = await db.transaction((tx) => validateCustomerDiscount(tx, req.currentUser!.id, body.code, subtotal));
+    assertCodeWithClubPrice(club, clubQuote?.club?.cashSaving ?? 0, discount.amount);
     return { ok: true, ...discount, subtotal, total: Math.max(0, subtotal - discount.amount) };
   });
 };

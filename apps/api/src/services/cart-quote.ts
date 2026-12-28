@@ -1,13 +1,14 @@
 import { and, inArray, isNull } from 'drizzle-orm';
-import { paymentAudienceForCategory, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
+import { extendPaymentPlan, loyaltyPlanExtension, paymentAudienceForCategory, type LoyaltyBenefits, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
 import { syncKermanPriceRule } from './settings.js';
-import { getPaymentTermsConfig, isTehranMobileCash, lineWarehouse, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
+import { clubSavings, getPaymentTermsConfig, isTehranMobileCash, lineWarehouse, orderLinePrices, quotePaymentTerms } from './payment-terms.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
+import { loyaltyGroups, loyaltyLinePricing } from './loyalty/index.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts } from './campaign-payment-terms.js';
 
 export interface CartQuoteItem {
@@ -35,7 +36,15 @@ export type CartPaymentQuote = PaymentTermsQuoteResult & {
   plans: PaymentPlanQuote[];
   partitions: Array<PaymentTermsQuoteResult & { productIds: string[] }>;
   creditSplit?: CartCreditSplit;
+  /** The customer-club benefits these prices and plans already include. */
+  club?: CartClubBenefits;
 };
+
+export interface CartClubBenefits extends Pick<LoyaltyBenefits, 'tier' | 'label' | 'freeShipping' | 'freeShippingMinimum' | 'stacking'> {
+  /** What the club price takes off the goods, paid in cash and on a credit plan. */
+  cashSaving: number;
+  creditSaving: number;
+}
 
 type QuotedLine = Parameters<typeof quotePaymentTerms>[0][number];
 
@@ -64,8 +73,9 @@ export function creditSplitFor(
  * The settlement options of a cart, priced from the database. The storefront
  * checkout (`POST /payment/terms/quote`) and the customer bot both call this,
  * so the cash-only Black Friday rule and the category audiences apply alike.
+ * `club` is the buyer's customer-club benefits, or the ones an order was placed with.
  */
-export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<CartPaymentQuote> {
+export async function quoteCartPaymentTerms(items: CartQuoteItem[], club: LoyaltyBenefits | null = null): Promise<CartPaymentQuote> {
   await syncKermanPriceRule();
   const ids = [...new Set(items.map((item) => item.productId))];
   const rows = await db.select({
@@ -103,12 +113,13 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     campaignEligible = await campaignPaymentEligibleProducts(db, productMap, config);
   }
   const byId = new Map(rows.map((row) => [row.productId, row]));
+  const clubPricing = loyaltyLinePricing(club, await loyaltyGroups());
   const paymentLines = items.map((item) => {
     const row = byId.get(item.productId)!;
     return {
       productId: row.productId,
       categoryId: row.categoryId,
-      ...orderLinePrices(row, item.warehouse, flashSale, now),
+      ...orderLinePrices(row, item.warehouse, flashSale, now, clubPricing(row)),
       qty: item.qty,
       sellType: row.sellType,
       ribbon: row.ribbon,
@@ -119,6 +130,8 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     };
   });
   const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);
+  const finishPlans = (plans: PaymentPlanQuote[], audience: PaymentTermsQuoteResult['audience']) => plans
+    .map((plan) => securePaymentPlan(extendPaymentPlan(plan, loyaltyPlanExtension(club, audience)), routing).plan);
   // Additive metadata for native checkout: mixed carts become separate invoices.
   // The server, not a category-name heuristic on the phone, owns this decision.
   const partitions = (['mobile', 'accessory'] as const).flatMap((audience) => {
@@ -126,9 +139,17 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[]): Promise<Car
     if (partitionRows.length === 0) return [];
     const partitionQuote = quotePaymentTerms(partitionRows, config, paymentCampaign);
     return [{ ...partitionQuote, productIds: [...new Set(partitionRows.map((row) => row.productId))],
-      plans: partitionQuote.plans.map((plan) => securePaymentPlan(plan, routing).plan) }];
+      plans: finishPlans(partitionQuote.plans, audience) }];
   });
   const split = creditSplitFor(quote, paymentLines, (subset) => quotePaymentTerms(subset, config, paymentCampaign));
-  const creditSplit = split && { ...split, plans: split.plans.map((plan) => securePaymentPlan(plan, routing).plan) };
-  return { ...quote, plans: quote.plans.map((plan) => securePaymentPlan(plan, routing).plan), partitions, ...(creditSplit ? { creditSplit } : {}) };
+  const creditSplit = split && { ...split, plans: finishPlans(split.plans, quote.audience) };
+  const savings = clubSavings(paymentLines);
+  return {
+    ...quote, plans: finishPlans(quote.plans, quote.audience), partitions, ...(creditSplit ? { creditSplit } : {}),
+    ...(club ? { club: {
+      tier: club.tier, label: club.label, stacking: club.stacking,
+      freeShipping: club.freeShipping, freeShippingMinimum: club.freeShippingMinimum,
+      cashSaving: savings.cash, creditSaving: savings.credit,
+    } } : {}),
+  };
 }

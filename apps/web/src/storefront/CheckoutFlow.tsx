@@ -1,8 +1,8 @@
 import { StorefrontArtwork } from './StorefrontArtwork';
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { OrderDTO, PaymentAudience, PaymentPlanQuote, PaymentTermsQuoteResult } from "@tamas/shared";
-import { WAREHOUSE_LABELS, formatMoney, formatNumber, parsePaymentMethods, repricePaymentPlan, weeklyCreditAllowed } from "@tamas/shared";
+import type { LoyaltyTierId, OrderDTO, PaymentAudience, PaymentPlanQuote, PaymentTermsQuoteResult } from "@tamas/shared";
+import { WAREHOUSE_LABELS, describeExtension, formatMoney, formatNumber, loyaltyFreeShipping, parsePaymentMethods, repricePaymentPlan, weeklyCreditAllowed } from "@tamas/shared";
 import { Price } from "../components/Price";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
@@ -12,6 +12,8 @@ import { cartTotal, useCart, type CartLine } from "../store/cart";
 import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
 import { PaymentDeadline, PaymentDeadlineNote } from "./PaymentDeadline";
+import { CLUB_EMOJI } from "./club/club";
+import "./club/club-price.css";
 import { readAttribution } from "../lib/attribution";
 import { scrollIntoViewSoft } from "../lib/scroll";
 import { faText } from "../lib/text";
@@ -53,6 +55,8 @@ interface OrderResponse {
 }
 
 type QuoteResponse = PaymentTermsQuoteResult & {
+  /** The customer-club benefits these prices and plans already include. */
+  club?: { tier: LoyaltyTierId; label: string; freeShipping: 'none' | 'all' | 'over'; freeShippingMinimum: number; cashSaving: number; creditSaving: number };
   yaldaCreditEligible?: boolean;
   /** Credit plans need an approved credit file with enough credit left; the server refuses the rest. */
   creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; allowCheque?: boolean; allowWeekly?: boolean; message: string | null; blockedPlanIds: string[] };
@@ -615,7 +619,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
     try {
       const quote = await api.post<{ amount: number; freeShipping: boolean }>('/discounts/quote', {
         code: discountCode.trim(),
-        items: lines.map((line) => ({ productId: line.productId, qty: line.qty })),
+        items: lines.map((line) => ({ productId: line.productId, qty: line.qty, warehouse: line.warehouse })),
       });
       setDiscountQuote({ amount: quote.amount, freeShipping: quote.freeShipping });
       toast.ok(quote.freeShipping ? 'ارسال رایگان برای سفارش فعال شد.' : `تخفیف ${quote.amount.toLocaleString('fa-IR')} تومان اعمال شد.`);
@@ -963,6 +967,15 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
       };
     }),
   ];
+  // Free shipping is judged per invoice, on its goods after a code, as the server does.
+  const club = termsQuery.data?.club;
+  const clubSaving = club ? (activePaymentPlan && activePaymentPlan.kind !== 'cash' ? club.creditSaving : club.cashSaving) : 0;
+  const clubNotes = club ? [
+    ...(clubSaving > 0 ? [`${formatMoney(clubSaving)} تخفیف باشگاه، حساب‌شده در قیمت کالاها`] : []),
+    ...(activePaymentPlan?.clubExtension ? [`${describeExtension(activePaymentPlan.clubExtension)} مهلت تسویه بیشتر، بدون کارمزد اضافه`] : []),
+    ...(!creditSplit && loyaltyFreeShipping(club, quotedBaseAmount) ? ['ارسال رایگان با ماهکس'] : []),
+    ...(creditSplit && club.freeShipping === 'all' ? ['ارسال رایگان با ماهکس'] : []),
+  ] : [];
   const pricedOptions = payOptions.filter((option) => !option.disabled);
   const lowestAmount = pricedOptions.length > 1 ? Math.min(...pricedOptions.map((option) => option.amount)) : null;
   const shownLines = linesExpanded ? lines : lines.slice(0, 6);
@@ -1279,6 +1292,13 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
             <h2 id="co-summary-title">خلاصهٔ سفارش</h2>
             <span>{formatNumber(lines.length)} کالا · {formatNumber(unitCount)} عدد</span>
           </header>
+
+          {club && clubNotes.length > 0 && (
+            <ul className="co-club" aria-label="مزایای باشگاه مشتریان در این سفارش">
+              <li><span aria-hidden="true">{CLUB_EMOJI[club.tier]}</span> مزایای سطح {club.label} شما در این سفارش</li>
+              {clubNotes.map((note) => <li key={note}>{note}</li>)}
+            </ul>
+          )}
 
           <div className="co-discount">
             <label htmlFor="discount-code">کد تخفیف</label>

@@ -1,7 +1,13 @@
 import { roundSupplierSalePrice } from './money.js';
 import type { Warehouse } from './schemas.js';
 
-type WarehouseStock = { kermanStock: number; tehranStock: number };
+type WarehouseStock = {
+  kermanStock: number;
+  tehranStock: number;
+  /** A customer-club price from the API: its Kerman price is worked out there, on that warehouse's own price. */
+  price?: number;
+  club?: { kermanPrice: number | null } | null;
+};
 
 /**
  * How a product's Kerman price follows its Tehran (base) price when it is in
@@ -71,5 +77,6 @@ export function kermanPriceFor(price: number, rule: KermanPriceRule = activeRule
 
 export function warehouseUnitPrice(price: number, product: WarehouseStock, warehouse?: Warehouse, rule: KermanPriceRule = activeRule): number {
   if (price <= 0 || warehouse !== 'kerman' || !hasWarehousePriceDifference(product)) return price;
+  if (product.club?.kermanPrice != null && price === product.price) return product.club.kermanPrice;
   return kermanPriceFor(price, rule);
 }

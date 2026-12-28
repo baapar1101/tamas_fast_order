@@ -1,0 +1,45 @@
+.sell-badge.club-badge {
+  background: var(--ds-interactive-soft);
+  color: var(--ds-interactive);
+  border-color: color-mix(in srgb, var(--ds-interactive) 28%, var(--ds-border));
+}
+
+.club-price-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-interactive-soft);
+  color: var(--ds-interactive);
+  font-size: var(--ds-text-caption);
+  font-weight: 700;
+  line-height: var(--ds-leading-normal);
+  text-decoration: none;
+}
+
+.club-price-note:hover { text-decoration: underline; }
+
+.club-price-note:focus-visible {
+  outline: none;
+  box-shadow: var(--ds-focus-ring);
+}
+
+.co-club {
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-interactive-soft);
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-normal);
+  list-style: none;
+}
+
+.co-club li:first-child {
+  color: var(--ds-interactive);
+  font-weight: 800;
+}

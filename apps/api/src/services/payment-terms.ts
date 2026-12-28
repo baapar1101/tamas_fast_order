@@ -8,6 +8,9 @@ import {
   combineAlignedPaymentPlans,
   flashSalePrice,
   hasWarehousePriceDifference,
+  loyaltyRegularPrice,
+  loyaltyUnitPrice,
+  loyaltyWarehouseRegular,
   parsePaymentTermsConfig,
   paymentAudienceForCategory,
   repricePaymentPlan,
@@ -17,6 +20,7 @@ import {
   warehouseUnitPrice,
   type AccessoryPaymentCampaign,
   type FlashSaleConfig,
+  type LoyaltyPricing,
   type PaymentPlanQuote,
   type PaymentTermsConfig,
   type PaymentTermsQuoteResult,
@@ -45,6 +49,8 @@ export interface PaymentTermsProductLine {
    * discount is for cash only: other plans charge this price for the line.
    */
   originalPrice?: number | null;
+  /** What a customer-club price took off one unit, on cash and on credit plans; unset without one. */
+  clubSaving?: { cash: number; credit: number };
 }
 
 /** The warehouse a line ships from; «site» lines go from Kerman while it has stock. */
@@ -105,7 +111,8 @@ export function orderLinePrices(
   warehouse: Warehouse | undefined,
   flashSale: FlashSaleConfig,
   now: Date,
-): { price: number; originalPrice: number | null } {
+  club: LoyaltyPricing | null = null,
+): Pick<PaymentTermsProductLine, 'clubSaving'> & { price: number; originalPrice: number | null } {
   if (warehouse === 'site' && hasWarehousePriceDifference(product)) {
     throw badRequest('این کالا در هر دو انبار موجود است. لطفاً انبار تهران یا کرمان را برای آن انتخاب کنید.');
   }
@@ -113,11 +120,25 @@ export function orderLinePrices(
   const original = cashOnlyOriginalPrice(product, base);
   const price = warehouseUnitPrice(base, product, warehouse);
   const warehouseOriginal = original === null ? null : warehouseUnitPrice(original, product, warehouse);
+  const originalPrice = original !== null && warehouseOriginal !== null && warehouseOriginal <= price
+    ? price + (original - base) : warehouseOriginal;
+  if (!club) return { price, originalPrice };
+  // The daily sale is measured from the product's own price, its struck-out price from the older one.
+  const regular = base === product.price ? loyaltyRegularPrice(product) : product.price;
+  const unit = loyaltyUnitPrice({ price, originalPrice, regular: loyaltyWarehouseRegular(regular, base, product, warehouse) }, club);
   return {
-    price,
-    originalPrice: original !== null && warehouseOriginal !== null && warehouseOriginal <= price
-      ? price + (original - base) : warehouseOriginal,
+    price: unit.price,
+    originalPrice: unit.originalPrice,
+    ...(unit.cashSaving > 0 || unit.creditSaving > 0 ? { clubSaving: { cash: unit.cashSaving, credit: unit.creditSaving } } : {}),
   };
+}
+
+/** What the club price saves over these lines when they are paid in cash or on a credit plan. */
+export function clubSavings(lines: PaymentTermsProductLine[]): { cash: number; credit: number } {
+  return lines.reduce((sum, line) => ({
+    cash: sum.cash + (line.clubSaving?.cash ?? 0) * line.qty,
+    credit: sum.credit + (line.clubSaving?.credit ?? 0) * line.qty,
+  }), { cash: 0, credit: 0 });
 }
 
 export interface CashOnlyDiscountSplit {

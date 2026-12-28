@@ -16,7 +16,7 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { PaymentPlanQuote, ProductAttribute } from '@tamas/shared';
+import type { LoyaltyOrderSnapshot, PaymentPlanQuote, ProductAttribute } from '@tamas/shared';
 
 /* ------------------------------------------------------------------ *
  * Shared column bundles
@@ -695,6 +695,8 @@ export const orders = pgTable(
     discountCode: varchar('discount_code', { length: 40 }),
     discountAmount: bigint('discount_amount', { mode: 'number' }).notNull().default(0),
     freeShipping: boolean('free_shipping').notNull().default(false),
+    /** The customer-club benefits the order was placed with; later edits keep to them. */
+    club: jsonb('club').$type<LoyaltyOrderSnapshot>(),
     note: text('note'),
     /** Unpaid invoices are cancelled at this time unless the customer takes a payment step (cleared then). */
     paymentDueAt: timestamp('payment_due_at', { withTimezone: true }),
@@ -1325,6 +1327,67 @@ export const campaignRankNotices = pgTable('campaign_rank_notices', {
   /** When the last rank SMS was queued; null when the rank was only recorded. */
   smsAt: timestamp('sms_at', { withTimezone: true }),
 }, t => [primaryKey({ columns: [t.campaignKey, t.userId] })]);
+
+/* --- Customer club (باشگاه مشتریان) --- */
+
+/** Each customer's standing in one club season, as last worked out from their purchases. */
+export const loyaltyMembers = pgTable('loyalty_members', {
+  /** The Persian year the season starts in. */
+  season: varchar('season', { length: 16 }).notNull(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** vip | gold | silver | bronze | regular */
+  level: varchar('level', { length: 10 }).notNull().default('regular'),
+  levelSince: timestamp('level_since', { withTimezone: true }),
+  /** Counted purchases in toman, corrections included. */
+  mobileSpend: bigint('mobile_spend', { mode: 'number' }).notNull().default(0),
+  accessorySpend: bigint('accessory_spend', { mode: 'number' }).notNull().default(0),
+  /** Staff corrections: added to what the orders give. */
+  mobileAdjustment: bigint('mobile_adjustment', { mode: 'number' }).notNull().default(0),
+  accessoryAdjustment: bigint('accessory_adjustment', { mode: 'number' }).notNull().default(0),
+  /** A level set by staff; null follows the purchases. */
+  manualLevel: varchar('manual_level', { length: 10 }),
+  /** The member's own limited phone discount; set once per season. */
+  mobileDiscountStartsAt: timestamp('mobile_discount_starts_at', { withTimezone: true }),
+  mobileDiscountEndsAt: timestamp('mobile_discount_ends_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.season, t.userId] }),
+  index('loyalty_members_level_idx').on(t.season, t.level),
+]);
+
+/** History of levels, purchases and staff corrections. */
+export const loyaltyEvents = pgTable('loyalty_events', {
+  id: serial('id').primaryKey(),
+  season: varchar('season', { length: 16 }).notNull(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** level | purchase | adjustment | manual_level | discount */
+  kind: varchar('kind', { length: 16 }).notNull(),
+  fromLevel: varchar('from_level', { length: 10 }),
+  toLevel: varchar('to_level', { length: 10 }),
+  mobileSpend: bigint('mobile_spend', { mode: 'number' }).notNull().default(0),
+  accessorySpend: bigint('accessory_spend', { mode: 'number' }).notNull().default(0),
+  note: text('note'),
+  /** The staff member who made the change; null for the system. */
+  actorId: integer('actor_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('loyalty_events_user_idx').on(t.userId, t.createdAt),
+  index('loyalty_events_season_idx').on(t.season, t.kind, t.createdAt),
+]);
+
+/** Which club SMS each customer was already sent, so none goes out twice. */
+export const loyaltyNotices = pgTable('loyalty_notices', {
+  season: varchar('season', { length: 16 }).notNull(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** start | upgrade | near | oneGroup | ending */
+  kind: varchar('kind', { length: 16 }).notNull(),
+  /** The level (and group) the message was about; empty for the season-wide ones. */
+  ref: varchar('ref', { length: 32 }).notNull().default(''),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.season, t.userId, t.kind, t.ref] }),
+  index('loyalty_notices_user_idx').on(t.userId, t.sentAt),
+]);
 
 /* ------------------------------------------------------------------ *
  * Consolidated reservation & settlement: several non-mobile invoices
