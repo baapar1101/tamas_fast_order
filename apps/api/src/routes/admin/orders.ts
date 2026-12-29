@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import * as xlsx from '@e965/xlsx';
 import { z } from 'zod';
@@ -15,12 +15,9 @@ import { upsertOrderPayment } from '../../services/payments.js';
 import { logAction } from '../../services/audit.js';
 import { formatPaymentAccount, getPaymentRoutingConfig, selectPaymentAccount } from '../../services/payment-routing.js';
 import { issueFirstPurchaseReward } from '../../services/discounts.js';
+import { orderFilterQuery, orderFilters, orderSorting } from '../../services/order-list.js';
 
-const listQuery = z.object({
-  q: z.string().trim().max(200).optional(),
-  status: z.enum([...ORDER_STATUSES, 'all']).default('all'),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+const listQuery = orderFilterQuery.extend({
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -103,26 +100,10 @@ const routes: FastifyPluginAsync = async (app) => {
 
   app.get('/admin/orders', async (req) => {
     const q = listQuery.parse(req.query);
-    const filters: SQL[] = [isNull(orders.deletedAt)];
-
-    if (q.status !== 'all') filters.push(eq(orders.status, q.status));
-    if (q.from) filters.push(gte(orders.createdAt, new Date(q.from)));
-    if (q.to) filters.push(lte(orders.createdAt, new Date(q.to)));
-    if (q.q) {
-      filters.push(
-        or(
-          ilike(orders.orderCode, `%${q.q}%`),
-          ilike(orders.customerName, `%${q.q}%`),
-          ilike(orders.phone, `%${q.q}%`),
-          ilike(orders.storeName, `%${q.q}%`),
-        )!,
-      );
-    }
-
-    const where = and(...filters);
+    const where = orderFilters(q);
 
     const [rows, [total]] = await Promise.all([
-      db.select().from(orders).where(where).orderBy(desc(orders.createdAt)).limit(q.perPage).offset(offsetOf(q)),
+      db.select().from(orders).where(where).orderBy(...orderSorting(q)).limit(q.perPage).offset(offsetOf(q)),
       db.select({ n: count() }).from(orders).where(where),
     ]);
 
@@ -532,16 +513,11 @@ const routes: FastifyPluginAsync = async (app) => {
   /** CSV for accounting; Excel needs the BOM to read Persian correctly. */
   app.get('/admin/orders/export', async (req, reply) => {
     const q = listQuery.parse(req.query);
-    const filters: SQL[] = [isNull(orders.deletedAt)];
-    if (q.status !== 'all') filters.push(eq(orders.status, q.status));
-    if (q.from) filters.push(gte(orders.createdAt, new Date(q.from)));
-    if (q.to) filters.push(lte(orders.createdAt, new Date(q.to)));
-
     const rows = await db
       .select()
       .from(orders)
-      .where(and(...filters))
-      .orderBy(desc(orders.createdAt))
+      .where(orderFilters(q))
+      .orderBy(...orderSorting(q))
       .limit(5000);
 
     const items = rows.length
@@ -588,16 +564,16 @@ const routes: FastifyPluginAsync = async (app) => {
     return `﻿${lines.join('\n')}`;
   });
 
-  /** Counts per status, for the tabs above the table. */
-  app.get('/admin/orders/status-counts', async () => {
+  /** Counts per status, for the tabs above the table; with a search, only what it finds. */
+  app.get('/admin/orders/status-counts', async (req) => {
+    const { q } = orderFilterQuery.pick({ q: true }).parse(req.query);
     const rows = await db
       .select({ status: orders.status, n: count() })
       .from(orders)
-      .where(isNull(orders.deletedAt))
+      .where(orderFilters({ q }))
       .groupBy(orders.status);
     const counts = Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
-    const [totalRow] = await db.select({ n: count() }).from(orders).where(isNull(orders.deletedAt));
-    return { ok: true, counts, total: Number(totalRow?.n ?? 0) };
+    return { ok: true, counts, total: rows.reduce((sum, r) => sum + Number(r.n), 0) };
   });
 
   app.get('/admin/orders/revenue', async () => {

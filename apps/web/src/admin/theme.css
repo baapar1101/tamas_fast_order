@@ -1526,13 +1526,13 @@ body.admin-page-active.admin-theme-light .admin-sidebar .bg-gradient-to-br[class
    Table Layout Polish (layout only — colors/glass untouched)
    ========================================================================== */
 
-/* Bounded card scroll + sticky header */
-.a-table-wrap,
+/* A data table shows every row and the page scrolls; only a wrap with a height of its own scrolls inside. */
 .huma-table-container {
   max-height: 72vh;
   overflow-y: auto;
-  border-radius: 16px;
 }
+.a-table-wrap,
+.huma-table-container { border-radius: 16px; }
 
 /* sticky + rounded header row for .a-table */
 .a-table th {
@@ -1620,10 +1620,6 @@ body.admin-page-active.admin-theme-light .admin-sidebar .bg-gradient-to-br[class
 @media (max-height: 850px) {
   .a-page-content {
     min-height: 480px;
-  }
-  .a-table-wrap {
-    max-height: calc(100vh - 250px);
-    overflow-y: auto;
   }
 }
 

@@ -3,6 +3,22 @@
 .orders-check { width: 16px; height: 16px; accent-color: var(--a-t1); cursor: pointer; }
 .a-page--orders .a-table th.a-num > div { justify-content: flex-end; }
 
+.orders-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.orders-sort:hover, .orders-sort.is-active { color: var(--a-t1); }
+.orders-sort-arrow { opacity: 0.45; }
+.orders-sort.is-active .orders-sort-arrow { opacity: 1; }
+
 .orders-tab-count {
   display: inline-grid;
   place-items: center;

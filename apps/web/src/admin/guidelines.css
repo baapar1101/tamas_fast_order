@@ -651,8 +651,7 @@ body.admin-page-active [aria-pressed="true"].a-choice {
    §4.6 Tables
    -------------------------------------------------------------------------- */
 body.admin-page-active .a-table-wrap {
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto;
   border-radius: var(--a-radius-inner);
   border: 1px solid var(--a-border);
   background: var(--a-surface);

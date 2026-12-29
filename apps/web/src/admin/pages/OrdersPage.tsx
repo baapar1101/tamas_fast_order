@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OrderDTO, OrderStatus, Warehouse } from '@tamas/shared';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS, WAREHOUSE_LABELS, formatMoney, formatNumber } from '@tamas/shared';
@@ -58,6 +58,25 @@ const BADGE_TONE: Record<OrderStatus, string> = {
   cancelled: 'a-badge--danger',
 };
 
+type OrderSort = 'date' | 'total' | 'quantity' | 'customer' | 'payment' | 'status';
+type Sorting = { sort: OrderSort; dir: 'asc' | 'desc' };
+
+/** A column header that sorts the whole list on the server, not only the rows on this page. */
+function SortButton({ by, label, sorting, onSort }: { by: OrderSort; label: string; sorting: Sorting; onSort: (next: Sorting) => void }) {
+  const active = sorting.sort === by;
+  const first = by === 'customer' ? 'asc' : 'desc';
+  return (
+    <button
+      type="button"
+      className={`orders-sort${active ? ' is-active' : ''}`}
+      onClick={() => onSort({ sort: by, dir: active ? (sorting.dir === 'asc' ? 'desc' : 'asc') : first })}
+    >
+      {label}
+      <span className="orders-sort-arrow" aria-hidden="true">{active ? (sorting.dir === 'asc' ? '↑' : '↓') : '↕'}</span>
+    </button>
+  );
+}
+
 export function OrdersPage() {
   const toast = useToast();
   const qc = useQueryClient();
@@ -65,6 +84,7 @@ export function OrdersPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<OrderStatus | 'all'>('all');
   const [page, setPage] = useState(1);
+  const [sorting, setSorting] = useState<Sorting>({ sort: 'date', dir: 'desc' });
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [detail, setDetail] = useState<OrderDTO | null>(null);
   const [detailTab, setDetailTab] = useState<'info' | 'items' | 'edit'>('info');
@@ -77,7 +97,7 @@ export function OrdersPage() {
 
   const debounced = useDebounced(search);
   const debouncedProductSearch = useDebounced(productSearch);
-  const query = useMemo(() => ({ q: debounced, status, page, perPage: 30 }), [debounced, status, page]);
+  const query = useMemo(() => ({ q: debounced, status, ...sorting, page, perPage: 30 }), [debounced, status, sorting, page]);
 
   const orders = useQuery({
     queryKey: ['admin', 'orders', query],
@@ -87,8 +107,9 @@ export function OrdersPage() {
   });
 
   const counts = useQuery({
-    queryKey: ['admin', 'orders', 'counts'],
-    queryFn: () => api.get<{ counts: Record<string, number>; total: number }>('/admin/orders/status-counts'),
+    queryKey: ['admin', 'orders', 'counts', debounced],
+    queryFn: () => api.get<{ counts: Record<string, number>; total: number }>('/admin/orders/status-counts', { q: debounced }),
+    placeholderData: (prev) => prev,
   });
 
   const productOptions = useQuery({
@@ -189,6 +210,12 @@ export function OrdersPage() {
   const items = orders.data?.items ?? [];
   const total = orders.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / 30));
+  // Deleting or moving the last rows of the last page would leave an empty page behind.
+  useEffect(() => {
+    if (orders.data && !orders.isPlaceholderData && page > pageCount) setPage(pageCount);
+  }, [orders.data, orders.isPlaceholderData, page, pageCount]);
+  const sortBy = (next: Sorting) => { setSorting(next); setPage(1); };
+  const ariaSort = (by: OrderSort) => sorting.sort === by ? (sorting.dir === 'asc' ? 'ascending' as const : 'descending' as const) : undefined;
   const canEditOrderItems = Boolean(
     detail && ['new', 'confirmed'].includes(detail.status) && detail.paymentStatus !== 'paid',
   );
@@ -242,7 +269,7 @@ export function OrdersPage() {
             className="a-btn a-btn--secondary"
             onClick={() =>
               void api
-                .download('/admin/orders/export', { status, q: debounced }, `orders-${Date.now()}.csv`)
+                .download('/admin/orders/export', { status, q: debounced, ...sorting }, `orders-${Date.now()}.csv`)
                 .catch((err: Error) => toast.error(err.message))
             }
           >
@@ -369,34 +396,34 @@ export function OrdersPage() {
                       <span>کد سفارش</span>
                     </div>
                   </th>
-                  <th>
+                  <th aria-sort={ariaSort('customer')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" /></svg>
-                      <span>خریدار</span>
+                      <SortButton by="customer" label="خریدار" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
-                  <th className="a-num">
+                  <th className="a-num" aria-sort={ariaSort('quantity')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" /></svg>
-                      <span>تعداد</span>
+                      <SortButton by="quantity" label="تعداد" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
-                  <th className="a-num">
+                  <th className="a-num" aria-sort={ariaSort('total')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                      <span>مبلغ کل</span>
+                      <SortButton by="total" label="مبلغ کل" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
-                  <th>
+                  <th aria-sort={ariaSort('payment')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" /></svg>
-                      <span>وضعیت پرداخت</span>
+                      <SortButton by="payment" label="وضعیت پرداخت" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
-                  <th>
+                  <th aria-sort={ariaSort('status')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                      <span>وضعیت سفارش</span>
+                      <SortButton by="status" label="وضعیت سفارش" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
                   <th>
@@ -405,10 +432,10 @@ export function OrdersPage() {
                       <span>روش پرداخت</span>
                     </div>
                   </th>
-                  <th>
+                  <th aria-sort={ariaSort('date')}>
                     <div>
                       <svg aria-hidden="true" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>
-                      <span>تاریخ</span>
+                      <SortButton by="date" label="تاریخ" sorting={sorting} onSort={sortBy} />
                     </div>
                   </th>
                   <th>
