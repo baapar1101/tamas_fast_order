@@ -1781,26 +1781,10 @@
 }
 
 @media (min-width: 769px) {
+  /* A narrower results column drops a column instead of squeezing the cards (five at most). */
   .shop-shell .products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 224px), calc((100% - 4 * var(--ds-space-3)) / 5)), 1fr));
     gap: var(--ds-space-3);
-  }
-
-  @container product-results (min-width: 340px) {
-    .shop-shell .products-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @container product-results (min-width: 500px) {
-    .shop-shell .products-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  @container product-results (min-width: 700px) {
-    .shop-shell .products-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
   }
 
   .shop-shell .products-grid > .product-card {
@@ -1811,8 +1795,13 @@
     margin-bottom: var(--ds-space-2);
   }
 
+  .shop-shell .catalog-image-gallery--grid .catalog-image-gallery__hero {
+    aspect-ratio: 4 / 3;
+  }
+
   .shop-shell .catalog-image-gallery--grid .card-thumb {
-    height: clamp(112px, 22cqi, 156px);
+    width: 100%;
+    height: 100%;
     aspect-ratio: auto;
     margin-bottom: 0;
   }

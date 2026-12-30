@@ -46,9 +46,9 @@ const featuredSection = z.object({
   title: text(80),
   subtitle: text(200),
   source: z.enum(LANDING_FEATURED_SOURCES),
-  /** Category or brand name (English key) when the source needs one. */
+  /** Category or brand name (English key) when the source needs one; several are joined with commas. */
   value: text(160),
-  /** Optional category restriction for a brand section. */
+  /** Optional category restriction for a brand section; several are joined with commas. */
   category: text(160).optional(),
   limit: z.number().int().min(4).max(12),
 });
@@ -123,6 +123,11 @@ export const landingConfigSchema = z.object({
   yaldaOnlyUntil: z.string().datetime().nullable().optional(),
 });
 export type LandingConfig = z.infer<typeof landingConfigSchema>;
+
+/** Category and brand choices travel as one comma-joined value, like the shop's own links. */
+export function splitChoices(value: string | null | undefined): string[] {
+  return (value ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+}
 
 export const LANDING_SECTION_LABELS: Record<LandingSectionType, string> = {
   wholesale: 'ورود به خرید عمده',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { ProductDTO, Warehouse } from '@tamas/shared';
-import { formatNumber } from '@tamas/shared';
+import { formatNumber, splitChoices } from '@tamas/shared';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../store/auth';
 import { cartCount, useCart } from '../store/cart';
@@ -607,7 +607,7 @@ export function StorefrontPage() {
                 <button
                   key={c.id}
                   type="button"
-                  className={`category-chip${category === c.name ? ' active' : ''}`}
+                  className={`category-chip${splitChoices(category).includes(c.name) ? ' active' : ''}`}
                   onClick={() => {
                     setCategory(category === c.name ? null : c.name);
                     setBrands([]);

@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { BLACK_FRIDAY_RIBBON, MAX_DISCOUNT_RATIO, flashSaleWindow, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
+import { BLACK_FRIDAY_RIBBON, MAX_DISCOUNT_RATIO, flashSaleWindow, splitChoices, type BrandDTO, type BundleContentDTO, type CatalogQuery, type CategoryDTO, type ColorDTO, type ProductDTO, type ProductGroupDTO } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { brands, categories, categoryBrands, colors, orderItems, orders, products } from '../db/schema.js';
 import { catalogCache } from '../lib/cache.js';
@@ -300,8 +300,9 @@ export async function queryProducts(q: CatalogQuery): Promise<{
   }
   if (q.warehouse || q.payment) filters.push(await warehousePaymentFilter(q.warehouse, q.payment));
   const searchMatch = q.q ? sql`${products.searchText} like ${'%' + q.q.toLowerCase() + '%'}` : undefined;
-  if (q.category) {
-    filters.push(or(eq(categories.name, q.category), eq(categories.faName, q.category))!);
+  const wanted = splitChoices(q.category);
+  if (wanted.length > 0) {
+    filters.push(or(inArray(categories.name, wanted), inArray(categories.faName, wanted))!);
   }
   if (q.brands.length > 0) {
     // Filters arrive as either the English key or the Persian label.

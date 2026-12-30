@@ -19,3 +19,4 @@
   padding-block: 10px;
   border-top: 1px dashed var(--a-divider);
 }
+.landing-editor__picked { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-top: var(--ds-space-2); }

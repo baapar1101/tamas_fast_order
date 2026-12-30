@@ -7,6 +7,7 @@ import {
   LANDING_FEATURED_SOURCES,
   LANDING_SECTION_LABELS,
   newLandingSection,
+  splitChoices,
   type LandingBenefitIcon,
   type LandingConfig,
   type LandingFeaturedSource,
@@ -68,6 +69,32 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
   return <button type="button" role="switch" className="a-switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
 }
 
+/** Picks one or more categories or brands; each pick shows as a chip that removes it. */
+function Choices({ label, empty, options, value, onChange }: {
+  label: string; empty: string; options: Array<{ id: number; name: string; faName: string }>; value: string | undefined; onChange: (next: string) => void;
+}) {
+  const picked = splitChoices(value);
+  const nameOf = (name: string) => options.find((option) => option.name === name)?.faName || name;
+  return (
+    <div className="a-field">
+      <span className="a-label">{label}</span>
+      <select className="a-select" aria-label={`افزودن ${label}`} value="" onChange={(event) => onChange([...picked, event.target.value].join(','))}>
+        <option value="">{picked.length ? 'افزودن مورد دیگر…' : empty}</option>
+        {options.filter((option) => !picked.includes(option.name)).map((option) => <option key={option.id} value={option.name}>{option.faName || option.name}</option>)}
+      </select>
+      {picked.length > 0 && (
+        <div className="landing-editor__picked">
+          {picked.map((name) => (
+            <button key={name} type="button" className="a-btn a-btn--secondary a-btn--sm" aria-label={`برداشتن ${nameOf(name)}`} onClick={() => onChange(picked.filter((other) => other !== name).join(','))}>
+              {nameOf(name)} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SectionFields({ section, onChange }: { section: LandingSection; onChange: (next: LandingSection) => void }) {
   const bootstrap = useBootstrap();
   const categories = bootstrap.data?.categories ?? [];
@@ -106,20 +133,16 @@ function SectionFields({ section, onChange }: { section: LandingSection; onChang
             </select>
           </Field>
           {(section.source === 'category' || section.source === 'brand') && (
-            <Field label="دسته‌بندی">
-              <select className="a-select" value={section.source === 'brand' ? section.category ?? '' : section.value} onChange={(event) => onChange(section.source === 'brand' ? { ...section, category: event.target.value || undefined } : { ...section, value: event.target.value })}>
-                <option value="">{section.source === 'brand' ? 'همهٔ دسته‌ها' : 'انتخاب کنید…'}</option>
-                {categories.map((category) => <option key={category.id} value={category.name}>{category.faName}</option>)}
-              </select>
-            </Field>
+            <Choices
+              label="دسته‌بندی"
+              empty={section.source === 'brand' ? 'همهٔ دسته‌ها' : 'انتخاب کنید…'}
+              options={categories}
+              value={section.source === 'brand' ? section.category : section.value}
+              onChange={(next) => onChange(section.source === 'brand' ? { ...section, category: next || undefined } : { ...section, value: next })}
+            />
           )}
           {section.source === 'brand' && (
-            <Field label="برند">
-              <select className="a-select" value={section.value} onChange={(event) => onChange({ ...section, value: event.target.value })}>
-                <option value="">انتخاب کنید…</option>
-                {brands.map((brand) => <option key={brand.id} value={brand.name}>{brand.faName || brand.name}</option>)}
-              </select>
-            </Field>
+            <Choices label="برند" empty="انتخاب کنید…" options={brands} value={section.value} onChange={(value) => onChange({ ...section, value })} />
           )}
           <Field label="تعداد کالا (۴ تا ۱۲)">
             <input className="a-input a-ltr" type="number" min={4} max={12} value={section.limit} onChange={(event) => onChange({ ...section, limit: Math.min(12, Math.max(4, Number(event.target.value) || 8)) })} />

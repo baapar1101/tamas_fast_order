@@ -1,4 +1,4 @@
-import type { LandingSection } from '@tamas/shared';
+import { splitChoices, type LandingSection } from '@tamas/shared';
 
 /** The wholesale catalog's address. The home address shows the landing page. */
 export const SHOP_PATH = '/shop';
@@ -32,7 +32,7 @@ export function featuredQuery(section: FeaturedSection) {
   return {
     promotion: section.source === 'promotion' ? true : undefined,
     category: (section.source === 'category' ? section.value : section.source === 'brand' ? section.category : undefined) || undefined,
-    brands: section.source === 'brand' && section.value ? [section.value] : undefined,
+    brands: section.source === 'brand' && section.value ? splitChoices(section.value) : undefined,
     sort: section.source === 'newest' || section.source === 'best_selling' ? section.source : 'featured',
     inStock: true,
     page: 1,
