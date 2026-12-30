@@ -92,9 +92,12 @@ jobs:
             # A pasted secret often carries a stray space or newline.
             token="$(printf '%s' "$3" | tr -d '[:space:]')"
             echo "Deploying $name ($TAG)"
+            # Hamravesh's address sometimes cannot be looked up from GitHub for a few
+            # minutes, so keep trying for up to ten. A refused token still fails at once.
             jq -n --arg t "$token" --arg a "$app" --arg i "$TAG" \
               '{trigger_deploy_token: $t, app_id: $a, image_tag: $i}' |
-              curl --fail-with-body -sS --retry 3 --retry-delay 10 \
+              curl --fail-with-body -sS --connect-timeout 15 --max-time 60 \
+                --retry 30 --retry-delay 15 --retry-max-time 600 --retry-connrefused \
                 -X PUT 'https://api.hamravesh.com/api/v1/darkube/apps/update_from_cli/' \
                 -H 'Content-Type: application/json' --data @-
             echo
