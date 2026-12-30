@@ -69,8 +69,14 @@ const routes: FastifyPluginAsync = async (app) => {
     const id = Number((req.params as { id: string }).id);
     const removed = await deleteUpload(id);
     if (!removed) throw notFound('فایل پیدا نشد.');
-    await logAction(req.currentUser!.id, 'delete', 'file', String(id));
-    return { ok: true, message: 'فایل حذف شد.' };
+    await logAction(req.currentUser!.id, 'delete', 'file', String(id), { unlinkedProducts: removed.unlinkedProducts });
+    return {
+      ok: true,
+      ...removed,
+      message: removed.unlinkedProducts
+        ? `فایل حذف شد و از ${removed.unlinkedProducts.toLocaleString('fa-IR')} کالا هم برداشته شد.`
+        : 'فایل حذف شد.',
+    };
   });
 };
 

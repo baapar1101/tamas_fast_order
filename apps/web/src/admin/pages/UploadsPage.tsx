@@ -195,9 +195,9 @@ export function UploadsPage() {
   });
 
   const remove = useMutation({
-    mutationFn: (id: number) => api.del(`/admin/uploads/${id}`),
-    onSuccess: () => {
-      toast.ok('تصویر حذف شد.');
+    mutationFn: (id: number) => api.del<{ message: string }>(`/admin/uploads/${id}`),
+    onSuccess: (data) => {
+      toast.ok(data.message);
       void qc.invalidateQueries({ queryKey: ['admin', 'uploads'] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -449,7 +449,7 @@ export function UploadsPage() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title="حذف عکس"
-        description={pendingDelete ? <>عکس <span className="a-ltr">{pendingDelete.originalName}</span> حذف می‌شود؛ اگر کالایی از آن استفاده کند، عکسش خالی می‌شود. حذف برگشت ندارد.</> : ''}
+        description={pendingDelete ? <>عکس <span className="a-ltr">{pendingDelete.originalName}</span> حذف می‌شود و اگر کالایی از آن استفاده کند، از آن کالا هم برداشته می‌شود. حذف برگشت ندارد.</> : ''}
         confirmLabel="حذف"
         busy={remove.isPending}
         onConfirm={() => { if (pendingDelete) remove.mutate(pendingDelete.id, { onSuccess: () => setPendingDelete(null) }); }}

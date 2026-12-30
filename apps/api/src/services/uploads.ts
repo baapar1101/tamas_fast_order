@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { eq } from 'drizzle-orm';
+import { eq, or, sql, type SQL } from 'drizzle-orm';
 import type { UploadDTO, UploadKind } from '@tamas/shared';
 import { db } from '../db/client.js';
-import { uploads } from '../db/schema.js';
+import { products, uploads } from '../db/schema.js';
 import { env } from '../env.js';
 import { badRequest } from '../lib/errors.js';
+import { invalidateCatalog } from './catalog.js';
+import { enqueueCrmProductSync } from './crm-product-sync.js';
 import { storage } from './storage/index.js';
 import { isPdfDocument } from '../lib/upload-document.js';
 import { privateFileUrl, type PrivateFileScope } from '../lib/private-files.js';
@@ -153,12 +155,38 @@ export async function processUpload(input: ProcessInput): Promise<UploadDTO> {
   return toUploadDTO(row);
 }
 
-export async function deleteUpload(id: number): Promise<boolean> {
+/** Products that show a photo as their main picture or in their gallery. */
+export function productsUsingPhoto(url: string): SQL {
+  return or(eq(products.imageUrl, url), sql`${products.gallery} ? ${url}`)!;
+}
+
+/**
+ * Deletes a file of the media library. Products that showed it lose the link
+ * too, so shoppers never see an empty picture frame. Null when it is not there.
+ */
+export async function deleteUpload(id: number): Promise<{ unlinkedProducts: number } | null> {
   const [row] = await db.select().from(uploads).where(eq(uploads.id, id)).limit(1);
-  if (!row) return false;
+  if (!row) return null;
   if (row.privateScope) throw badRequest('مدارک خصوصی از کتابخانهٔ رسانه حذف نمی‌شوند.');
+  const url = storage.publicUrl(row.storageKey);
+
+  const unlinked = await db.transaction(async (tx) => {
+    const touched = await tx.update(products).set({
+      imageUrl: sql`nullif(${products.imageUrl}, ${url})`,
+      gallery: sql`${products.gallery} - ${url}::text`,
+      updatedAt: new Date(),
+    }).where(productsUsingPhoto(url)).returning({ productId: products.productId, deletedAt: products.deletedAt });
+    await tx.delete(uploads).where(eq(uploads.id, id));
+    return touched.filter((product) => !product.deletedAt);
+  });
   await storage.delete(row.storageKey).catch(() => {});
   if (row.thumbKey) await storage.delete(row.thumbKey).catch(() => {});
-  await db.delete(uploads).where(eq(uploads.id, id));
-  return true;
+
+  if (unlinked.length) {
+    invalidateCatalog();
+    for (const { productId } of unlinked) {
+      await enqueueCrmProductSync(productId, 'update', { source: 'photo-delete' }).catch(() => undefined);
+    }
+  }
+  return { unlinkedProducts: unlinked.length };
 }
