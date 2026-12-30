@@ -10,6 +10,8 @@ export const PLAN_TABS: Array<{ key: PlanKey; label: string; short: string }> = 
 ];
 
 export const PLAN_LIMITS = { months: 6, weeks: 16 } as const;
+/** Cheque limits a visitor can try on the phone cheque page. */
+export const LIMIT_MIN = 50_000_000;
 export const INVOICE = { min: 50_000_000, max: 500_000_000, step: 10_000_000 } as const;
 
 /** A slider's value on its way between two points, eased and kept on the slider's steps. */
@@ -24,10 +26,15 @@ export function lastDueLabel(kind: 'cheque' | 'weekly', term: number, today = ne
   return formatPersianDueDate(kind === 'cheque' ? chequeDueDate(today, term - 1, 1, term) : weeklyChequeDueDate(today, term - 1));
 }
 
-/** The phone plan worked out for an invoice, with the highest limit a customer can be given. */
-export function phonePreview(plan: ChequePlanPublic, invoice: number, days: number, today = new Date()) {
-  const cheque = Math.min(invoice, plan.maxLimit);
+/** The phone plan worked out for an invoice, with the highest limit a customer can be given unless told theirs. */
+export function phonePreview(plan: ChequePlanPublic, invoice: number, days: number, today = new Date(), limit = plan.maxLimit) {
+  const cheque = Math.min(invoice, limit, plan.maxLimit);
   const cash = invoice - cheque;
   const fee = chequePlanFee(cheque, plan.dailyFeePercent, days);
   return { cheque, cash, fee, now: cash + fee, dueLabel: formatPersianDueDate(new Date(today.getTime() + days * 86_400_000)) };
+}
+
+/** Three terms to compare: the first, the longest and the one between. */
+export function dayChoices({ defaultDays, maxDays }: ChequePlanPublic): number[] {
+  return [...new Set([defaultDays, Math.round((defaultDays + maxDays) / 2), maxDays])];
 }

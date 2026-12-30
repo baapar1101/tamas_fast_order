@@ -99,7 +99,7 @@ export function HomePage() {
             {openCheque && <><dt>چک در جریان</dt><dd>{formatMoney(openCheque.principal)}، سررسید {openCheque.dueLabel}</dd></>}
           </dl>
           {chequePlan.refusal && <p className="pay-muted">{chequePlan.refusal}</p>}
-          <p className="pay-muted">این سقف از اعتبار خرید بالا جداست. <Link to="/terms#phone-cheque" className="pay-link">شرایط طرح</Link></p>
+          <p className="pay-muted">این سقف از اعتبار خرید بالا جداست. <Link to="/phone-cheque" className="pay-link">محاسبهٔ کارمزد و شرایط طرح</Link></p>
         </section>
       )}
 

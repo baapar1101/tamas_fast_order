@@ -1,4 +1,4 @@
-# Tamas Pay: only the landing page is public; account and payment pages are not for search engines.
+# Tamas Pay: the landing, phone cheque and terms pages are public; account and payment pages are not for search engines.
 User-agent: *
 Allow: /$
 Disallow: /dashboard

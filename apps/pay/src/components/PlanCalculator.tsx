@@ -1,56 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { formatMoney, formatNumber, type ChequePlanPublic } from '@tamas/shared';
 import { millionFa, percentFa } from '../lib/chequePlan';
-import { INVOICE, PLAN_LIMITS, PLAN_TABS, glideValue, lastDueLabel, phonePreview, type PlanKey } from '../lib/planPreview';
+import { INVOICE, PLAN_LIMITS, PLAN_TABS, dayChoices, glideValue, lastDueLabel, phonePreview, type PlanKey } from '../lib/planPreview';
 import { PageIcon } from './PageIcon';
 import { PlanSlip } from './PlanSlip';
+import { Slider, animate, calm } from './Slider';
 
 export const Soon = () => <span className="pl-soon">به‌زودی</span>;
-
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Calls `frame` with 0→1 over `ms`; returns a stop function. */
-function animate(ms: number, frame: (progress: number) => void, done?: () => void): () => void {
-  let id = 0;
-  let start = 0;
-  const tick = (now: number) => {
-    start ||= now;
-    const progress = Math.min(1, (now - start) / ms);
-    frame(progress);
-    if (progress < 1) id = requestAnimationFrame(tick);
-    else done?.();
-  };
-  id = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(id);
-}
-
-interface Stop { value: number; label: string }
-
-function Slider({ id, label, output, min, max, step = 1, value, stops, onChange }: {
-  id: string; label: string; output: string; min: number; max: number; step?: number; value: number; stops: Stop[]; onChange: (value: number) => void;
-}) {
-  const glide = useRef<() => void>(undefined);
-  useEffect(() => () => glide.current?.(), []);
-  const at = (point: number) => ({ '--at': (point - min) / (max - min) }) as CSSProperties;
-  const go = (target: number) => {
-    glide.current?.();
-    if (calm()) onChange(target);
-    else glide.current = animate(350, (t) => onChange(glideValue(value, target, t, step)));
-  };
-  return (
-    <div className="pl-slider" style={at(value)}>
-      <div className="pl-slider__head"><label htmlFor={id}>{label}</label><output htmlFor={id}>{output}</output></div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={output}
-        onChange={(event) => { glide.current?.(); onChange(Number(event.target.value)); }} />
-      <div className="pl-stops">
-        {stops.map((stop) => (
-          <button key={stop.value} type="button" style={at(stop.value)} className={stop.value === value ? 'is-on' : ''}
-            aria-label={`${label}: ${stop.label}`} onClick={() => go(stop.value)}>{stop.label}</button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const SHOWN = { invoice: 250_000_000, extraDays: 5 } as const;
 
@@ -80,7 +38,6 @@ export function PlanCalculator({ plan, tab, onTab }: { plan: ChequePlanPublic; t
   const slip = tab === 'phone'
     ? { kind: tab, term: days, dueLabel: phone.dueLabel, amount: phone.cheque }
     : { kind: tab, term, dueLabel: lastDueLabel(tab, term) };
-  const dayStops = [...new Set([defaultDays, Math.round((defaultDays + maxDays) / 2), maxDays])];
 
   return (
     <div className="pl-desk" id="calculator" onPointerDownCapture={() => setPlaying(false)} onKeyDownCapture={() => setPlaying(false)}>
@@ -105,13 +62,14 @@ export function PlanCalculator({ plan, tab, onTab }: { plan: ChequePlanPublic; t
             <Slider id="pl-invoice" label="مبلغ فاکتور" output={millionFa(invoice)} {...INVOICE} value={invoice} onChange={setInvoice}
               stops={[100, 200, 300, 400, 500].map((n) => ({ value: n * 1_000_000, label: formatNumber(n) }))} />
             <Slider id="pl-days" label="مهلت چک" output={`${formatNumber(days)} روز`} min={defaultDays} max={maxDays} value={days} onChange={setDays}
-              stops={dayStops.map((n) => ({ value: n, label: `${formatNumber(n)} روز` }))} />
+              stops={dayChoices(plan).map((n) => ({ value: n, label: `${formatNumber(n)} روز` }))} />
             <dl className="pl-sum" aria-live={playing ? 'off' : 'polite'}>
               <div><dt>با چک</dt><dd>{formatMoney(phone.cheque)}</dd></div>
               <div><dt>مازاد نقدی</dt><dd>{phone.cash > 0 ? formatMoney(phone.cash) : 'ندارد'}</dd></div>
               <div className="is-total"><dt>پرداخت هنگام سفارش</dt><dd>{formatMoney(phone.now)}</dd></div>
             </dl>
             <p className="pl-panel__note">برای گوشی سامسونگ و شیائومیِ مشمول طرح، با حداکثر سقف چک ({millionFa(plan.maxLimit)}). سقف شما جدا تعیین می‌شود.{plan.enabled ? '' : ' نرخ‌ها پیش از شروع طرح قطعی می‌شود.'}</p>
+            <Link to="/phone-cheque" className="pl-panel__more">محاسبه با سقف خودتان و شرایط چک گوشی <ArrowLeft size={18} /></Link>
           </>
         ) : (
           <>

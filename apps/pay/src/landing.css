@@ -206,6 +206,52 @@
 .pl-closing__foot nav a { padding-block: .6rem; }
 .pl-closing__foot nav a:hover { color: #fff; }
 
+/* Phone cheque page: the controls, then the two papers they fill in and the days between them */
+.pay-lp .pl-panel__more { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; color: #0b6a66; font-weight: 800; }
+.pl-mores { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.ph-hero { padding-block: 5.75rem 3.5rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #fff; }
+.pay-lp .ph-hero h1 { color: #fff; font-size: clamp(2rem, 4.6vw, 3.4rem); font-weight: 900; line-height: 1.4; text-wrap: balance; }
+.ph-hero__copy p { max-width: 40rem; margin-top: .6rem; color: #cbd8e6; font-size: 1.1rem; text-wrap: pretty; }
+.pay-lp .ph-state { display: inline-block; margin-bottom: .4rem; padding: .1rem .8rem; border-radius: .5rem; background: #ffd27a; color: #4a3000; font-size: .95rem; font-weight: 700; }
+.ph-desk { display: grid; gap: 2rem; margin-top: 1.75rem; }
+.ph-desk > * { min-width: 0; }
+.ph-desk .pl-panel { padding-top: 1.35rem; }
+.ph-desk .pl-fee { margin-top: 0; }
+.ph-papers { display: grid; align-content: start; justify-items: center; }
+.ph-papers .slip { width: min(100%, 31rem); min-height: 13rem; margin: 0; transform: rotate(-1.5deg); }
+.ph-now { width: min(100%, 31rem); padding: 1.2rem 1.4rem; border-radius: .5rem; background: #fff; color: #142b4f; transform: rotate(1deg); }
+.pay-lp .ph-now h2 { color: #142b4f; font-size: 1.1rem; }
+.ph-now dl { display: grid; }
+.ph-now dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: .35rem; border-bottom: 1px dashed rgb(20 43 79 / 45%); }
+.ph-now dd { font-weight: 800; font-variant-numeric: tabular-nums; }
+.pay-lp .ph-now .is-total { padding-top: .6rem; border: 0; color: #0b6a66; font-size: 1.3rem; font-weight: 900; }
+.ph-now .is-total dd { font-weight: 900; }
+.ph-days { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .9rem; width: min(100%, 27rem); padding-block: 1.1rem; }
+.ph-days b { font-size: 1.1rem; white-space: nowrap; }
+.ph-days span { display: grid; grid-template-columns: repeat(10, .7rem); gap: .4rem .5rem; }
+.ph-days i { width: .7rem; height: .7rem; border: 1.5px solid rgb(127 224 217 / 45%); border-radius: 50%; }
+.ph-days .is-on { border-color: #7fe0d9; background: #7fe0d9; }
+
+.ph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.ph-mine { background: #13a6a0; color: #06202b; }
+.ph-mine .pl-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2.5rem; padding-block: 1.6rem; }
+.pay-lp .ph-mine h2 { color: inherit; font-size: 1.35rem; }
+.ph-mine p { max-width: 44rem; font-weight: 600; }
+.pay-lp .ph-mine .pl-btn { background: #0c1d38; color: #fff; }
+.ph-mine .pl-btn:hover { background: #1a3863; }
+
+.ph-rates { width: 100%; margin-top: 2rem; border-collapse: collapse; color: var(--tg-text); font-variant-numeric: tabular-nums; }
+.ph-rates th, .ph-rates td { padding: .85rem .4rem; border-bottom: 1px solid var(--rule); text-align: start; }
+.ph-rates thead th { border-bottom: 3px solid var(--teal); color: var(--tg-title); font-weight: 900; }
+.ph-rates tbody th { color: var(--tg-title); font-weight: 800; }
+.ph-rates td { font-size: clamp(.95rem, 3.6vw, 1.15rem); font-weight: 600; white-space: nowrap; }
+.ph-example { margin-top: 1.5rem !important; color: var(--tg-text); font-size: 1.05rem; }
+.pl-docs .is-out svg { color: #b4473a; }
+[data-theme="dark"] .pay-lp .pl-docs .is-out svg { color: #f09a8e; }
+.ph-rules { padding-top: clamp(3.5rem, 8vw, 6.5rem); }
+#rates, #steps, #rules { scroll-margin-top: 3rem; }
+
 @media (max-width: 40rem) {
   .pl-hero .pl-btn { flex: 1 1 100%; }
   /* Short enough that the fee is on the first screen. */
@@ -241,7 +287,12 @@
   .pl-hero__actions { align-self: start; }
   .pl-learn { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
   .pl-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pl-steps--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pl-steps li { padding: 4rem 0 0 2rem; }
+  .ph-hero { padding-block: 7rem 4.5rem; }
+  .ph-days span { grid-template-columns: repeat(20, .7rem); gap: .3rem; }
+  .ph-papers { padding-top: .75rem; }
+  .ph-desk { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3.5rem; margin-top: 2.25rem; }
   .pl-steps li:not(:last-child)::before { top: 1.4rem; bottom: auto; right: 0; width: 100%; height: 3px; }
   .pl-docs { grid-template-columns: 1.15fr 1fr 1fr; gap: 3.5rem; }
   .pl-docs__intro { grid-column: auto; }

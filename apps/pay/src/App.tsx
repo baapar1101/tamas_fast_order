@@ -7,6 +7,7 @@ import { PayShell } from './components/PayShell';
 import { PayState } from './components/PayState';
 import { HomePage } from './pages/HomePage';
 import { LandingPage } from './pages/LandingPage';
+import { PhoneChequePage } from './pages/PhoneChequePage';
 import { WalletRoute } from './pages/WalletRoute';
 import { CreditRoute } from './pages/CreditRoute';
 import { CheckoutPage } from './pages/CheckoutPage';
@@ -63,6 +64,7 @@ export function App() {
       <Routes>
         <Route index element={<RootRoute />} />
         <Route path="guide" element={<LandingPage />} />
+        <Route path="phone-cheque" element={<PhoneChequePage />} />
         <Route element={<PayShell />}>
           <Route path="dashboard" element={<RequireUser><HomePage /></RequireUser>} />
           <Route path="wallet" element={<RequireUser><WalletRoute /></RequireUser>} />

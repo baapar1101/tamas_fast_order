@@ -111,6 +111,7 @@ export function TermsPage() {
           </h2>
           {section.intro && <p className="pay-muted">{section.intro}</p>}
           <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>
+          {section.id === 'phone-cheque' && <Link className="pay-link" to="/phone-cheque">محاسبهٔ کارمزد چک گوشی</Link>}
         </section>
       ))}
       <div className="pay-card__actions">
