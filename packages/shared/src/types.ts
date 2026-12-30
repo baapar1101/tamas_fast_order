@@ -35,8 +35,111 @@ export interface TrackingSiteDTO {
   priceUnit: 'toman' | 'rial';
   isActive: boolean;
   linkCount?: number;
+  /** The whole phone catalogue of this site is read automatically. */
+  automatic?: boolean;
+  lastAttemptAt?: string | null;
+  lastSuccessAt?: string | null;
+  /** Why the last reading of the site failed; null when it worked. */
+  lastError?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** link: a person typed the address | auto: rules | ai: AI chose among the rules' candidates | confirmed: a person confirmed it. */
+export type TrackingMatchSource = 'link' | 'auto' | 'ai' | 'confirmed';
+/** Why a phone has no link on a site. */
+export type TrackingGap = 'model_absent' | 'color_absent' | 'own_color_missing' | 'review' | 'not_read';
+
+export interface TrackingOfferDTO {
+  linkId: number;
+  siteId: number;
+  itemId: number | null;
+  url: string;
+  /** The product and colour exactly as the site names them. */
+  siteTitle: string | null;
+  siteColor: string | null;
+  price: number | null;
+  /** What we would sell at with this purchase price. */
+  sellPrice: number | null;
+  inStock: boolean | null;
+  quantity: number;
+  checkedAt: string | null;
+  error: string | null;
+  source: TrackingMatchSource;
+  confidence: number | null;
+  reason: string | null;
+  drivesPrice: boolean;
+}
+
+export interface TrackingComparisonRowDTO {
+  id: number;
+  productId: string;
+  title: string;
+  color: string | null;
+  colorEn: string | null;
+  brand: string | null;
+  active: boolean;
+  price: number;
+  tehranStock: number;
+  offers: TrackingOfferDTO[];
+  gaps: Array<{ siteId: number; gap: TrackingGap }>;
+}
+
+export interface TrackingCandidateDTO {
+  itemId: number;
+  siteTitle: string;
+  siteColor: string;
+  url: string;
+  price: number | null;
+  inStock: boolean;
+  confidence: number;
+  reason: string;
+  aiConfidence: number | null;
+  aiReason: string | null;
+}
+
+export interface TrackingReviewDTO {
+  id: number;
+  productId: string;
+  title: string;
+  color: string | null;
+  colorEn: string | null;
+  price: number;
+  siteId: number;
+  siteName: string;
+  candidates: TrackingCandidateDTO[];
+}
+
+export interface TrackingAiStateDTO {
+  enabled: boolean;
+  /** A provider with a key and a model is set up. */
+  ready: boolean;
+  model: string | null;
+  askedToday: number;
+  dailyLimit: number;
+  lastError: string | null;
+}
+
+export interface TrackingOverviewDTO {
+  sites: TrackingSiteDTO[];
+  rows: TrackingComparisonRowDTO[];
+  reviews: TrackingReviewDTO[];
+  ai: TrackingAiStateDTO;
+}
+
+export interface TrackingSiteItemDTO {
+  itemId: number;
+  siteTitle: string;
+  siteColor: string;
+  url: string;
+  price: number | null;
+  inStock: boolean;
+}
+
+export interface TrackingPricePointDTO {
+  price: number | null;
+  inStock: boolean;
+  observedAt: string;
 }
 
 export interface ProductTrackingLinkDTO {

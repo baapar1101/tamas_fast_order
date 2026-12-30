@@ -3,6 +3,8 @@ import { PRODUCT_IMPORT_TRACKING_SITES, normalizeHeader } from '@tamas/shared';
 import type { Db } from '../db/client.js';
 import { products, productTrackingLinks, type trackingSites } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
+import { typedLink } from './tracking/product-links.js';
+import { clearDecisions } from './tracking/review.js';
 
 type TrackingSite = Pick<typeof trackingSites.$inferSelect, 'id' | 'name' | 'baseUrl' | 'isActive'>;
 type TrackingLink = { siteId: number; url: string };
@@ -30,7 +32,7 @@ export function resolveImportedTrackingLinks(values: Record<string, unknown>, si
 
 /** Merge populated cells after updating the product row within the same transaction. */
 export async function saveImportedTrackingLinks(
-  tx: Pick<Db, 'select' | 'insert' | 'update'>,
+  tx: Pick<Db, 'select' | 'insert' | 'update' | 'delete'>,
   product: { id: number; targetSiteUrl: string | null },
   links: TrackingLink[],
 ): Promise<void> {
@@ -47,18 +49,16 @@ export async function saveImportedTrackingLinks(
     await tx.update(products).set({ targetSiteUrl: primary }).where(eq(products.id, product.id));
   }
 
+  for (const link of links) {
+    // A newly typed address is the latest word on this site.
+    if (current.find(({ siteId }) => siteId === link.siteId)?.url !== link.url) await clearDecisions(tx, product.id, link.siteId);
+  }
   await tx.insert(productTrackingLinks).values(links.map((link) => ({ ...link, productDbId: product.id })))
     .onConflictDoUpdate({
       target: [productTrackingLinks.productDbId, productTrackingLinks.siteId],
       set: {
+        ...typedLink,
         url: sql`excluded.url`,
-        lastPrice: null,
-        inStock: null,
-        quantity: 0,
-        statusText: null,
-        lastError: null,
-        verifiedVariantKey: null,
-        checkedAt: null,
         updatedAt: new Date(),
       },
       setWhere: sql`${productTrackingLinks.url} is distinct from excluded.url`,

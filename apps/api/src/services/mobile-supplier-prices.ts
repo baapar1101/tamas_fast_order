@@ -56,7 +56,7 @@ export async function matchedSupplierOffers(ids: number[], database: Pick<Db, 's
     }).from(productTrackingLinks)
       .innerJoin(trackingSites, eq(trackingSites.id, productTrackingLinks.siteId))
       .where(and(inArray(productTrackingLinks.productDbId, ids), eq(trackingSites.isActive, true),
-        isNull(productTrackingLinks.lastError))),
+        eq(productTrackingLinks.drivesPrice, true), isNull(productTrackingLinks.lastError))),
   ]);
   return { lists, tracking };
 }

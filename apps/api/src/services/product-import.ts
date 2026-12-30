@@ -237,7 +237,7 @@ async function updateProductDetails(
   const brandLabel = brandId ? (await db.select({ name: brands.name }).from(brands).where(eq(brands.id, brandId)))[0]?.name : null;
   const images = await importImages(patch, actorId);
   const next = { ...existing, ...patch };
-  const save = async (tx: Pick<Db, 'update' | 'select' | 'insert'>) => {
+  const save = async (tx: Pick<Db, 'select' | 'insert' | 'update' | 'delete'>) => {
     const [updated] = await tx.update(products).set({
       ...patch,
       ...images,

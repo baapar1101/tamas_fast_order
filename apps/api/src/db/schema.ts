@@ -412,11 +412,44 @@ export const trackingSites = pgTable(
     baseUrl: varchar('base_url', { length: 1000 }),
     priceUnit: varchar('price_unit', { length: 10 }).notNull().default('toman'),
     isActive: boolean('is_active').notNull().default(true),
+    /** Last try at reading the site's whole catalogue, and the last one that worked. */
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    lastError: varchar('last_error', { length: 1000 }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('tracking_sites_name_key').on(t.name)],
 );
+
+/** One colour of one product in a tracked site's catalogue, as last read. */
+export const trackingSiteItems = pgTable('tracking_site_items', {
+  id: serial('id').primaryKey(),
+  siteId: integer('site_id').notNull().references(() => trackingSites.id, { onDelete: 'cascade' }),
+  /** Stable identity within the site: the product page plus the colour. */
+  itemKey: varchar('item_key', { length: 400 }).notNull(),
+  productKey: varchar('product_key', { length: 300 }).notNull(),
+  url: varchar('url', { length: 1000 }).notNull(),
+  title: varchar('title', { length: 500 }).notNull(),
+  colorLabels: jsonb('color_labels').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Toman; null when the site shows no price. */
+  price: bigint('price', { mode: 'number' }),
+  quantity: integer('quantity').notNull().default(0),
+  inStock: boolean('in_stock').notNull().default(false),
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Set while the item is absent from the site's catalogue. */
+  missingSince: timestamp('missing_since', { withTimezone: true }),
+}, (t) => [uniqueIndex('tracking_site_items_key').on(t.siteId, t.itemKey)]);
+
+/** Every change of a tracked item's price or availability. */
+export const trackingPricePoints = pgTable('tracking_price_points', {
+  id: serial('id').primaryKey(),
+  itemId: integer('item_id').notNull().references(() => trackingSiteItems.id, { onDelete: 'cascade' }),
+  price: bigint('price', { mode: 'number' }),
+  inStock: boolean('in_stock').notNull(),
+  observedAt: timestamp('observed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('tracking_price_points_item_idx').on(t.itemId, t.observedAt)]);
 
 export const productTrackingLinks = pgTable(
   'product_tracking_links',
@@ -431,6 +464,14 @@ export const productTrackingLinks = pgTable(
     statusText: varchar('status_text', { length: 500 }),
     lastError: varchar('last_error', { length: 1000 }),
     verifiedVariantKey: text('verified_variant_key'),
+    /** The exact colour this link reads; null until it is matched. */
+    itemId: integer('item_id').references(() => trackingSiteItems.id, { onDelete: 'set null' }),
+    /** link: a person typed the address | auto: rules | ai: rules left it open, the AI chose | confirmed: a person confirmed it. */
+    matchSource: varchar('match_source', { length: 12 }).notNull().default('link'),
+    matchConfidence: integer('match_confidence'),
+    matchReason: varchar('match_reason', { length: 500 }),
+    /** Whether this link may set our phone price and Tehran stock; matches found by the system start as watch-only. */
+    drivesPrice: boolean('drives_price').notNull().default(true),
     checkedAt: timestamp('checked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -441,6 +482,41 @@ export const productTrackingLinks = pgTable(
     index('product_tracking_links_site_idx').on(t.siteId),
   ],
 );
+
+/** A person's answer about one of our products and one site item. Never overwritten by the matcher. */
+export const trackingMatchDecisions = pgTable('tracking_match_decisions', {
+  id: serial('id').primaryKey(),
+  productDbId: integer('product_db_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  itemId: integer('item_id').notNull().references(() => trackingSiteItems.id, { onDelete: 'cascade' }),
+  /** confirmed | rejected */
+  decision: varchar('decision', { length: 12 }).notNull(),
+  decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('tracking_match_decisions_key').on(t.productDbId, t.itemId)]);
+
+/** Possible matches waiting for a person; rebuilt on every matching pass. */
+export const trackingMatchSuggestions = pgTable('tracking_match_suggestions', {
+  id: serial('id').primaryKey(),
+  productDbId: integer('product_db_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  siteId: integer('site_id').notNull().references(() => trackingSites.id, { onDelete: 'cascade' }),
+  itemId: integer('item_id').notNull().references(() => trackingSiteItems.id, { onDelete: 'cascade' }),
+  confidence: integer('confidence').notNull(),
+  reason: varchar('reason', { length: 500 }).notNull(),
+  /** What the AI said about this candidate, when it was asked. */
+  aiConfidence: integer('ai_confidence'),
+  aiReason: varchar('ai_reason', { length: 500 }),
+}, (t) => [uniqueIndex('tracking_match_suggestions_key').on(t.productDbId, t.itemId)]);
+
+/** AI answers by question, so the same question is never paid for twice. */
+export const trackingAiVerdicts = pgTable('tracking_ai_verdicts', {
+  key: varchar('key', { length: 64 }).primaryKey(),
+  /** Item key of the chosen candidate; null when the AI says none fits. */
+  choice: varchar('choice', { length: 400 }),
+  confidence: integer('confidence').notNull(),
+  reason: varchar('reason', { length: 500 }).notNull().default(''),
+  model: varchar('model', { length: 120 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 /* ------------------------------------------------------------------ *
  * Access Groups & Permissions

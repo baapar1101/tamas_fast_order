@@ -17,6 +17,7 @@ import { changesProductIdentity, duplicateProductMessage, findProductDuplicate }
 import { insertProductRecord, isPhoneCategory, resolveProductCategory, resolveTaxonomy } from '../../services/product-create.js';
 import { importProductRows } from '../../services/product-import.js';
 import { attachProductPhotos, productIdsWithoutPhoto } from '../../services/product-photos.js';
+import { saveProductLinks } from '../../services/tracking/product-links.js';
 
 type TrackingLinkInput = { siteId: number; url: string };
 
@@ -29,12 +30,6 @@ async function validateTrackingLinks(links: TrackingLinkInput[]): Promise<Tracki
   return deduped;
 }
 
-async function replaceTrackingLinks(tx: Pick<Db, 'delete' | 'insert'>, productDbId: number, links: TrackingLinkInput[]): Promise<void> {
-  await tx.delete(productTrackingLinks).where(eq(productTrackingLinks.productDbId, productDbId));
-  if (links.length > 0) {
-    await tx.insert(productTrackingLinks).values(links.map((link) => ({ productDbId, siteId: link.siteId, url: link.url })));
-  }
-}
 
 async function loadTrackingLinks(productIds: number[]) {
   const map = new Map<number, Array<{
@@ -229,7 +224,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const categoryId = await resolveProductCategory(body.categoryName, body.type);
     const brandId = await resolveTaxonomy(brands, body.brandName);
     const created = await insertProductRecord(body, { categoryId, brandId, targetSiteUrl: trackingLinks[0]?.url }, { checkDuplicates: true });
-    if (trackingLinks.length) await db.transaction((tx) => replaceTrackingLinks(tx, created.id, trackingLinks));
+    if (trackingLinks.length) await db.transaction((tx) => saveProductLinks(tx, created.id, trackingLinks, req.currentUser!.id));
 
     invalidateCatalog();
     await logAction(req.currentUser!.id, 'create', 'product', created.productId, { title: created.title });
@@ -295,9 +290,9 @@ const routes: FastifyPluginAsync = async (app) => {
       body.productId ?? existing.productId,
     ]);
 
-    const save = async (tx: Pick<Db, 'update' | 'delete' | 'insert'>) => {
+    const save = async (tx: Pick<Db, 'select' | 'update' | 'delete' | 'insert'>) => {
       const [updated] = await tx.update(products).set(patch).where(eq(products.id, id)).returning();
-      if (updated && trackingLinks !== undefined) await replaceTrackingLinks(tx, updated.id, trackingLinks);
+      if (updated && trackingLinks !== undefined) await saveProductLinks(tx, updated.id, trackingLinks, req.currentUser!.id);
       return updated;
     };
     const updated = trackingLinks === undefined ? await save(db) : await db.transaction(save);

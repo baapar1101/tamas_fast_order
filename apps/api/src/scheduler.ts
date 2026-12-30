@@ -128,7 +128,11 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
     const trackingSync = async () => {
       try {
         const report = await syncAllTrackedProducts({ pauseMs: 1_000 });
-        if (report && report.total > 0) log.info({ total: report.total, failed: report.errors.length }, 'tracking sites read');
+        for (const site of report?.sites ?? []) {
+          if (site.error) log.warn({ site: site.siteName, error: site.error }, 'tracking site catalogue read failed');
+          else log.info({ site: site.siteName, items: site.items, linked: site.linked, review: site.review }, 'tracking site catalogue read');
+        }
+        if (report?.pages) log.info({ pages: report.pages, failed: report.errors.length }, 'tracking pages read');
         for (const error of report?.errors ?? []) log.warn(error, 'tracking site read failed');
       } catch (err) {
         log.warn({ err }, 'tracking sync failed');

@@ -359,6 +359,25 @@ export async function pingAi(config: AiConfig, post: JsonPost = postJson): Promi
   return { reply: responseText(config.provider, json).trim().slice(0, 80), ms: Date.now() - started };
 }
 
+/** One text question whose answer is a JSON object. Throws SupplierAiError with a Persian message on failure. */
+export async function askAiJson(config: AiConfig, prompt: string, maxTokens: number, post: JsonPost = postJson): Promise<unknown> {
+  requireModel(config);
+  const ping = pingRequest(config);
+  const body = config.provider === 'gemini'
+    ? { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: maxTokens } }
+    : { model: config.model, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }],
+      ...(config.provider === 'anthropic' ? {} : { temperature: 0, response_format: { type: 'json_object' } }) };
+  const { status, json } = await post(ping.url, ping.headers, body, config.proxyUrl);
+  if (status < 200 || status >= 300) throw providerError(status, json, config.model);
+  if (hitOutputLimit(config.provider, json)) throw new SupplierAiError('پاسخ هوش مصنوعی به سقف خروجی رسید و نیمه‌کاره ماند.');
+  const text = responseText(config.provider, json);
+  try {
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  } catch {
+    throw new SupplierAiError('پاسخ هوش مصنوعی JSON نبود.');
+  }
+}
+
 /** Reads one price-list image. Throws SupplierAiError with a Persian message on failure. */
 export async function extractPriceList(image: Buffer, config: AiConfig, post: JsonPost = postJson): Promise<ExtractedList> {
   requireModel(config);

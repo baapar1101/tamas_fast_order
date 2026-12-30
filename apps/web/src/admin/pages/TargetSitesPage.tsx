@@ -1,169 +1,129 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProductDTO, TrackingSiteDTO } from '@tamas/shared';
-import { formatMoney, formatNumber } from '@tamas/shared';
+import type { TrackingOverviewDTO } from '@tamas/shared';
+import { formatNumber } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/Toast';
 import { AdminState } from '../components/AdminState';
-import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ComparisonTab } from '../components/tracking/ComparisonTab';
+import { ReviewTab } from '../components/tracking/ReviewTab';
+import { SitesTab } from '../components/tracking/SitesTab';
+import { PickItemDialog, PriceHistoryDialog, type ItemRef, type PickTarget } from '../components/tracking/TrackingDialogs';
+import { matchesFilter } from '../components/tracking/trackingModel';
+import '../components/tracking/tracking.css';
 
-type ProductFilter = 'all' | 'has_link' | 'no_link' | 'in_tehran' | 'out_tehran';
-
-interface BatchSyncResponse {
-  ok: boolean;
-  results: Array<{ productId: string; title: string; tehranStock: number }>;
-  errors: Array<{ id: number; error: string }>;
-  message: string;
-}
+type Tab = 'compare' | 'review' | 'sites';
+type Decision = { productDbId: number; itemId: number; decision: 'confirmed' | 'rejected' };
 
 export function TargetSitesPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<ProductFilter>('has_link');
-  const [siteName, setSiteName] = useState('');
-  const [siteUrl, setSiteUrl] = useState('');
-  const [priceUnit, setPriceUnit] = useState<'toman' | 'rial'>('toman');
-  const [syncingId, setSyncingId] = useState<number | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<TrackingSiteDTO | null>(null);
+  const [tab, setTab] = useState<Tab>('compare');
+  const [history, setHistory] = useState<ItemRef | null>(null);
+  const [picking, setPicking] = useState<PickTarget | null>(null);
+  const failed = (error: unknown) => toast.error((error as Error).message);
 
-  const sites = useQuery({
-    queryKey: ['admin', 'tracking-sites'],
-    queryFn: () => api.get<{ items: TrackingSiteDTO[] }>('/admin/tracking-sites'),
+  const overview = useQuery({
+    queryKey: ['admin', 'tracking', 'overview'],
+    queryFn: () => api.get<TrackingOverviewDTO>('/admin/tracking/overview'),
   });
-  const products = useQuery({
-    queryKey: ['adminTargetProducts', search],
-    queryFn: () => api.get<{ items: ProductDTO[]; total: number }>('/admin/products', { q: search || undefined, perPage: 5000 }),
-  });
-
   const refresh = async () => {
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin', 'tracking'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'tracking-sites'] }),
-      queryClient.invalidateQueries({ queryKey: ['adminTargetProducts'] }),
       queryClient.invalidateQueries({ queryKey: ['admin', 'products'] }),
     ]);
   };
 
-  const addSite = useMutation({
-    mutationFn: () => api.post<{ message: string }>('/admin/tracking-sites', {
-      name: siteName.trim(), baseUrl: siteUrl.trim() || null, priceUnit, isActive: true,
-    }),
-    onSuccess: async (response) => {
-      toast.ok(response.message); setSiteName(''); setSiteUrl(''); setPriceUnit('toman'); await refresh();
-    },
-    onError: (error) => toast.error((error as Error).message),
+  const sync = useMutation({
+    mutationFn: () => api.post<{ ok: boolean; message: string }>('/admin/tracking/sync', {}),
+    onSuccess: async (response) => { response.ok ? toast.ok(response.message) : toast.error(response.message); await refresh(); },
+    onError: failed,
   });
-  const updateSite = useMutation({
-    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) => api.patch<{ message: string }>(`/admin/tracking-sites/${id}`, { isActive }),
-    onSuccess: async (response) => { toast.ok(response.message); await refresh(); },
-    onError: (error) => toast.error((error as Error).message),
-  });
-  const deleteSite = useMutation({
-    mutationFn: (id: number) => api.del<{ message: string }>(`/admin/tracking-sites/${id}`),
-    onSuccess: async (response) => { toast.ok(response.message); setPendingDelete(null); await refresh(); },
-    onError: (error) => toast.error((error as Error).message),
-  });
-  const syncOne = useMutation({
+  const check = useMutation({
     mutationFn: (id: number) => api.post<{ message: string }>(`/admin/tracking/products/${id}/sync`, {}),
-    onMutate: (id) => setSyncingId(id),
     onSuccess: async (response) => { toast.ok(response.message); await refresh(); },
-    onError: (error) => toast.error((error as Error).message),
-    onSettled: () => setSyncingId(null),
+    onError: failed,
   });
-  const syncAll = useMutation({
-    mutationFn: () => api.post<BatchSyncResponse>('/admin/tracking/sync', {}),
-    onSuccess: async (response) => {
-      response.errors.length > 0 ? toast.error(`${formatNumber(response.results.length)} محصول بررسی شد و بررسی ${formatNumber(response.errors.length)} محصول انجام نشد.`) : toast.ok(response.message);
-      await refresh();
-    },
-    onError: (error) => toast.error((error as Error).message),
+  const decide = useMutation({
+    mutationFn: (body: Decision) => api.post<{ message: string }>('/admin/tracking/decisions', body),
+    onSuccess: async (response) => { toast.ok(response.message); setPicking(null); await refresh(); },
+    onError: failed,
+  });
+  const drivesPrice = useMutation({
+    mutationFn: (body: { linkIds: number[]; drivesPrice: boolean }) => api.post<{ message: string }>('/admin/tracking/drives-price', body),
+    onSuccess: async (response) => { toast.ok(response.message); await refresh(); },
+    onError: failed,
+  });
+  const aiEnabled = useMutation({
+    mutationFn: (enabled: boolean) => api.patch<{ message: string }>('/admin/tracking/ai', { enabled }),
+    onSuccess: async (response) => { toast.ok(response.message); await refresh(); },
+    onError: failed,
   });
 
-  const allProducts = products.data?.items ?? [];
-  const filteredProducts = useMemo(() => allProducts.filter((product) => {
-    const hasLinks = (product.trackingLinks?.length ?? 0) > 0;
-    if (filter === 'has_link') return hasLinks;
-    if (filter === 'no_link') return !hasLinks;
-    if (filter === 'in_tehran') return product.tehranStock > 0;
-    if (filter === 'out_tehran') return product.tehranStock === 0;
-    return true;
-  }), [allProducts, filter]);
-  const siteItems = sites.data?.items ?? [];
-  const totalLinks = siteItems.reduce((sum, site) => sum + (site.linkCount ?? 0), 0);
-  const trackedProducts = allProducts.filter((product) => (product.trackingLinks?.length ?? 0) > 0).length;
+  const data = overview.data;
+  const broken = data?.sites.filter((site) => site.isActive && site.lastError) ?? [];
+  const count = (test: (row: TrackingOverviewDTO['rows'][number]) => boolean) => data?.rows.filter(test).length ?? 0;
+  const tabs: Array<[Tab, string]> = [
+    ['compare', 'مقایسهٔ قیمت'],
+    ['review', data?.reviews.length ? `صف بازبینی (${formatNumber(data.reviews.length)})` : 'صف بازبینی'],
+    ['sites', 'سایت‌ها'],
+  ];
+  const stats: Array<[string, number]> = [
+    ['گوشی تطبیق‌شده', count((row) => matchesFilter(row, 'linked'))],
+    ['منتظر بازبینی', data?.reviews.length ?? 0],
+    ['فقط تماشا', count((row) => matchesFilter(row, 'watch_only'))],
+    ['دارای خطا', count((row) => matchesFilter(row, 'errors'))],
+  ];
 
   return (
     <div className="a-page space-y-6">
       <section className="a-page-head">
         <div className="a-titles">
-          <h1 className="a-title">سایت‌های رهگیری موجودی و قیمت</h1>
-          <p className="a-subtitle">سایت‌ها را یک‌بار تعریف کنید؛ سپس در فرم هر محصول حداکثر سه لینک ثبت کنید.</p>
+          <h1 className="a-title">رهگیری سایت‌ها</h1>
+          <p className="a-subtitle">قیمت و موجودی هر رنگ گوشی در همراه‌تل و اکسون‌تل، کنار قیمت خودمان.</p>
         </div>
-        <button type="button" className="a-btn a-btn--primary" disabled={syncAll.isPending || totalLinks === 0} aria-busy={syncAll.isPending || undefined} onClick={() => syncAll.mutate()}>
-          {syncAll.isPending ? 'در حال بررسی…' : 'بررسی همهٔ قیمت‌ها و موجودی‌ها'}
+        <button type="button" className="a-btn a-btn--primary" disabled={sync.isPending} aria-busy={sync.isPending || undefined} onClick={() => sync.mutate()}>
+          {sync.isPending ? 'در حال خواندن سایت‌ها…' : 'خواندن دوبارهٔ سایت‌ها'}
         </button>
       </section>
 
-      <section className="a-card p-5">
-        <div className="a-card-head"><div><h2 className="a-card-title">افزودن سایت</h2><p className="a-card-desc">مثلاً همراه‌تل یا کسری‌پلاس</p></div></div>
-        <form className="a-form-grid" onSubmit={(event) => { event.preventDefault(); if (!siteName.trim()) return toast.error('نام سایت را وارد کنید.'); addSite.mutate(); }}>
-          <label className="a-field"><span className="a-label">نام سایت</span><input className="a-input" value={siteName} onChange={(event) => setSiteName(event.target.value)} placeholder="مثلاً همراه‌تل" required /></label>
-          <label className="a-field"><span className="a-label">آدرس اصلی سایت</span><input className="a-input a-ltr" type="url" dir="ltr" value={siteUrl} onChange={(event) => setSiteUrl(event.target.value)} placeholder="https://example.com" /></label>
-          <label className="a-field"><span className="a-label">واحد قیمت سایت</span><select className="a-select" value={priceUnit} onChange={(event) => setPriceUnit(event.target.value as 'toman' | 'rial')}><option value="toman">تومان</option><option value="rial">ریال</option></select></label>
-          <div className="a-field flex justify-end"><span className="a-label">&nbsp;</span><button type="submit" className="a-btn a-btn--primary" disabled={addSite.isPending} aria-busy={addSite.isPending || undefined}>{addSite.isPending ? 'در حال افزودن…' : 'افزودن سایت'}</button></div>
-        </form>
-      </section>
+      {broken.map((site) => (
+        <div key={site.id} className="a-alert a-alert--error" role="alert">خواندن «{site.name}» انجام نشد: {site.lastError} تا دو ساعت آخرین قیمت‌های سالم نمایش داده می‌شود.</div>
+      ))}
 
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {sites.isLoading ? <div className="a-card md:col-span-2 xl:col-span-3"><AdminState kind="loading" compact title="در حال دریافت سایت‌ها…" /></div> : sites.isError ? <div className="md:col-span-2 xl:col-span-3"><AdminState kind="error" title="دریافت سایت‌ها انجام نشد." error={sites.error} onRetry={() => void sites.refetch()} /></div> : siteItems.length === 0 ? <div className="a-card md:col-span-2 xl:col-span-3"><AdminState kind="empty" compact noun="سایت" title="هنوز سایتی تعریف نشده است." /></div> : siteItems.map((site) => (
-          <article key={site.id} className="a-card p-5">
-            <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="a-card-title">{site.name}</h3>{site.baseUrl ? <p className="a-cell-sub a-ltr truncate mt-1" title={site.baseUrl}>{site.baseUrl}</p> : <p className="a-cell-sub truncate mt-1">دامنه ثبت نشده</p>}</div><span className={`a-badge ${site.isActive ? 'a-badge--success' : 'a-badge--neutral'}`}>{site.isActive ? 'فعال' : 'غیرفعال'}</span></div>
-            <div className="a-hint flex items-center justify-between mt-5"><span>{formatNumber(site.linkCount ?? 0)} لینک محصول</span><span>قیمت: {site.priceUnit === 'rial' ? 'ریال ← تومان' : 'تومان'}</span></div>
-            <div className="flex gap-2 mt-4"><button type="button" className="a-btn a-btn--secondary a-btn--sm" onClick={() => updateSite.mutate({ id: site.id, isActive: !site.isActive })}>{site.isActive ? 'غیرفعال کردن' : 'فعال کردن'}</button><button type="button" className="a-btn a-btn--danger a-btn--sm" onClick={() => setPendingDelete(site)}>حذف</button></div>
-          </article>
-        ))}
-      </section>
+      {!data ? (
+        <section className="a-card">{overview.isError ? <AdminState kind="error" error={overview.error} onRetry={() => void overview.refetch()} /> : <AdminState kind="loading" title="در حال دریافت اطلاعات رهگیری…" />}</section>
+      ) : (
+        <>
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="خلاصهٔ رهگیری">
+            {stats.map(([label, value]) => <div className="a-card p-5" key={label}><div className="a-stat-label">{label}</div><div className="a-stat-value mt-1">{formatNumber(value)}</div></div>)}
+          </section>
+          <div className="a-tabs" role="group" aria-label="بخش‌های رهگیری">
+            {tabs.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} className={`a-tab${tab === key ? ' a-tab--on' : ''}`} onClick={() => setTab(key)}>{label}</button>)}
+          </div>
+          {tab === 'compare' && (
+            <ComparisonTab
+              rows={data.rows} sites={data.sites} busy={decide.isPending || drivesPrice.isPending}
+              checkingId={check.isPending ? check.variables : null}
+              onCheck={(id) => check.mutate(id)} onHistory={setHistory} onPick={setPicking}
+              onReject={(productDbId, itemId) => decide.mutate({ productDbId, itemId, decision: 'rejected' })}
+              onDrivesPrice={(linkIds, value) => drivesPrice.mutateAsync({ linkIds, drivesPrice: value })}
+            />
+          )}
+          {tab === 'review' && (
+            <ReviewTab
+              reviews={data.reviews} ai={data.ai} busy={decide.isPending || aiEnabled.isPending} onPick={setPicking}
+              onDecide={(productDbId, itemId, decision) => decide.mutate({ productDbId, itemId, decision })}
+              onAiEnabled={(enabled) => aiEnabled.mutate(enabled)}
+            />
+          )}
+          {tab === 'sites' && <SitesTab sites={data.sites} refresh={refresh} />}
+        </>
+      )}
 
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {([['سایت‌های فعال', siteItems.filter((site) => site.isActive).length], ['کل لینک‌ها', totalLinks], ['محصولات رهگیری‌شده', trackedProducts], ['موجود در تهران', allProducts.filter((product) => product.tehranStock > 0).length]] as Array<[string, number]>).map(([label, value]) => (
-          <div className="a-card p-5" key={label}><div className="a-stat-label">{label}</div><div className="a-stat-value mt-1">{sites.isLoading || products.isLoading ? '…' : formatNumber(value)}</div></div>
-        ))}
-      </section>
-
-      <section className="a-card overflow-hidden">
-        <div className="a-card-head a-card-head--split"><div><h2 className="a-card-title">محصولات</h2><p className="a-card-desc">لینک‌ها از فرم ویرایش محصول ثبت می‌شوند.</p></div><input className="a-input max-w-sm" type="search" aria-label="جست‌وجوی محصول" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجوی محصول…" /></div>
-        <div className="flex flex-wrap gap-2 p-4 border-b border-[var(--a-border)]">
-          <nav className="a-segmented" aria-label="فیلتر محصولات">
-            {([['has_link', 'دارای لینک'], ['no_link', 'بدون لینک'], ['in_tehran', 'موجود در تهران'], ['out_tehran', 'ناموجود در تهران'], ['all', 'همهٔ محصولات']] as Array<[ProductFilter, string]>).map(([key, label]) => <button key={key} type="button" className={`a-seg${filter === key ? ' a-seg--on' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
-          </nav>
-        </div>
-        {products.isLoading ? <AdminState kind="loading" title="در حال دریافت محصولات…" /> : products.isError ? <div className="p-4"><AdminState kind="error" title="دریافت محصولات انجام نشد." error={products.error} onRetry={() => void products.refetch()} /></div> : filteredProducts.length === 0 ? (
-          search || filter !== 'all'
-            ? <AdminState kind="filtered" noun="محصول" action={<button type="button" className="a-btn a-btn--secondary a-btn--sm" onClick={() => { setSearch(''); setFilter('all'); }}>پاک کردن فیلترها</button>} />
-            : <AdminState kind="empty" noun="محصول" />
-        ) : (
-          <div className="a-table-wrap"><table className="a-table"><thead><tr><th>محصول</th><th>سایت‌ها و آخرین وضعیت</th><th className="a-num">موجودی تهران</th><th>عملیات</th></tr></thead><tbody>
-            {filteredProducts.map((product) => (
-              <tr key={product.id}>
-                <td><strong className="a-strong">{product.title}</strong><small className="a-cell-sub block a-ltr">{product.productId}</small></td>
-                <td className="min-w-[360px]">{(product.trackingLinks?.length ?? 0) === 0 ? <span className="a-hint">بدون لینک رهگیری</span> : <div className="flex flex-col gap-2">{product.trackingLinks!.map((link) => <div key={link.siteId} className="flex flex-wrap items-center gap-2 text-xs"><strong>{link.siteName}</strong><span className={`a-badge ${link.inStock === true ? 'a-badge--success' : link.inStock === false ? 'a-badge--danger' : 'a-badge--neutral'}`}>{link.inStock === true ? 'موجود' : link.inStock === false ? 'ناموجود' : 'بررسی نشده'}</span>{link.lastPrice != null && <span className="a-num">{formatMoney(link.lastPrice)}</span>}{link.checkedAt && <span className="a-hint">{new Date(link.checkedAt).toLocaleString('fa-IR')}</span>}<a href={link.url} target="_blank" rel="noreferrer" className="a-link" aria-label={`باز کردن صفحهٔ محصول در ${link.siteName}`}>باز کردن <span aria-hidden="true">↗</span></a></div>)}</div>}</td>
-                <td className="a-num">{formatNumber(product.tehranStock)}</td>
-                <td><button type="button" className="a-btn a-btn--secondary a-btn--sm" disabled={(product.trackingLinks?.length ?? 0) === 0 || syncingId === product.id} aria-busy={syncingId === product.id || undefined} onClick={() => syncOne.mutate(product.id)}>{syncingId === product.id ? 'در حال بررسی…' : 'بررسی قیمت و موجودی'}</button></td>
-              </tr>
-            ))}
-          </tbody></table></div>
-        )}
-      </section>
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title="حذف سایت رهگیری"
-        description={pendingDelete ? `سایت «${pendingDelete.name}» و همهٔ لینک‌های وابسته به آن حذف می‌شود؛ حذف برگشت ندارد.` : ''}
-        confirmLabel="حذف"
-        busy={deleteSite.isPending}
-        onConfirm={() => pendingDelete && deleteSite.mutate(pendingDelete.id)}
-        onClose={() => { if (!deleteSite.isPending) setPendingDelete(null); }}
-      />
+      <PriceHistoryDialog item={history} onClose={() => setHistory(null)} />
+      {picking && <PickItemDialog key={`${picking.productId}-${picking.siteId}`} target={picking} busy={decide.isPending} onPick={(itemId) => decide.mutate({ productDbId: picking.productId, itemId, decision: 'confirmed' })} onClose={() => { if (!decide.isPending) setPicking(null); }} />}
     </div>
   );
 }

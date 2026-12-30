@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import sharp from 'sharp';
 import { compileFormula, consumerPrice, FormulaError, mobileSupplierSellPrice, pickRule, printedMobileCost, type PriceRule } from '../src/services/supplier-pricing.js';
 import { bestMatch, matchScore, sameSupplierPhone, supplierMatchKey } from '../src/services/supplier-matching.js';
-import { verifiedPhoneSnapshot } from '../src/services/target-tracking.js';
 import { extractPriceList, parseExtraction, requestFor, responseText, type AiConfig } from '../src/services/supplier-ai.js';
 import { gramProxy, isOriginalFileFor, isPriceListPost, type ChannelPost } from '../src/services/supplier-telegram.js';
 import { toToman } from '../src/services/suppliers.js';
@@ -79,20 +78,14 @@ test('supplier numbers become toman with the list multiplier and unit', () => {
 
 /* ------------------------------ matching ------------------------------ */
 
-test('structured tracking reads the selected colour and rejects wrong variants and generic pages', () => {
-  const product = { name: 'Samsung Galaxy A07 128GB RAM 4', attributes: [
-    { name: 'مشکی', price: 48_000_000, purchasableQuantity: 2, isPurchasable: true },
-    { name: 'سبز تیره (Dark Green)', price: 47_400_000, purchasableQuantity: 1, isPurchasable: true },
-  ] };
-  const html = `<script>self.__next_f.push([1,${JSON.stringify(`22:${JSON.stringify(['$', '$L1', null, { product }])}\n`)}])</script>`;
-  const phone = { title: 'GALAXY A07 128/4 GB', color: 'مشکی', colorEn: null };
-  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', phone)?.price, 48_000_000);
-  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', phone)?.quantity, 2);
-  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...phone, color: 'سبز' }), null);
-  assert.equal(verifiedPhoneSnapshot(html, 'exontel.com', { ...phone, title: 'Galaxy A07 128/6 GB' }), null);
-  assert.equal(verifiedPhoneSnapshot(html, 'hamrahtel.com', phone), null);
+test('a supplier title names the same phone only with the same model, memory, network and region', () => {
   assert.equal(sameSupplierPhone('A16 4/128 VN', 'Galaxy A16 128/4 GB Vietnam'), true);
-  assert.equal(sameSupplierPhone('Redmi A07 128/4 GB', phone.title), false);
+  assert.equal(sameSupplierPhone('Redmi A07 128/4 GB', 'GALAXY A07 128/4 GB'), false);
+  const s25 = 'Samsung Galaxy S25 FE 256GB RAM 8 5G Vietnam';
+  assert.equal(sameSupplierPhone(s25, 'Galaxy S25 FE 256/8 GB Vietnam'), true);
+  assert.equal(sameSupplierPhone(s25, 'Galaxy S25 FE 128/8 GB Vietnam'), false);
+  assert.equal(sameSupplierPhone(s25, 'Galaxy S25 FE 256/8 GB India'), false);
+  assert.equal(sameSupplierPhone(s25, 'Galaxy S25 FE 4G 256/8 GB Vietnam'), false);
 });
 
 const site = [

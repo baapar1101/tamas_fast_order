@@ -30,6 +30,7 @@ export async function markSupplierDispatch(variants: ProductDTO[]): Promise<void
       .where(and(
         inArray(productTrackingLinks.productDbId, tehranIds),
         eq(trackingSites.isActive, true),
+        eq(productTrackingLinks.drivesPrice, true),
         eq(productTrackingLinks.inStock, true),
         gt(productTrackingLinks.quantity, 0),
         isNotNull(productTrackingLinks.checkedAt),
@@ -37,7 +38,7 @@ export async function markSupplierDispatch(variants: ProductDTO[]): Promise<void
         // The tracker reports page-level availability. A URL used for multiple variants does not resolve a colour.
         notExists(db.select({ id: otherLink.id }).from(otherLink)
           .innerJoin(otherProduct, eq(otherProduct.id, otherLink.productDbId))
-          .where(and(eq(otherLink.url, productTrackingLinks.url), ne(otherLink.productDbId, productTrackingLinks.productDbId), isNull(otherProduct.deletedAt)))),
+          .where(and(eq(otherLink.url, productTrackingLinks.url), eq(otherLink.drivesPrice, true), ne(otherLink.productDbId, productTrackingLinks.productDbId), isNull(otherProduct.deletedAt)))),
       )),
     db.selectDistinctOn([supplierPriceItems.productDbId, supplierPriceItems.supplierId], {
       id: supplierPriceItems.productDbId, color: supplierPriceItems.color, inStock: supplierPriceItems.inStock,
