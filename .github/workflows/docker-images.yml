@@ -80,6 +80,7 @@ jobs:
       PAY_APP_ID: ${{ vars.HAMRAVESH_PAY_APP_ID }}
       PAY_TOKEN: ${{ secrets.HAMRAVESH_DEPLOY_TOKEN_PAY }}
       TAG: ${{ github.sha }}
+      HAMRAVESH_API_IP: 46.102.129.179
     steps:
       - name: Deploy to Hamravesh
         run: |
@@ -88,19 +89,37 @@ jobs:
             exit 0
           fi
           deploy() {
-            local name="$1" app="$2" token
+            local name="$1" app="$2" token body status deadline n=0
             # A pasted secret often carries a stray space or newline.
             token="$(printf '%s' "$3" | tr -d '[:space:]')"
-            echo "Deploying $name ($TAG)"
-            # Hamravesh's address sometimes cannot be looked up from GitHub for a few
-            # minutes, so keep trying for up to ten. A refused token still fails at once.
-            jq -n --arg t "$token" --arg a "$app" --arg i "$TAG" \
-              '{trigger_deploy_token: $t, app_id: $a, image_tag: $i}' |
-              curl --fail-with-body -sS --connect-timeout 15 --max-time 60 \
-                --retry 30 --retry-delay 15 --retry-max-time 600 --retry-connrefused \
+            body="$(jq -n --arg t "$token" --arg a "$app" --arg i "$TAG" \
+              '{trigger_deploy_token: $t, app_id: $a, image_tag: $i}')"
+            # Hamravesh's only name server is often unreachable from outside Iran, so
+            # every other try uses the last known address. TLS still proves the server
+            # is Hamravesh, so a stale address fails instead of receiving the token.
+            deadline=$((SECONDS + 600))
+            while :; do
+              local known=""
+              [ $((n % 2)) -eq 1 ] && known="api.hamravesh.com:443:$HAMRAVESH_API_IP"
+              echo "Deploying $name ($TAG)${known:+ through the known address}"
+              status="$(printf '%s' "$body" | curl -sS --connect-timeout 15 --max-time 60 \
+                ${known:+--resolve "$known"} -o response.txt -w '%{http_code}' \
                 -X PUT 'https://api.hamravesh.com/api/v1/darkube/apps/update_from_cli/' \
-                -H 'Content-Type: application/json' --data @-
-            echo
+                -H 'Content-Type: application/json' --data @-)" || status=000
+              case "$status" in
+                2*) cat response.txt; echo; return 0 ;;
+                # Not reached, or busy: worth another try.
+                000|408|429|5*) echo "No answer from Hamravesh ($status)" ;;
+                # Such as a refused token: waiting will not change it.
+                *) cat response.txt; echo; echo "::error::Hamravesh refused $name ($status)"; return 1 ;;
+              esac
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::Hamravesh could not be reached for $name in ten minutes; rerun this job."
+                return 1
+              fi
+              n=$((n + 1))
+              sleep 10
+            done
           }
           # Common paste mistakes, reported without printing any secret.
           check() {
