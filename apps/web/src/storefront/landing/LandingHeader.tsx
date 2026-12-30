@@ -127,23 +127,23 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
         scrolled ? 'border-b border-white/10 bg-[#070c14]/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
       )}
     >
-      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 max-[359px]:gap-1 max-[359px]:px-2 sm:gap-4 sm:px-4">
+      <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-3 max-[359px]:gap-1 max-[359px]:px-2 sm:gap-4 sm:px-4 md:gap-2 lg:gap-4 2xl:max-w-[96rem]">
         <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="تماس مارکت">
           <img src="/logo.png" alt="تماس مارکت" className="h-7 w-auto max-w-[28vw] object-contain brightness-0 invert max-[359px]:h-6 sm:h-9 md:h-10" />
         </Link>
         <LandingCategoryMenu categories={categories} />
         <nav className="hidden items-center gap-1 xl:flex" aria-label="بخش‌های صفحه">
           {anchors.map((anchor) => (
-            <a key={anchor.id} href={`/#${anchor.id}`} className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">{anchor.label}</a>
+            <a key={anchor.id} href={`/#${anchor.id}`} className="whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">{anchor.label}</a>
           ))}
         </nav>
         <Link to="/prices" className="hidden whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white lg:inline-block">لیست قیمت</Link>
         <CampaignTab className="landing-campaign-tab" />
-        {/* With the section links shown (xl) the row has no room for a usable field, so search becomes a button until 2xl. */}
-        <Link to={shopSearchHref({})} className="ms-auto hidden size-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10 xl:flex 2xl:hidden" aria-label="جست‌وجوی کالا">
+        {/* Up to 75rem and with the section links shown (xl) the row has no room for a usable field, so search becomes a button. */}
+        <Link to={shopSearchHref({})} className="ms-auto hidden size-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10 md:flex min-[75rem]:hidden xl:flex 2xl:hidden" aria-label="جست‌وجوی کالا">
           <Search className="size-5" />
         </Link>
-        <form onSubmit={submit} role="search" className="relative ms-auto hidden min-w-40 max-w-xs flex-1 md:block xl:hidden 2xl:block">
+        <form onSubmit={submit} role="search" className="relative ms-auto hidden min-w-40 max-w-xs flex-1 min-[75rem]:block xl:hidden 2xl:block">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -155,7 +155,7 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
           />
         </form>
         <div className="ms-auto flex shrink-0 items-center gap-2 md:ms-0">
-          <div className="hidden sm:block"><ThemeToggle /></div>
+          <div className="hidden sm:block md:hidden lg:block"><ThemeToggle /></div>
           <Link to={`${SHOP_PATH}#cart`} className="relative hidden size-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10 md:flex" aria-label="سبد خرید">
             <ShoppingCart className="size-5" />
             {items > 0 && <span className="absolute -top-1.5 -end-1.5 grid min-w-5 place-items-center rounded-full bg-cyan-400 px-1 text-[11px] font-bold text-slate-950">{formatNumber(items)}</span>}
@@ -163,11 +163,11 @@ export function LandingHeader({ config, onLogin }: { config?: LandingConfig; onL
           {user ? (
             <Link to="/account" aria-label="حساب کاربری" className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 sm:flex">
               <User className="size-4 shrink-0" />
-              <span className="max-w-36 truncate xl:hidden 2xl:inline">{`${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
+              <span className="max-w-16 truncate md:hidden min-[70rem]:inline min-[70rem]:max-w-36 xl:hidden 2xl:inline">{`${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
             </Link>
           ) : (
             <button type="button" onClick={onLogin} className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 sm:flex">
-              <User className="size-4" /> ورود همکار
+              <User className="size-4 shrink-0" /> <span>ورود<span className="md:hidden lg:inline xl:hidden 2xl:inline"> همکار</span></span>
             </button>
           )}
           <Link to={SHOP_PATH} className="lp-moving-border shrink-0">

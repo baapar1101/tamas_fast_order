@@ -148,16 +148,14 @@
 .cp-item-body { display: flex; flex-direction: column; gap: var(--ds-space-2); min-width: 0; }
 .cp-item-top { display: flex; align-items: flex-start; gap: var(--ds-space-2); }
 .cp-item-title {
-  display: -webkit-box;
   flex: 1;
+  min-width: 0;
   margin: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: var(--ds-text-sm);
   font-weight: 700;
   line-height: 1.6;
   color: var(--ds-text);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .cp-remove {
   display: grid;

@@ -258,7 +258,7 @@ function CampaignProducts({ yalda }: { yalda: boolean }) {
                 <span className={cn('campaign-product-score absolute start-2 top-2 z-[1] rounded-full px-2.5 py-1 text-xs font-black', !yalda && 'bg-gradient-to-l from-violet-700 to-fuchsia-600 text-amber-100')}>★ {formatNumber(points)} امتیاز</span>
                 <img src={resolveImageUrl(product.imageUrl ?? group.imageUrl)} alt={group.title} loading="lazy" onError={useImageFallback} className="aspect-square w-full object-contain p-4 transition duration-300 group-hover:scale-105" />
               </div>
-              <h3 className="line-clamp-2 px-4 pb-4 text-sm font-normal leading-6 text-title-50">{group.title}</h3>
+              <h3 className="px-4 pb-4 text-xs font-normal leading-5 text-title-50">{group.title}</h3>
             </Link>
           );
         })}

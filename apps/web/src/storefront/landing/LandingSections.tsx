@@ -32,6 +32,7 @@ import {
   type LandingSection,
   type ProductGroupDTO,
 } from '@tamas/shared';
+import { Price } from '../../components/Price';
 import { StorefrontArtwork, type StorefrontArtworkName } from '../StorefrontArtwork';
 import { api } from '../../lib/api';
 import { resolveImageUrl, useImageFallback } from '../../lib/images';
@@ -242,13 +243,13 @@ function FeaturedCard({ group, canViewPrices }: { group: ProductGroupDTO; canVie
         </div>
         <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5">
           {brand && <span className="text-[11px] font-medium text-primary-500">{brand}</span>}
-          <h3 className="line-clamp-2 text-xs font-normal leading-5 text-title-50">{group.title}</h3>
+          <h3 className="text-xs font-normal leading-5 text-title-50">{group.title}</h3>
           {group.variants.length > 1 && <span className="text-[11px] text-text-200">{formatNumber(group.variants.length)} تنوع</span>}
           <div className="mt-auto flex items-center justify-between gap-1.5 pt-1.5">
             {canViewPrices && prices.length > 0 ? (
               <span className="flex min-w-0 flex-col">
                 {oldPrice && <span className="text-[10px] font-medium text-text-200 line-through decoration-rose-600 decoration-[1.5px]">{formatMoney(oldPrice)}</span>}
-                <span className="truncate text-xs font-black text-title-50">{varies && <small className="font-normal text-text-100">از </small>}{formatMoney(Math.min(...prices))}</span>
+                <span className="whitespace-nowrap text-[11px] font-black text-title-50">{varies && <small className="font-normal text-text-100">از </small>}<Price amount={Math.min(...prices)} /></span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-background-soft-100 px-1.5 py-1 text-[10px] font-medium text-text-100"><Lock className="size-3" /> قیمت همکاری</span>
