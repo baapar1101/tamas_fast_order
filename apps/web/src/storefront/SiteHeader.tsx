@@ -150,9 +150,9 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
               <span>{`${user.name || 'حساب'} ${user.lastName || ''}`.trim()}</span>
             </Link>
           ) : (
-            <button type="button" className="btn primary" onClick={onRequestLogin}>
+            <button type="button" className="btn primary" onClick={onRequestLogin} aria-label="ورود / ثبت‌نام همکار">
               <Icon name="user" />
-              <span>ورود / ثبت‌نام همکار</span>
+              <span>ورود<span className="login-signup"> / ثبت‌نام</span><span className="login-partner"> همکار</span></span>
             </button>
           )}
         </div>

@@ -244,6 +244,20 @@
   align-items: center;
   gap: var(--ds-space-3);
   flex-shrink: 0;
+  min-width: 0;
+}
+
+/* A long account name ends in "…" rather than pushing the logo aside. */
+.user-actions .btn.primary {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 240px;
+}
+
+.user-actions .btn.primary > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-icon-only {
@@ -2592,7 +2606,8 @@
 
   .topbar-inner {
     display: grid;
-    grid-template-columns: 1fr auto;
+    /* The logo keeps its size; a long account name is shortened instead. */
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       "logo actions"
       "search search";
@@ -2607,6 +2622,7 @@
 
   .logo img {
     width: auto;
+    max-width: none;
     height: 34px !important;
   }
 
@@ -2618,6 +2634,17 @@
 
   .user-actions {
     grid-area: actions;
+    justify-self: end;
+    max-width: 100%;
+    gap: var(--ds-space-2);
+  }
+
+  .user-actions .btn.primary {
+    padding-inline: var(--ds-space-3);
+  }
+
+  .user-actions .login-partner {
+    display: none;
   }
 
   .layout {
@@ -3211,6 +3238,19 @@
   object-fit: contain !important;
 }
 
+/* Narrow phones: only «ورود» fits beside the logo. */
+@media (max-width: 389px) {
+  .user-actions .login-signup {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .user-actions .btn.primary svg {
+    display: none;
+  }
+}
+
 /* Tablets: logo and actions fill the first row, so search gets its own full-width row
    instead of shrinking until its icon collides with the header buttons. */
 @media (min-width: 769px) and (max-width: 1100px) {
@@ -3230,6 +3270,7 @@
   .topbar-inner .user-actions {
     grid-area: actions;
     justify-self: end;
+    max-width: 100%;
   }
 
   .topbar-inner .search-wrapper {

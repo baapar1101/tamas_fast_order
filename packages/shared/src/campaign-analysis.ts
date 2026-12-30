@@ -375,7 +375,7 @@ export function campaignInsights(a: CampaignAnalysis): CampaignInsight[] {
   }
   const allOrders = current.registeredOrders + current.cancelledOrders;
   if (allOrders >= SMALL_SAMPLE && share(current.cancelledOrders, allOrders) >= 25) {
-    add('sales', 'bad', `${percent(share(current.cancelledOrders, allOrders))} سفارش‌ها لغو شد`, `${fa(current.cancelledOrders)} سفارش به ارزش ${spokenAmount(current.cancelledTotal)} تومان. سفارشی که در مهلت پرداخت نشود هم خودکار لغو می‌شود.`);
+    add('sales', 'bad', `${percent(share(current.cancelledOrders, allOrders))} سفارش‌ها لغو شد`, `${fa(current.cancelledOrders)} سفارش به ارزش ${spokenAmount(current.cancelledTotal)} تومان.`);
   }
 
   if (current.buyers) {
