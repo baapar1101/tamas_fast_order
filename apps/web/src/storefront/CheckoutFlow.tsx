@@ -12,8 +12,7 @@ import { cartTotal, useCart, type CartLine } from "../store/cart";
 import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
 import { PaymentDeadline, PaymentDeadlineNote } from "./PaymentDeadline";
-import { CLUB_EMOJI } from "./club/club";
-import "./club/club-price.css";
+import { LevelIcon } from "./club/ClubIcon";
 import { readAttribution } from "../lib/attribution";
 import { scrollIntoViewSoft } from "../lib/scroll";
 import { faText } from "../lib/text";
@@ -1295,7 +1294,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
 
           {club && clubNotes.length > 0 && (
             <ul className="co-club" aria-label="مزایای باشگاه مشتریان در این سفارش">
-              <li><span aria-hidden="true">{CLUB_EMOJI[club.tier]}</span> مزایای سطح {club.label} شما در این سفارش</li>
+              <li><LevelIcon level={club.tier} /> مزایای سطح {club.label} شما در این سفارش</li>
               {clubNotes.map((note) => <li key={note}>{note}</li>)}
             </ul>
           )}

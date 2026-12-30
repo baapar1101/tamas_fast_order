@@ -1,11 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import type { LoyaltyLevel, LoyaltyOrderDTO, LoyaltyPublicDTO, LoyaltyStatusDTO, LoyaltyTierId } from '@tamas/shared';
+import type { LoyaltyLevel, LoyaltyOrderDTO, LoyaltyPublicDTO, LoyaltyStatusDTO } from '@tamas/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../store/auth';
 
 export const MY_CLUB_PATH = '/account/club';
-
-export const CLUB_EMOJI: Record<LoyaltyTierId, string> = { vip: '💎', gold: '🥇', silver: '🥈', bronze: '🥉' };
 
 /** The club's public rules; the same for guests and members. */
 export function useClub() {

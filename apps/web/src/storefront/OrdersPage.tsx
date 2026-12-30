@@ -11,7 +11,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { faText } from '../lib/text';
 import { OrderPaymentActions, PaymentStatusBadge, orderConfirmed } from './OrderPaymentActions';
-import { CLUB_EMOJI, clubOrderNotes } from './club/club';
+import { clubOrderNotes } from './club/club';
+import { LevelIcon } from './club/ClubIcon';
 import './storefront.css';
 import './shopping-flow.css';
 import './orders-page.css';
@@ -115,7 +116,7 @@ export function OrdersPage() {
 
                   {order.club && (order.club.discountAmount > 0 || clubOrderNotes(order.club).length > 0) && (
                     <p className="ord-final-note" role="note">
-                      <span aria-hidden="true">{CLUB_EMOJI[order.club.tier]}</span> باشگاه مشتریان، سطح {order.club.label}: {[
+                      <LevelIcon level={order.club.tier} /> باشگاه مشتریان، سطح {order.club.label}: {[
                         ...(order.club.discountAmount > 0 ? [`${formatNumber(order.club.discountAmount)} تومان تخفیف در قیمت کالاها`] : []),
                         ...clubOrderNotes(order.club),
                       ].join('، ')}

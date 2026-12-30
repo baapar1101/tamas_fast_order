@@ -11,7 +11,8 @@ import {
   type LoyaltyStatusDTO,
 } from '@tamas/shared';
 import { Icon } from '../../components/Icon';
-import { CLUB_EMOJI, clubDate, levelClass, useMyClub } from './club';
+import { clubDate, levelClass, useMyClub } from './club';
+import { LevelIcon } from './ClubIcon';
 import './club.css';
 
 const money = (value: number) => `${formatNumber(value)} تومان`;
@@ -63,7 +64,7 @@ function Status({ status }: { status: LoyaltyStatusDTO }) {
   return (
     <>
       <section className={`club-level ${levelClass(level)}`} aria-label="سطح فعلی عضویت">
-        <span className="club-level-mark" aria-hidden="true">{level === 'regular' ? <Icon name="user" /> : CLUB_EMOJI[level]}</span>
+        <span className="club-level-mark" aria-hidden="true">{level === 'regular' ? <Icon name="user" /> : <LevelIcon level={level} />}</span>
         <div>
           <p>سطح فعلی عضویت</p>
           <h3>{level === 'regular' ? 'کاربر عادی' : `سطح ${status.levelLabel}`}</h3>

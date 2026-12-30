@@ -18,7 +18,8 @@ import { AuthDialog } from '../AuthDialog';
 import { MobileAppNavigation, type MobileAppTab } from '../MobileAppNavigation';
 import { SiteHeader } from '../SiteHeader';
 import { StoreFooter } from '../StoreFooter';
-import { CLUB_EMOJI, MY_CLUB_PATH, clubDate, levelClass, useClub, useMyClub } from './club';
+import { MY_CLUB_PATH, clubDate, levelClass, useClub, useMyClub } from './club';
+import { ClubIcon, LevelIcon } from './ClubIcon';
 import '../storefront.css';
 import './club.css';
 
@@ -93,7 +94,7 @@ function TierCard({ id, tier, inclusive, mine }: { id: LoyaltyTierId; tier: Loya
   return (
     <article className={`club-tier ${levelClass(id)}`} aria-label={`سطح ${LOYALTY_LEVEL_LABELS[id]}`}>
       <header>
-        <span className="club-tier-mark" aria-hidden="true">{CLUB_EMOJI[id]}</span>
+        <span className="club-tier-mark"><LevelIcon level={id} /></span>
         <div>
           <h3>سطح {LOYALTY_LEVEL_LABELS[id]}</h3>
           <p>{TIER_WORDS[id]}</p>
@@ -139,7 +140,7 @@ export function ClubPage() {
       <main className="club-page">
         <section className="club-hero">
           <div className="club-hero-text">
-            <h1><span aria-hidden="true">💎</span> باشگاه مشتریان تماس مارکت</h1>
+            <h1><LevelIcon level="vip" /> باشگاه مشتریان تماس مارکت</h1>
             <p className="club-hero-lead">بیشتر خرید کن، بیشتر سود کن!</p>
             <p>خرید بیشتر از تماس مارکت، یعنی دسترسی به مزایای بیشتر!</p>
             <div className="club-hero-actions">
@@ -149,7 +150,7 @@ export function ClubPage() {
           </div>
           <ol className="club-ladder" aria-label="سطح‌های باشگاه">
             {LOYALTY_TIER_IDS.map((id) => (
-              <li key={id} className={levelClass(id)}><span aria-hidden="true">{CLUB_EMOJI[id]}</span> {LOYALTY_LEVEL_LABELS[id]}</li>
+              <li key={id} className={levelClass(id)}><LevelIcon level={id} /> {LOYALTY_LEVEL_LABELS[id]}</li>
             ))}
           </ol>
         </section>
@@ -164,12 +165,12 @@ export function ClubPage() {
         <section className="club-intro">
           <p>ما در تماس مارکت برای قدردانی از مشتریان وفادارمون، باشگاه مشتریان رو راه‌اندازی کردیم.</p>
           <p>از این پس، میزان خرید شما از دو گروه موبایل و کالاهای غیرموبایلی، سطح عضویت شما رو مشخص می‌کنه و با ارتقای سطح، از مزایای اختصاصی بیشتری بهره‌مند می‌شید.</p>
-          <p><b><span aria-hidden="true">🎁</span> عضویت در باشگاه مشتریان کاملاً رایگانه!</b></p>
+          <p><b><ClubIcon name="gift" /> عضویت در باشگاه مشتریان کاملاً رایگانه!</b></p>
         </section>
 
         <section id="club-tiers" className="club-section" aria-labelledby="club-tiers-title">
           <header>
-            <h2 id="club-tiers-title"><span aria-hidden="true">🏆</span> چهار سطح عضویت، چهار تجربه متفاوت</h2>
+            <h2 id="club-tiers-title"><ClubIcon name="trophy" /> چهار سطح عضویت، چهار تجربه متفاوت</h2>
             <p>برای دریافت هر سطح، باید حد نصاب خرید هر دو گروه کالایی رو به‌صورت هم‌زمان تکمیل کنید.</p>
           </header>
           <div className="club-tiers">
@@ -182,7 +183,7 @@ export function ClubPage() {
           <div className="club-table-wrap" tabIndex={0} role="region" aria-labelledby="club-table-title">
             <table className="club-table" data-excel-export="off">
               <thead>
-                <tr><th scope="col">مزیت</th>{LOYALTY_TIER_IDS.map((id) => <th key={id} scope="col">{CLUB_EMOJI[id]} {LOYALTY_LEVEL_LABELS[id]}</th>)}</tr>
+                <tr><th scope="col">مزیت</th>{LOYALTY_TIER_IDS.map((id) => <th key={id} scope="col"><LevelIcon level={id} /> {LOYALTY_LEVEL_LABELS[id]}</th>)}</tr>
               </thead>
               <tbody>
                 {TABLE_ROWS.map((row) => (
@@ -195,7 +196,7 @@ export function ClubPage() {
 
         <div className="club-pair">
           <section className="club-card" aria-labelledby="club-period-title">
-            <h2 id="club-period-title"><span aria-hidden="true">📅</span> بازه محاسبه خرید</h2>
+            <h2 id="club-period-title"><ClubIcon name="calendar" /> بازه محاسبه خرید</h2>
             <p>میزان خرید شما در بازه زمانی:</p>
             <p className="club-period">{loyaltyPeriodLabel(rules)}</p>
             <p>محاسبه می‌شود.</p>
@@ -203,7 +204,7 @@ export function ClubPage() {
             <p><b>خرید هر گروه به‌تنهایی برای دریافت سطح کافی نیست.</b></p>
           </section>
           <section className="club-card" aria-labelledby="club-price-title">
-            <h2 id="club-price-title"><span aria-hidden="true">💰</span> قیمت اختصاصی خودت رو ببین!</h2>
+            <h2 id="club-price-title"><ClubIcon name="money-bag" /> قیمت اختصاصی خودت رو ببین!</h2>
             <p>یکی از جذاب‌ترین مزایای باشگاه مشتریان، دسترسی به قیمت‌های اختصاصی بر اساس سطح عضویت شماست.</p>
             <p>با ورود به حساب کاربری، قیمت محصولات متناسب با سطح شما نمایش داده می‌شود.</p>
             <p><b>دیگه نیازی به وارد کردن کد تخفیف نیست!</b></p>
@@ -212,7 +213,7 @@ export function ClubPage() {
         </div>
 
         <section className="club-card" aria-labelledby="club-panel-title">
-          <h2 id="club-panel-title"><span aria-hidden="true">📊</span> پیشرفت خودت رو لحظه‌ای دنبال کن!</h2>
+          <h2 id="club-panel-title"><ClubIcon name="chart" /> پیشرفت خودت رو لحظه‌ای دنبال کن!</h2>
           <p>در پنل کاربری و بخش «باشگاه مشتریان من» می‌تونی همیشه وضعیت خودت رو مشاهده کنی:</p>
           <ul className="club-points">{PANEL_POINTS.map((point) => <li key={point}>{point}</li>)}</ul>
           <p>با هر خرید جدید، وضعیت شما به‌صورت خودکار به‌روزرسانی می‌شه.</p>

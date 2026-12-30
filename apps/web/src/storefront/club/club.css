@@ -24,6 +24,7 @@
 .club-page p, .club-mine p { margin: 0; }
 .club-page h1, .club-page h2, .club-page h3, .club-page h4, .club-mine h2, .club-mine h3 { margin: 0; line-height: var(--ds-leading-tight); }
 .club-page h2 { font-size: var(--ds-text-xl); font-weight: 800; }
+.club-page h2 .club-icon, .club-intro .club-icon { width: 1.6em; height: 1.6em; vertical-align: -0.42em; }
 
 /* ---- Hero ---- */
 
@@ -82,7 +83,7 @@
   background: color-mix(in srgb, var(--ds-white) 8%, transparent);
   font-weight: 800;
 }
-.club-ladder span { font-size: var(--ds-text-title); line-height: 1; }
+.club-ladder .club-icon { width: 32px; height: 32px; }
 
 .club-notice {
   padding: var(--ds-space-3) var(--ds-space-4);
@@ -96,7 +97,7 @@
 
 /* ---- Levels ---- */
 
-.club-section { display: grid; gap: var(--ds-space-4); scroll-margin-top: 160px; }
+.club-section { display: grid; gap: var(--ds-space-4); scroll-margin-top: 184px; }
 .club-section > header { display: grid; gap: var(--ds-space-2); }
 .club-section > header p { color: var(--ds-text-secondary); }
 
@@ -125,9 +126,8 @@
   height: 52px;
   border-radius: var(--ds-radius-md);
   background: color-mix(in srgb, var(--club-tone) 16%, transparent);
-  font-size: var(--ds-text-2xl);
-  line-height: 1;
 }
+.club-tier-mark .club-icon { width: 40px; height: 40px; }
 .club-tier-mine {
   margin-inline-start: auto;
   padding: var(--ds-space-1) var(--ds-space-3);
@@ -207,7 +207,8 @@
   border-radius: var(--ds-radius-lg);
   background: var(--ds-surface);
 }
-.club-level-mark { width: 64px; height: 64px; font-size: var(--ds-text-3xl); }
+.club-level-mark { width: 64px; height: 64px; }
+.club-level-mark .club-icon { width: 50px; height: 50px; }
 .club-level-mark svg { width: 30px; height: 30px; color: var(--ds-text-secondary); }
 .club-level p:first-child { color: var(--ds-text-secondary); font-size: var(--ds-text-caption); }
 .club-level h3 { margin: var(--ds-space-1) 0; font-size: var(--ds-text-title); }
