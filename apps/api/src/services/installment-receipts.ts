@@ -74,7 +74,8 @@ function reminderSlot(hour: number): number | null {
 }
 
 function isInstallmentPlan(plan: PaymentPlanQuote | null): plan is PaymentPlanQuote & { kind: 'cheque' | 'daily' } {
-  return Boolean(plan && (plan.kind === 'cheque' || plan.kind === 'daily') && plan.schedule.some((item) => Number(item.amount) > 0));
+  // The phone cheque plan is settled by its cheque, followed on its own screen.
+  return Boolean(plan && !plan.chequePlan && (plan.kind === 'cheque' || plan.kind === 'daily') && plan.schedule.some((item) => Number(item.amount) > 0));
 }
 
 export function toInstallmentReceiptDTO(row: typeof schema.installmentReceipts.$inferSelect): InstallmentReceiptDTO {

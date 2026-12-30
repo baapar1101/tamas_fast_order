@@ -15,6 +15,8 @@ export function PaymentResultPage() {
   const error = params.get('error');
 
   const isSuccess = status === 'success';
+  // The cash part and fee of a cheque-plan order: its cheque and contract are still to come.
+  const chequeNext = isSuccess && params.get('next') === 'cheque';
   const numericOrderId = Number(orderId);
   const canRetry = !isSuccess && Boolean(user) && Number.isInteger(numericOrderId) && numericOrderId > 0;
 
@@ -53,7 +55,9 @@ export function PaymentResultPage() {
         
         {isSuccess ? (
           <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginBottom: 30 }}>
-            سفارش شما با موفقیت ثبت و پرداخت شد. در حال پردازش جهت ارسال می‌باشد.
+            {chequeNext
+              ? 'هزینهٔ خدمات و مبلغ نقدی سفارش پرداخت شد. سفارش هنوز نهایی نیست: چک دیجیتال را از «سفارش‌های من» ثبت کنید تا پس از تأیید چک و امضای قرارداد نهایی شود.'
+              : 'سفارش شما با موفقیت ثبت و پرداخت شد. در حال پردازش جهت ارسال می‌باشد.'}
           </p>
         ) : (
           <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginBottom: 30 }}>

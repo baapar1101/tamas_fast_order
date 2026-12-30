@@ -60,8 +60,10 @@ export function planChequeDueDate(
   plan: {
     termWeeks?: number | null; termMonths: number | null; installmentIntervalMonths: number | null;
     clubExtension?: { months: number; weeks: number; mode: 'shift' | 'extra_cheque' };
+    chequePlan?: { days: number };
   },
 ): string {
+  if (plan.chequePlan) return isoDate(new Date(orderDate.getTime() + plan.chequePlan.days * 86_400_000));
   const shift = plan.clubExtension?.mode === 'shift' ? plan.clubExtension : null;
   return plan.termWeeks
     ? weeklyChequeDueDate(orderDate, installmentIndex + (shift?.weeks ?? 0))

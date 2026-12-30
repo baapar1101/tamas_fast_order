@@ -32,6 +32,8 @@ export function HomePage() {
   const application = credit.data?.application ?? null;
   const installmentsDue = (credit.data?.installmentOrders ?? []).length;
   const chequesDue = (credit.data?.chequeOrders ?? []).length;
+  const chequePlan = credit.data?.chequePlan;
+  const openCheque = chequePlan?.orders.find((order) => !order.released);
 
   return (
     <div className="pay-page">
@@ -74,7 +76,7 @@ export function HomePage() {
                 </div>
               </>
             ) : (
-              <p className="pay-muted">{application ? 'درخواست اعتبار شما ثبت شده است؛ وضعیت را در بخش اعتبار ببینید.' : 'با تشکیل پروندهٔ اعتباری، خرید چکی و تسویهٔ هفتگی برایتان فعال می‌شود.'}</p>
+              <p className="pay-muted">{application ? 'درخواست اعتبار شما ثبت شده است؛ وضعیت را در بخش اعتبار ببینید.' : 'پس از تأیید پروندهٔ اعتباری، خرید لوازم جانبی با چک تا ۶ ماه یا سررسید هفتگی تا ۱۶ هفته برایتان فعال می‌شود.'}</p>
             )}
           <div className="pay-card__actions">
             <Link to="/credit" className="pay-btn pay-btn--secondary">{application ? 'مدیریت اعتبار، چک و اقساط' : 'درخواست اعتبار خرید'}</Link>
@@ -84,6 +86,22 @@ export function HomePage() {
           )}
         </section>
       </div>
+
+      {chequePlan && (chequePlan.enabled || chequePlan.orders.length > 0) && (
+        <section className="pay-card pay-cheque" aria-labelledby="phone-cheque-title">
+          <div className="pay-card__row">
+            <span className="pay-card__label" id="phone-cheque-title"><Icon name="doc" /> چک دیجیتال گوشی سامسونگ و شیائومی</span>
+            <span className={`pay-badge pay-badge--${openCheque ? 'warning' : chequePlan.refusal || !chequePlan.enabled ? 'danger' : 'success'}`}>{openCheque ? 'چک باز دارید' : chequePlan.refusal || !chequePlan.enabled ? 'غیرفعال' : 'آمادهٔ خرید'}</span>
+          </div>
+          <dl className="pay-facts">
+            <dt>سقف چک شما</dt><dd>{chequePlan.limit > 0 ? formatMoney(chequePlan.limit) : 'هنوز تعیین نشده'}</dd>
+            <dt>مهلت چک</dt><dd>{chequePlan.days.toLocaleString('fa-IR')} روز</dd>
+            {openCheque && <><dt>چک در جریان</dt><dd>{formatMoney(openCheque.principal)}، سررسید {openCheque.dueLabel}</dd></>}
+          </dl>
+          {chequePlan.refusal && <p className="pay-muted">{chequePlan.refusal}</p>}
+          <p className="pay-muted">این سقف از اعتبار خرید بالا جداست. <Link to="/terms#phone-cheque" className="pay-link">شرایط طرح</Link></p>
+        </section>
+      )}
 
       <section className="pay-section" aria-labelledby="unpaid-title">
         <div className="pay-section__head">

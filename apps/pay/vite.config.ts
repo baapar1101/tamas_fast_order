@@ -9,7 +9,7 @@ import path from 'node:path';
 const webSrc = path.resolve(__dirname, '../web/src');
 const webPublic = path.resolve(__dirname, '../web/public');
 // Shop public files the reused components load by absolute path at runtime.
-const SHARED_PUBLIC = ['toman.svg'];
+const SHARED_PUBLIC = ['toman.svg', ...['cash', 'credit', 'cheque'].map((name) => `assets/storefront-icons/${name}.webp`)];
 
 /** Serves (dev) and copies (build) the shop's currency sign instead of duplicating it. */
 function sharedShopPublicFiles(): Plugin {
@@ -25,7 +25,7 @@ function sharedShopPublicFiles(): Plugin {
         if (!SHARED_PUBLIC.some((entry) => url === `/${entry}` || url.startsWith(`/${entry}/`))) return next();
         const file = path.resolve(webPublic, `.${url}`);
         if (!file.startsWith(webPublic) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
-        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.woff') ? 'font/woff' : 'application/octet-stream';
+        const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.webp') ? 'image/webp' : file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.woff') ? 'font/woff' : 'application/octet-stream';
         res.setHeader('Content-Type', type);
         fs.createReadStream(file).pipe(res);
       });

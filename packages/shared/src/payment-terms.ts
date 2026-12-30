@@ -1,4 +1,5 @@
 import { chequeAmounts, chequeUpfrontAmount, roundedChequeAmount, roundedPercent } from './payment-math.js';
+import { repriceChequePlan, type ChequePlanConfig, type ChequePlanSnapshot } from './tamas-pay-cheque-plan.js';
 import { parseTamasPayTerms, type TamasPayTerms } from './tamas-pay-terms.js';
 export const PAYMENT_TERMS_SETTING_KEY = 'PAYMENT_TERMS_CONFIG';
 
@@ -63,6 +64,8 @@ export interface PaymentTermsConfig {
   };
   /** When enabled, credit terms come from this category/brand/warehouse table instead of the rules above. */
   tamasPay?: TamasPayTerms;
+  /** The phone cheque plan, joined at runtime from its own setting; absent while it is off. */
+  chequePlan?: ChequePlanConfig;
   /**
    * Credit plans (cheque, weekly, day-based) only for customers whose credit
    * file is approved, within their limit. On unless set to false.
@@ -121,6 +124,8 @@ export interface PaymentPlanQuote {
   restoredDiscountAmount?: number;
   /** The customer club's extra time; the schedule below already includes it. */
   clubExtension?: PaymentPlanExtension;
+  /** The phone cheque plan's split into cheque, cash and fee; only on that plan. */
+  chequePlan?: ChequePlanSnapshot;
 }
 
 export interface PaymentTermsQuoteResult {
@@ -646,6 +651,7 @@ export function buildRestrictedPaymentTermsQuote(
 
 /** Reprice an already-snapshotted plan after an admin changes order items. */
 export function repricePaymentPlan(plan: PaymentPlanQuote, baseAmount: number, firstComponentBase?: number): PaymentPlanQuote {
+  if (plan.chequePlan) return repriceChequePlan(plan, baseAmount);
   if (plan.components?.length) {
     let allocated = 0;
     const components = plan.components.map((component, index) => {
@@ -722,7 +728,8 @@ const shiftDueLabel = (item: PaymentScheduleItem, by: number): PaymentScheduleIt
  * is spread over more of them). Cash plans have nothing to extend.
  */
 export function extendPaymentPlan(plan: PaymentPlanQuote, extension: PaymentPlanExtension | null | undefined): PaymentPlanQuote {
-  if (!extension || plan.kind === 'cash' || plan.clubExtension) return plan;
+  // The phone cheque plan's term is the customer's own and never passes its ceiling.
+  if (!extension || plan.kind === 'cash' || plan.clubExtension || plan.chequePlan) return plan;
   if (plan.kind === 'daily') {
     const days = plan.settlementDays;
     if (!extension.days || !days || days < 1) return plan;

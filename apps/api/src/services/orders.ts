@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
-import type { LoyaltyOrderSnapshot, LoyaltyPricing, OrderAdminEdit, OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
+import type { ChequePlanAccess, LoyaltyOrderSnapshot, LoyaltyPricing, OrderAdminEdit, OrderCreate, OrderDTO, OrderItemsReplace, PaymentPlanQuote, Warehouse } from '@tamas/shared';
 import { orderInSettlementGroup } from './settlement-groups.js';
 import {
+  CHEQUE_PLAN_ID,
   WAREHOUSE_LABELS,
   planChequeDueDate,
   formatPersianDueDate,
@@ -51,6 +52,8 @@ import { assertCodeWithClubPrice, forgetLoyaltyMember, loyaltyBenefitsFor, loyal
 import { issueFirstPurchaseReward, validateCustomerDiscount } from './discounts.js';
 import { getPaymentRoutingConfig, securePaymentPlan } from './payment-routing.js';
 import { accessoryPaymentCampaign, campaignPaymentEligibleProducts, isCampaignPaymentPlan } from './campaign-payment-terms.js';
+import { openChequePlanOrder } from './cheque-plan.js';
+import { chequePlanRefusal, chequePlanStanding, orderLedgerAmount } from './cheque-plan-state.js';
 import { creditApprovalRequired, creditPart, creditRefusal, creditStanding, planCreditKind } from './credit-standing.js';
 
 type OrderRow = typeof orders.$inferSelect;
@@ -143,6 +146,12 @@ function addedLinePrice(product: typeof products.$inferSelect, warehouse: Wareho
   const regular = loyaltyWarehouseRegular(loyaltyRegularPrice(product), product.price, product, warehouse);
   const unit = loyaltyUnitPrice({ price, originalPrice: null, regular }, club);
   return { price: unit.price, saving: unit.cashSaving };
+}
+
+/** A cheque-plan order's fee, cheque and contract are fixed at its amount: only edits that keep the amount go through. */
+function assertChequePlanAmount(plan: PaymentPlanQuote | null | undefined, goodsAmount: number | null): void {
+  if (!plan?.chequePlan || goodsAmount === plan.baseAmount) return;
+  throw conflict('مبلغ و روش پرداخت سفارش چک دیجیتال پس از ثبت تغییر نمی‌کند، چون هزینهٔ خدمات، چک و قرارداد بر همین مبلغ است. سفارش را لغو و سفارش تازه ثبت کنید.');
 }
 
 /** The order's club snapshot after its lines or its plan changed. */
@@ -326,7 +335,16 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     let paymentPlan: PaymentPlanQuote | null = null;
     let total = discountedSubtotal;
     let paymentInstructionsPending = false;
-    const quoted = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign);
+    let chequeAccess: ChequePlanAccess | undefined;
+    if (input.paymentPlanId === CHEQUE_PLAN_ID) {
+      // One such order at a time per customer: the row lock makes a second one wait and then see the first.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update').limit(1);
+      const standing = await chequePlanStanding(tx, user.id);
+      const refusal = chequePlanRefusal(standing);
+      if (refusal) throw badRequest(refusal);
+      chequeAccess = standing.access!;
+    }
+    const quoted = quotePaymentTerms(paymentLines, paymentTermsConfig, paymentCampaign, chequeAccess);
     const paymentQuote = { ...quoted, plans: quoted.plans.map((plan) => extendPaymentPlan(plan, loyaltyPlanExtension(club, quoted.audience))) };
     if (paymentLines.some((line) => line.tehranMobileCash) && (
       selectPaymentPlan(paymentQuote, input.paymentPlanId)?.kind !== 'cash'
@@ -395,7 +413,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     }
     // Credit (Tamas Pay) is for approved credit files, within their limit.
     const creditAmount = creditPart(paymentPlan);
-    if (creditAmount > 0 && creditApprovalRequired(paymentTermsConfig)) {
+    // (The phone cheque plan was checked above, against its own limit.)
+    if (creditAmount > 0 && !paymentPlan?.chequePlan && creditApprovalRequired(paymentTermsConfig)) {
       // One credit order at a time per customer, so two cannot both fit the same remaining credit.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update').limit(1);
       const refusal = creditRefusal(await creditStanding(tx, user.id), creditAmount, planCreditKind(paymentPlan));
@@ -493,7 +512,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     if (walletPayment) {
       await payWalletOrder(tx, order, user.id, lines.every((line) => nonMobile.has(line.productId)));
     }
-    await upsertOrderPayment(tx, order.id, user.id, total, order.paymentStatus, walletPayment ? 'wallet' : undefined);
+    await upsertOrderPayment(tx, order.id, user.id, orderLedgerAmount(paymentPlan, total), order.paymentStatus, walletPayment ? 'wallet' : undefined);
+    if (paymentPlan?.chequePlan) await openChequePlanOrder(tx, order, paymentPlan);
 
     // Stock leaves the warehouses when the order is accepted: a wallet order is paid, so at once;
     // any other order only has to be available now, and staff confirm it later.
@@ -872,6 +892,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     const campaignSubtotal = originalPlan?.alignedComponents ? replacementRows.reduce((sum, item) =>
       sum + (campaignPaymentProducts?.has(item.productId) ? Number(item.price) * item.qty : 0), 0) : undefined;
     const campaignBase = campaignSubtotal == null ? undefined : Math.round(discountedSubtotal * campaignSubtotal / Math.max(1, subtotal));
+    assertChequePlanAmount(originalPlan, discountedSubtotal);
     const paymentPlan = originalPlan ? repricePaymentPlan(originalPlan, discountedSubtotal, campaignBase) : null;
     const total = paymentPlan?.finalAmount ?? discountedSubtotal;
     const quantity = replacementRows.reduce((sum, item) => sum + Number(item.qty), 0);
@@ -885,7 +906,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
       .where(eq(orders.id, orderId))
       .returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');
-    await upsertOrderPayment(tx, updated.id, updated.userId ?? null, total, updated.paymentStatus);
+    await upsertOrderPayment(tx, updated.id, updated.userId ?? null, orderLedgerAmount(paymentPlan, total), updated.paymentStatus);
 
     return {
       order: toOrderDTO(updated, inserted),
@@ -995,6 +1016,7 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
     const discountedSubtotal = subtotal - discountAmount;
     let paymentPlan: PaymentPlanQuote | null = order.paymentPlan ?? null;
     let paymentMethod = order.paymentMethod;
+    assertChequePlanAmount(order.paymentPlan, input.payment.mode === 'keep' ? discountedSubtotal : null);
     if (input.payment.mode === 'keep') {
       paymentPlan = paymentPlan ? repricePaymentPlan(paymentPlan, discountedSubtotal) : null;
     } else if (input.payment.mode === 'plan') {
@@ -1062,7 +1084,7 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
       updatedAt: new Date(),
     }).where(eq(orders.id, orderId)).returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');
-    await upsertOrderPayment(tx, updated.id, updated.userId ?? null, total, updated.paymentStatus, walletPaid ? 'wallet' : undefined);
+    await upsertOrderPayment(tx, updated.id, updated.userId ?? null, orderLedgerAmount(paymentPlan, total), updated.paymentStatus, walletPaid ? 'wallet' : undefined);
     const [instruction] = await tx.select().from(orderPaymentInstructions).where(eq(orderPaymentInstructions.orderId, orderId)).limit(1);
 
     return {

@@ -13,6 +13,8 @@ export function ResultPage() {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
   const isSuccess = params.get('status') === 'success';
+  // The cash part and fee of a phone cheque order: its cheque and contract are still to come.
+  const chequeNext = isSuccess && params.get('next') === 'cheque';
   const orderId = Number(params.get('orderId'));
   const hasOrder = Number.isInteger(orderId) && orderId > 0;
   const trackingCode = params.get('trackingCode');
@@ -43,7 +45,9 @@ export function ResultPage() {
         <span className="pay-result__icon" aria-hidden="true"><Icon name={isSuccess ? 'check' : 'warn'} /></span>
         <h1 id="result-title">{isSuccess ? 'پرداخت با موفقیت انجام شد' : 'پرداخت انجام نشد'}</h1>
         <p>
-          {isSuccess
+          {chequeNext
+            ? 'هزینهٔ خدمات و مبلغ نقدی سفارش پرداخت شد. سفارش هنوز نهایی نیست: چک دیجیتال را در پیشخوان ثبت کنید تا پس از تأیید چک و امضای قرارداد نهایی شود.'
+            : isSuccess
             ? 'سفارش شما پرداخت و تأیید شد و برای ارسال آماده می‌شود.'
             : 'پرداخت لغو شد یا با خطا روبه‌رو شد. اگر مبلغی از حساب شما کم شده باشد، بانک حداکثر تا ۷۲ ساعت آن را برمی‌گرداند.'}
         </p>
@@ -59,8 +63,8 @@ export function ResultPage() {
               {retrying ? 'در حال اتصال به درگاه…' : 'تلاش دوباره برای پرداخت'}
             </button>
           )}
-          <a href={backToShop} className={canRetry ? 'pay-btn pay-btn--outline' : 'pay-btn pay-btn--primary'}>سفارش‌های من در فروشگاه</a>
-          {user && <Link to="/dashboard" className="pay-btn pay-btn--ghost">پیشخوان تماس پی</Link>}
+          <a href={backToShop} className={canRetry || chequeNext ? 'pay-btn pay-btn--outline' : 'pay-btn pay-btn--primary'}>سفارش‌های من در فروشگاه</a>
+          {user && <Link to="/dashboard" className={chequeNext ? 'pay-btn pay-btn--primary' : 'pay-btn pay-btn--ghost'}>{chequeNext ? 'ثبت چک دیجیتال' : 'پیشخوان تماس پی'}</Link>}
         </div>
       </section>
     </div>

@@ -1,9 +1,11 @@
 import {
   BLACK_FRIDAY_RIBBON,
   DEFAULT_PAYMENT_TERMS_CONFIG,
+  DEFAULT_TAMAS_PAY_TERMS,
   PAYMENT_TERMS_SETTING_KEY,
   buildPaymentTermsQuote,
   buildRestrictedPaymentTermsQuote,
+  buildChequePlanQuote,
   buildTamasPayQuote,
   combineAlignedPaymentPlans,
   flashSalePrice,
@@ -19,6 +21,7 @@ import {
   tamasPayProfileFor,
   warehouseUnitPrice,
   type AccessoryPaymentCampaign,
+  type ChequePlanAccess,
   type FlashSaleConfig,
   type LoyaltyPricing,
   type PaymentPlanQuote,
@@ -29,6 +32,7 @@ import {
   type Warehouse,
 } from '@tamas/shared';
 import { getSetting } from './settings.js';
+import { getChequePlanConfig } from './cheque-plan-config.js';
 import { getFestivalState } from './festival.js';
 import { campaignPaymentTerms } from './campaign-payment-terms.js';
 import { badRequest } from '../lib/errors.js';
@@ -71,14 +75,28 @@ export function isTehranMobileCash(
     && (warehouse === 'tehran' || ((warehouse === 'site' || warehouse === undefined) && product.tehranStock > 0));
 }
 
+/** The phone cheque plan while it is switched on. */
+function chequePlanOf(config: PaymentTermsConfig) {
+  return config.enabled && config.chequePlan?.enabled ? config.chequePlan : null;
+}
+
+const chequePlanBrand = (product: { brandId?: number | null }, config: PaymentTermsConfig): boolean =>
+  product.brandId != null && Boolean(config.chequePlan?.brandIds?.includes(product.brandId));
+
 /** The card's payment tag per warehouse, from the Tamas Pay table; undefined while the table is off. */
 export function productCreditTerms(
   product: { categoryId: number | null; brandId: number | null; sellType: string | null; ribbon: string | null },
   config: PaymentTermsConfig,
 ): ProductDTO['creditTerms'] {
   const terms = config.tamasPay;
-  if (!config.enabled || !terms?.enabled) return undefined;
   const audience = paymentAudienceForCategory(product.categoryId, config);
+  if (audience === 'mobile' && chequePlanOf(config)) {
+    // Phones are on the cheque plan or cash only; Tehran phones are always cash.
+    const eligible = chequePlanBrand(product, config) && product.ribbon !== BLACK_FRIDAY_RIBBON
+      && settlementPolicyFromSellType(product.sellType) !== 'cash_only';
+    return { kerman: eligible ? 'چک دیجیتال کوتاه‌مدت' : null, tehran: null };
+  }
+  if (!config.enabled || !terms?.enabled) return undefined;
   const cashOnly = product.ribbon === BLACK_FRIDAY_RIBBON || settlementPolicyFromSellType(product.sellType) === 'cash_only';
   const label = (warehouse: TamasPayWarehouse) => cashOnly || (audience === 'mobile' && warehouse === 'tehran')
     ? null
@@ -204,14 +222,16 @@ export function withCashOnlyProductDiscounts(plan: PaymentPlanQuote, split: Cash
 }
 
 export async function getPaymentTermsConfig(): Promise<PaymentTermsConfig> {
-  const [raw, festival] = await Promise.all([
+  const [raw, festival, chequePlan] = await Promise.all([
     getSetting(PAYMENT_TERMS_SETTING_KEY),
     getFestivalState(),
+    getChequePlanConfig(),
   ]);
   return {
     ...parsePaymentTermsConfig(raw),
     festivalActive: festival.festivalPaymentTerms && !festival.paymentProfile,
     activeAccessoryFestival: festival.paymentProfile,
+    ...(chequePlan.enabled ? { chequePlan } : {}),
   };
 }
 
@@ -277,7 +297,48 @@ function tamasPayQuote(lines: PaymentTermsProductLine[], config: PaymentTermsCon
   };
 }
 
-export function quotePaymentTerms(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, campaign?: AccessoryPaymentCampaign): PaymentTermsQuoteResult {
+/**
+ * While the phone cheque plan is on, phones have it or cash and nothing else:
+ * eligible brands may use it, every other phone is cash only. `access` is the
+ * buyer's own limit and term; callers that cannot place such an order (the
+ * bot, a staff edit) leave it out and get the cash plan alone.
+ */
+function phoneChequeQuote(lines: PaymentTermsProductLine[], config: PaymentTermsConfig, access: ChequePlanAccess | undefined): PaymentTermsQuoteResult | null {
+  const plan = chequePlanOf(config);
+  if (!plan || lines.length === 0 || lines.some((line) => paymentAudienceForCategory(line.categoryId, config) !== 'mobile')) return null;
+  const cash = buildTamasPayQuote(lines.map((line) => ({
+    amount: line.price * line.qty, categoryId: line.categoryId, brandId: line.brandId ?? null,
+    warehouse: line.warehouse ?? 'kerman', audience: 'mobile', cashOnly: true,
+  })), config, DEFAULT_TAMAS_PAY_TERMS);
+  const eligible = lines.map((line) => chequePlanBrand(line, config) && line.ribbon !== BLACK_FRIDAY_RIBBON
+    && !line.tehranMobileCash && settlementPolicyFromSellType(line.sellType) !== 'cash_only');
+  if (!eligible.every(Boolean)) {
+    return eligible.some(Boolean)
+      ? { ...cash, message: 'این فاکتور گوشی فقط نقدی دارد؛ چک دیجیتال فقط برای گوشی‌های سامسونگ و شیائومی مشمول طرح است.' }
+      : cash;
+  }
+  const { audience, baseAmount, plans } = cash;
+  if (!access) return { audience, baseAmount, plans };
+  const split = cashOnlyDiscountSplit(lines);
+  return {
+    audience, baseAmount,
+    plans: [...plans, buildChequePlanQuote(
+      baseAmount,
+      { limit: access.limit, days: access.days, feePercentDaily: plan.dailyFeePercent },
+      'چک دیجیتال را پس از پرداخت هزینهٔ خدمات و مبلغ نقدی در تماس پی ثبت کنید. سفارش پس از تأیید چک و امضای قرارداد نهایی می‌شود.',
+      Math.max(0, split.originalTotal - split.discountedBase),
+    )],
+  };
+}
+
+export function quotePaymentTerms(
+  lines: PaymentTermsProductLine[],
+  config: PaymentTermsConfig,
+  campaign?: AccessoryPaymentCampaign,
+  chequeAccess?: ChequePlanAccess,
+): PaymentTermsQuoteResult {
+  const phones = phoneChequeQuote(lines, config, chequeAccess);
+  if (phones) return phones;
   if (config.enabled && config.tamasPay?.enabled) return tamasPayQuote(lines, config);
   const quote = quoteBeforeProductDiscounts(lines, config, campaign);
   const split = cashOnlyDiscountSplit(lines);

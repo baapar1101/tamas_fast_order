@@ -16,7 +16,10 @@ import { yaldaCartCanUseCredit, yaldaCreditBalance } from '../services/yalda-rew
 import { getPaymentTermsConfig } from '../services/payment-terms.js';
 import { loyaltyBenefitsFor } from '../services/loyalty/index.js';
 import { creditApprovalRequired, creditRefusal, creditStanding, planAllowed } from '../services/credit-standing.js';
-import { WAREHOUSES } from '@tamas/shared';
+import { CHEQUE_PLAN_PAYMENT_NOTE, confirmChequePlanUpfront } from '../services/cheque-plan.js';
+import { getChequePlanConfig } from '../services/cheque-plan-config.js';
+import { chequePlanRefusal, chequePlanStanding } from '../services/cheque-plan-state.js';
+import { CHEQUE_PLAN_ID, CHEQUE_PLAN_MAX_LIMIT, WAREHOUSES, chequePlanPublic } from '@tamas/shared';
 import { confirmSettlementPaymentInTx, markSettlementPaymentFailed } from '../services/settlement-groups.js';
 import { invalidateCatalog } from '../services/catalog.js';
 
@@ -24,6 +27,9 @@ const routes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
     done(null, Object.fromEntries(new URLSearchParams(String(body))));
   });
+  /** What the public Tamas Pay pages say about the phone cheque plan. */
+  app.get('/payment/cheque-plan', async () => ({ ok: true, plan: chequePlanPublic(await getChequePlanConfig()) }));
+
   app.post('/payment/terms/quote', async (req) => {
     // The quote's amounts are the cart's prices: approved partners only.
     assertCanViewPrices(req);
@@ -35,13 +41,19 @@ const routes: FastifyPluginAsync = async (app) => {
       })).min(1).max(200),
     }).parse(req.body);
     const userId = req.currentUser?.id;
+    const terms = await getPaymentTermsConfig();
+    // A customer without a limit yet sees the plan at the starting terms, locked.
+    const chequeStanding = terms.chequePlan && userId ? await chequePlanStanding(db, userId) : null;
+    const chequeAccess = terms.chequePlan
+      ? chequeStanding?.access ?? { limit: CHEQUE_PLAN_MAX_LIMIT, days: terms.chequePlan.defaultDays }
+      : undefined;
+    const chequeRefusal = chequeStanding ? chequePlanRefusal(chequeStanding) : null;
     const [quote, credit] = await Promise.all([
-      loyaltyBenefitsFor(userId).then((club) => quoteCartPaymentTerms(body.items, club)),
+      loyaltyBenefitsFor(userId).then((club) => quoteCartPaymentTerms(body.items, club, chequeAccess)),
       userId ? yaldaCreditBalance(db, userId) : null,
     ]);
     const yaldaCreditEligible = Boolean(credit && await yaldaCartCanUseCredit([...new Set(body.items.map((item) => item.productId))]));
     // Whether this customer may buy on credit, so checkout can disable the plans the order would refuse.
-    const terms = await getPaymentTermsConfig();
     const standing = userId && creditApprovalRequired(terms) ? await creditStanding(db, userId) : null;
     const creditAccess = standing ? {
       required: true,
@@ -53,9 +65,10 @@ const routes: FastifyPluginAsync = async (app) => {
       allowWeekly: standing.allowWeekly,
       message: creditRefusal(standing, 1),
       blockedPlanIds: [...quote.plans, ...(quote.creditSplit?.plans ?? [])]
-        .filter((plan) => !planAllowed(standing, plan)).map((plan) => plan.id),
+        .filter((plan) => !plan.chequePlan && !planAllowed(standing, plan)).map((plan) => plan.id),
     } : { required: false, approved: true, status: null, limit: 0, remaining: 0, allowCheque: true, allowWeekly: true, message: null, blockedPlanIds: [] as string[] };
-    return { ok: true, ...quote, yaldaCreditEligible, creditAccess };
+    if (chequeRefusal) creditAccess.blockedPlanIds.push(CHEQUE_PLAN_ID);
+    return { ok: true, ...quote, yaldaCreditEligible, creditAccess, chequeRefusal };
   });
 
   // Create a payment transaction and return the bank URL
@@ -91,11 +104,12 @@ const routes: FastifyPluginAsync = async (app) => {
 
     const isWalletTopup = paymentRecord.note?.startsWith('wallet_topup:') && paymentRecord.userId;
     const settlementPaymentId = paymentRecord.note?.startsWith('settlement:') ? Number(paymentRecord.note.slice('settlement:'.length)) : null;
+    const chequePlanUpfront = paymentRecord.note === CHEQUE_PLAN_PAYMENT_NOTE;
     // Tamas Pay's result/wallet page when it is configured, else the shop's.
     const returnKind = settlementPaymentId ? 'reservation' : isWalletTopup ? 'wallet' : 'order';
 
     if (paymentRecord.status === 'success') {
-       return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode: paymentRecord.trackingCode }));
+       return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode: paymentRecord.trackingCode, ...(chequePlanUpfront ? { next: 'cheque' } : {}) }));
     }
 
     try {
@@ -123,6 +137,13 @@ const routes: FastifyPluginAsync = async (app) => {
              await confirmSettlementPaymentInTx(tx, settlementPaymentId, trackingCode);
              return true;
            }
+           if (paymentRecord.orderId && chequePlanUpfront) {
+             // Only the cash part and the fee: the order is final after its cheque and contract.
+             shortage = await confirmChequePlanUpfront(tx, paymentRecord.orderId, {
+               paymentId: paymentRecord.id, amount: paymentRecord.amount, method: 'gateway', reference: String(trackingCode),
+             });
+             return true;
+           }
            if (paymentRecord.orderId) {
              shortage = await acceptPaidOrder(tx, paymentRecord.orderId);
              await tx.update(orders)
@@ -143,7 +164,7 @@ const routes: FastifyPluginAsync = async (app) => {
            return true;
         });
 
-        if (!newlySettled) return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId }));
+        if (!newlySettled) return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, ...(chequePlanUpfront ? { next: 'cheque' } : {}) }));
         if (settlementPaymentId) {
           invalidateCatalog();
           return reply.redirect(paymentReturnUrl('reservation', { status: 'success', trackingCode }));
@@ -153,7 +174,8 @@ const routes: FastifyPluginAsync = async (app) => {
           invalidateCatalog();
           const [paidOrder] = await db.select().from(orders).where(eq(orders.id, paymentRecord.orderId)).limit(1);
           if (paidOrder) {
-            void issueFirstPurchaseReward(paidOrder.id).catch((err) => req.log.error({ err }, 'failed to issue first purchase reward'));
+            // A cheque-plan order counts as paid when its cheque clears.
+            if (!chequePlanUpfront) void issueFirstPurchaseReward(paidOrder.id).catch((err) => req.log.error({ err }, 'failed to issue first purchase reward'));
             const { sendTelegramNotification } = await import('../services/telegram.js');
             void sendTelegramNotification('payment.paid', {
               title: '✅ پرداخت آنلاین موفق',
@@ -182,7 +204,7 @@ const routes: FastifyPluginAsync = async (app) => {
           )).catch((err) => req.log.error({ err }, 'failed to send customer Telegram wallet notification'));
         }
 
-        return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode }));
+        return reply.redirect(paymentReturnUrl(returnKind, { status: 'success', orderId: paymentRecord.orderId, trackingCode, ...(chequePlanUpfront ? { next: 'cheque' } : {}) }));
       } else {
         await db.update(payments)
            .set({ status: 'failed', updatedAt: new Date() })

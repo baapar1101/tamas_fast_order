@@ -11,6 +11,7 @@ import { useAuth } from "../store/auth";
 import { cartTotal, useCart, type CartLine } from "../store/cart";
 import { Icon, type IconName } from "../components/Icon";
 import { useBootstrap } from "./hooks";
+import { ChequePlanBreakdown } from './ChequePlanActions';
 import { LevelIcon } from "./club/ClubIcon";
 import { readAttribution } from "../lib/attribution";
 import { scrollIntoViewSoft } from "../lib/scroll";
@@ -58,6 +59,8 @@ type QuoteResponse = PaymentTermsQuoteResult & {
   yaldaCreditEligible?: boolean;
   /** Credit plans need an approved credit file with enough credit left; the server refuses the rest. */
   creditAccess?: { required: boolean; approved: boolean; status: string | null; limit: number; remaining: number; allowCheque?: boolean; allowWeekly?: boolean; message: string | null; blockedPlanIds: string[] };
+  /** Why this customer cannot use the phone cheque plan now. */
+  chequeRefusal?: string | null;
   /** Mixed carts: which products belong to the mobile and the accessory invoice. */
   partitions?: Array<{ audience: PaymentAudience | 'mixed' | null; productIds: string[] }>;
   /**
@@ -91,10 +94,14 @@ function splitInvoices(lines: CartLine[], quote: QuoteResponse | undefined): Inv
 }
 
 /** Weekly-due plans are cheques too, but customers choose them as their own payment type. */
-type PlanFamily = 'cash' | 'cheque' | 'weekly' | 'daily';
+type PlanFamily = 'cash' | 'cheque' | 'weekly' | 'daily' | 'digital';
 function planFamily(plan: PaymentPlanQuote): PlanFamily {
+  if (plan.chequePlan) return 'digital';
   return plan.kind === 'cheque' && plan.termWeeks ? 'weekly' : plan.kind;
 }
+
+/** What an order's online payment covers: on the phone cheque plan only the cash part and the fee. */
+const dueOnline = (order: OrderDTO) => order.paymentPlan?.chequePlan ? order.paymentPlan.upfrontAmount ?? 0 : order.total;
 
 const chequeInterval = (plan: PaymentPlanQuote) => plan.installmentIntervalMonths === 2 ? 2 : plan.installmentIntervalMonths === 1 ? 1 : 0;
 const CHEQUE_INTERVAL_LABELS: Record<number, string> = { 1: 'ماه‌به‌ماه', 2: 'دوماه‌به‌دوماه', 0: 'سایر طرح‌ها' };
@@ -329,7 +336,10 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
   const blockedPlanIds = new Set(creditAccess?.blockedPlanIds ?? []);
   // Credit plans this customer may not use (no approved credit file, or not enough credit left) are not offered.
   const paymentPlans = quotedPlans.filter((plan) => !blockedPlanIds.has(plan.id));
-  const creditBlocked = quotedPlans.some((plan) => blockedPlanIds.has(plan.id));
+  // The phone cheque plan has its own limit and gives its own reason.
+  const creditBlocked = quotedPlans.some((plan) => !plan.chequePlan && blockedPlanIds.has(plan.id));
+  const digitalPlan = quotedPlans.find((plan) => plan.chequePlan) ?? null;
+  const digitalBlocked = Boolean(digitalPlan && blockedPlanIds.has(digitalPlan.id));
   const weeklyCreditBlocked = Boolean(creditAccess?.required && (!creditAccess.approved || creditAccess.allowWeekly === false || creditAccess.remaining < quotedBaseAmount));
   const availableMethods = configuredMethods.filter(
     (m) =>
@@ -656,7 +666,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
             <div className="row">
               <span className="muted">مبلغ قابل پرداخت</span>
               <span className="spacer" />
-              <b><Price amount={gatewayOrder.total} /></b>
+              <b><Price amount={dueOnline(gatewayOrder)} /></b>
             </div>
           </div>
         </div>
@@ -669,6 +679,15 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
     const plan = completedOrder.paymentPlan;
     const planSchedule = plan?.schedule.map((item) => `${item.dueLabel}: ${item.optional || item.amount == null ? 'اختیاری' : `${item.amount.toLocaleString('fa-IR')} تومان`}`) ?? [];
     const pendingInstructions = completedOrder.paymentInstructions?.status === 'pending';
+    // The phone cheque plan: pay the cash part and fee now, register the cheque after that.
+    const payFirst = plan?.chequePlan && !pendingInstructions && dueOnline(completedOrder) > 0;
+    // Going to the bank now would leave the site before the other invoice is done.
+    const payLater = payFirst && (lines.length > 0 || secondaryQueue.length > 0);
+    const payUpfront = () => {
+      if (!payLater) return void startGatewayPayment(completedOrder);
+      setDeferredGateway(completedOrder);
+      showSecondary(secondaryQueue);
+    };
     const baseInfo = plan ? {
       title: `تکمیل سفارش - ${plan.label}`,
       instructions: [
@@ -676,7 +695,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
         ...(plan.instructions ? [plan.instructions] : []),
         ...planSchedule,
       ],
-      fields: pendingInstructions ? [] : plan.kind === 'cheque' ? [
+      fields: pendingInstructions || plan.chequePlan ? [] : plan.kind === 'cheque' ? [
         { key: 'checkNumber', label: 'شماره چک صیادی', placeholder: 'شماره ۱۶ رقمی چک' },
         { key: 'checkBankName', label: 'نام بانک', placeholder: 'مثال: بانک ملت' },
         { key: 'receiptImageUrl', label: 'تصویر چک اول (اختیاری)', placeholder: 'انتخاب فایل', type: 'file' },
@@ -710,10 +729,10 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                 type="button"
                 className="btn primary"
                 style={{ flex: 1 }}
-                disabled={secondaryBusy}
-                onClick={() => info.fields.length > 0 ? void submitSecondary() : handleClose()}
+                disabled={secondaryBusy || gatewayBusy}
+                onClick={() => payFirst ? payUpfront() : info.fields.length > 0 ? void submitSecondary() : handleClose()}
               >
-                {secondaryBusy ? "در حال ثبت…" : info.fields.length > 0 ? "ثبت اطلاعات پرداخت" : "تأیید و پایان"}
+                {payLater ? "ادامه؛ پرداخت پس از فاکتور بعدی" : payFirst ? gatewayBusy ? "در حال اتصال به درگاه…" : `پرداخت ${formatMoney(dueOnline(completedOrder))}` : secondaryBusy ? "در حال ثبت…" : info.fields.length > 0 ? "ثبت اطلاعات پرداخت" : "تأیید و پایان"}
               </button>
               <button
                 type="button"
@@ -918,6 +937,12 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
         note: chequePlans.length === 0 ? chequeLockedNote : undefined,
       }] : [];
     })()),
+    ...(digitalPlan ? [{
+      value: 'plan:digital', title: digitalPlan.label, icon: 'doc' as const,
+      desc: digitalPlan.description,
+      amount: planTotal(digitalPlan), from: false, disabled: digitalBlocked,
+      note: digitalBlocked ? termsQuery.data?.chequeRefusal ?? lockedNote : undefined,
+    }] : []),
     ...((() => {
       const plans = weeklyPlans.length > 0 ? weeklyPlans : quotedWeeklyPlans;
       return plans.length > 0 ? [{
@@ -1112,6 +1137,10 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
               </p>
             )}
 
+            {!termsLoading && digitalBlocked && !creditBlocked && !creditAccess?.approved && (
+              <p className="co-credit-note">برای خرید با چک دیجیتال، پروندهٔ اعتباری‌تان را در تماس پی کامل کنید. <a href={creditFileHref}>تکمیل پروندهٔ اعتباری</a></p>
+            )}
+
             {!termsLoading && activePaymentPlan && planFamily(activePaymentPlan) === 'cheque' && chequePlans.length > 1 && (() => {
               const intervals = [...new Set(chequePlans.map(chequeInterval))];
               const interval = chequeInterval(activePaymentPlan);
@@ -1189,7 +1218,8 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                     <strong>{activePaymentPlan.label}</strong>
                   </div>
                 </div>
-                {activePaymentPlan.description && activePaymentPlan.kind !== 'cash' && <p className="co-plan__desc">{activePaymentPlan.description}</p>}
+                {activePaymentPlan.chequePlan ? <ChequePlanBreakdown terms={activePaymentPlan.chequePlan} />
+                  : activePaymentPlan.description && activePaymentPlan.kind !== 'cash' && <p className="co-plan__desc">{activePaymentPlan.description}</p>}
                 {activeSplitPlan && creditSplit && (
                   <ul className="co-split" aria-label="فاکتورهایی که ثبت می‌شوند">
                     <li>
@@ -1211,7 +1241,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                     </span>
                   </div>
                 )}
-                {activePaymentPlan.schedule.length > 0 && (
+                {!activePaymentPlan.chequePlan && activePaymentPlan.schedule.length > 0 && (
                   <ol className="co-schedule" aria-label="زمان‌بندی پرداخت">
                     {activePaymentPlan.schedule.map((item, index) => (
                       <li key={`${item.dueLabel}-${index}`}>
@@ -1330,7 +1360,7 @@ export function CheckoutFlow({ onCancel, onFinished, onNeedsProfile, creditFileH
                 );
               })()}
               {activePaymentPlan?.upfrontAmount != null && activePaymentPlan.upfrontPercent != null && activePaymentPlan.kind !== 'cash' && (
-                <div><dt>پیش‌پرداخت</dt><dd><Price amount={activePaymentPlan.upfrontAmount} /></dd></div>
+                <div><dt>{activePaymentPlan.chequePlan ? 'پرداخت هنگام سفارش' : 'پیش‌پرداخت'}</dt><dd><Price amount={activePaymentPlan.upfrontAmount} /></dd></div>
               )}
             </dl>
           )}

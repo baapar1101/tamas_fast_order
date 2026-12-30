@@ -5,6 +5,7 @@ import { inventoryReservations, orderItems, orders, products } from '../db/schem
 import { AppError, conflict, notFound } from '../lib/errors.js';
 import { invalidateCatalog } from './catalog.js';
 import { refundWalletOrder } from './wallet.js';
+import { assertChequePlanFinal, syncChequePlanRelease } from './cheque-plan-state.js';
 import {
   allocateInventory,
   decideInventoryTransition,
@@ -182,6 +183,7 @@ export async function transitionOrderStatusInTransaction(
     }
     throw conflict('سفارش تأییدشده را نمی‌توان دوباره به «در انتظار تایید» برگرداند؛ اگر لازم است آن را لغو کنید.');
   }
+  if (previousStatus !== nextStatus) await assertChequePlanFinal(tx, orderId, nextStatus);
   const inventoryEffect = decision.effect;
   const now = new Date();
 
@@ -193,21 +195,33 @@ export async function transitionOrderStatusInTransaction(
     : await tx.update(orders).set({ status: nextStatus, updatedAt: now })
         .where(eq(orders.id, orderId)).returning();
   if (!updated) throw notFound('سفارش پیدا نشد.');
-  if (nextStatus === 'cancelled' && previousStatus !== 'cancelled') await refundWalletOrder(tx, updated);
+  if (nextStatus === 'cancelled' && previousStatus !== 'cancelled') {
+    await refundWalletOrder(tx, updated);
+    await syncChequePlanRelease(tx, orderId);
+  }
 
   return { order: updated, previousStatus, inventoryEffect };
 }
 
-const PAID_SHORT_NOTE = 'پرداخت آنلاین انجام شد، ولی موجودی کافی نبود و سفارش تأیید نشد. با مشتری هماهنگ کنید.';
+const PAID_SHORT_NOTE = 'پرداخت انجام شد، ولی موجودی کافی نبود و سفارش تأیید نشد. با مشتری هماهنگ کنید.';
 
 /**
  * Accepts an order whose online payment just arrived. The money is already
  * taken, so if the goods sold out meanwhile the order stays waiting for staff
  * with a note, instead of the payment being thrown away. Returns the shortage.
  */
-export async function acceptPaidOrder(tx: Transaction, orderId: number): Promise<string | null> {
+export function acceptPaidOrder(tx: Transaction, orderId: number): Promise<string | null> {
+  return withShortageNote(tx, orderId, (savepoint) => transitionOrderStatusInTransaction(savepoint, orderId, 'confirmed'));
+}
+
+/** Holds the goods of an order that is paid for but waits for other steps, with the same care for a shortage. */
+export function holdPaidOrder(tx: Transaction, order: OrderRef): Promise<string | null> {
+  return withShortageNote(tx, order.id, (savepoint) => takeOrderStock(savepoint, order, 'reserved'));
+}
+
+async function withShortageNote(tx: Transaction, orderId: number, work: (savepoint: Transaction) => Promise<unknown>): Promise<string | null> {
   try {
-    await tx.transaction((savepoint) => transitionOrderStatusInTransaction(savepoint, orderId, 'confirmed'));
+    await tx.transaction(work);
     return null;
   } catch (err) {
     if (!(err instanceof StockShortageError)) throw err;

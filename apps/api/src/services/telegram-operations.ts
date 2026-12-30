@@ -5,6 +5,7 @@ import { orders, sessions, users } from '../db/schema.js';
 import { logAction } from './audit.js';
 import { upsertOrderPayment } from './payments.js';
 import { sendTemplatedSms, sendUserApprovedSms } from './sms.js';
+import { assertChequePlanPaymentStatus } from './cheque-plan-state.js';
 import { transitionOrderStatus } from './order-inventory.js';
 import {
   answerTelegramCallback,
@@ -179,6 +180,7 @@ async function updateOrder(action: OrderAction, actor: TelegramUser): Promise<st
   }
 
   if (current.paymentStatus === action.value) return `وضعیت پرداخت سفارش از قبل «${action.value}» است.`;
+  await assertChequePlanPaymentStatus(action.id, action.value);
   const [updated] = await db.update(orders).set({ paymentStatus: action.value, updatedAt: new Date() })
     .where(and(eq(orders.id, action.id), eq(orders.paymentStatus, current.paymentStatus), isNull(orders.deletedAt))).returning();
   if (!updated) return 'پرداخت این سفارش لحظاتی قبل توسط مدیر دیگری تغییر کرده است.';

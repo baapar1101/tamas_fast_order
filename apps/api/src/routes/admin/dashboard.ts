@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
+import { isChequePlanSettingKey } from '../../services/cheque-plan-config.js';
 import { isSepidarSettingKey } from '../../services/sepidar/config.js';
 import { z } from 'zod';
 import { ADMIN_BACKGROUND_SETTING_PREFIX, PAYMENT_TERMS_SETTING_KEY, type DashboardStats } from '@tamas/shared';
@@ -19,7 +20,7 @@ import { invalidateCatalog } from '../../services/catalog.js';
  * listed (or echoed) here.
  */
 function visibleSettings(all: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(ADMIN_BACKGROUND_SETTING_PREFIX) && !isSupplierSettingKey(key) && !isSepidarSettingKey(key)));
+  return Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(ADMIN_BACKGROUND_SETTING_PREFIX) && !isSupplierSettingKey(key) && !isSepidarSettingKey(key) && !isChequePlanSettingKey(key)));
 }
 
 const routes: FastifyPluginAsync = async (app) => {
@@ -218,8 +219,8 @@ const routes: FastifyPluginAsync = async (app) => {
   app.put('/admin/settings', { preHandler: app.requirePermission('manage_settings') }, async (req) => {
     // Payment terms carry the Tamas Pay rule table (a few hundred rules).
     const raw = z.record(z.string().max(120), z.string().max(100_000)).parse(req.body);
-    // The Sepidar connection has its own, senior-only screen.
-    const body = Object.fromEntries(Object.entries(raw).filter(([key]) => !isSepidarSettingKey(key)));
+    // The Sepidar connection has its own, senior-only screen; the phone cheque plan its own audited one.
+    const body = Object.fromEntries(Object.entries(raw).filter(([key]) => !isSepidarSettingKey(key) && !isChequePlanSettingKey(key)));
     await setSettings(body);
     // Product cards carry payment tags from the Tamas Pay table.
     if (PAYMENT_TERMS_SETTING_KEY in body) invalidateCatalog();

@@ -14,12 +14,14 @@ import { ResultPage } from './pages/ResultPage';
 import { ContinuePage } from './pages/ContinuePage';
 import { LoginPage } from './pages/LoginPage';
 import { StartPage } from './pages/StartPage';
+import { TermsPage } from './pages/TermsPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
   useEffect(() => {
-    if (navigationType !== 'POP') window.scrollTo({ top: 0 });
+    // A link to a section scrolls there itself.
+    if (navigationType !== 'POP' && !window.location.hash) window.scrollTo({ top: 0 });
   }, [pathname, navigationType]);
   return null;
 }
@@ -66,6 +68,7 @@ export function App() {
           <Route path="credit" element={<RequireUser><CreditRoute /></RequireUser>} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="result" element={<ResultPage />} />
+          <Route path="terms" element={<TermsPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="auth/start" element={<StartPage />} />
           <Route path="auth/continue" element={<ContinuePage />} />

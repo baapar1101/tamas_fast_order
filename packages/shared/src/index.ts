@@ -7,6 +7,7 @@ export * from './warehouse-pricing.js';
 export * from './payment-terms.js';
 export * from './payment-math.js';
 export * from './tamas-pay-terms.js';
+export * from './tamas-pay-cheque-plan.js';
 export * from './payment-methods.js';
 export * from './financial-automation.js';
 export * from './payment-dates.js';

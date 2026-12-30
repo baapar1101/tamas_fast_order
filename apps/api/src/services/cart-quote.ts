@@ -1,5 +1,5 @@
 import { and, inArray, isNull } from 'drizzle-orm';
-import { extendPaymentPlan, loyaltyPlanExtension, paymentAudienceForCategory, type LoyaltyBenefits, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
+import { extendPaymentPlan, loyaltyPlanExtension, paymentAudienceForCategory, type ChequePlanAccess, type LoyaltyBenefits, type PaymentPlanQuote, type PaymentTermsQuoteResult, type Warehouse } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { products } from '../db/schema.js';
 import { badRequest } from '../lib/errors.js';
@@ -74,8 +74,9 @@ export function creditSplitFor(
  * checkout (`POST /payment/terms/quote`) and the customer bot both call this,
  * so the cash-only Black Friday rule and the category audiences apply alike.
  * `club` is the buyer's customer-club benefits, or the ones an order was placed with.
+ * `chequeAccess` offers the phone cheque plan at that limit and term; without it the plan is left out.
  */
-export async function quoteCartPaymentTerms(items: CartQuoteItem[], club: LoyaltyBenefits | null = null): Promise<CartPaymentQuote> {
+export async function quoteCartPaymentTerms(items: CartQuoteItem[], club: LoyaltyBenefits | null = null, chequeAccess?: ChequePlanAccess): Promise<CartPaymentQuote> {
   await syncKermanPriceRule();
   const ids = [...new Set(items.map((item) => item.productId))];
   const rows = await db.select({
@@ -129,7 +130,7 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[], club: Loyalt
       warehouse: lineWarehouse(row, item.warehouse),
     };
   });
-  const quote = quotePaymentTerms(paymentLines, config, paymentCampaign);
+  const quote = quotePaymentTerms(paymentLines, config, paymentCampaign, chequeAccess);
   const finishPlans = (plans: PaymentPlanQuote[], audience: PaymentTermsQuoteResult['audience']) => plans
     .map((plan) => securePaymentPlan(extendPaymentPlan(plan, loyaltyPlanExtension(club, audience)), routing).plan);
   // Additive metadata for native checkout: mixed carts become separate invoices.
@@ -137,11 +138,11 @@ export async function quoteCartPaymentTerms(items: CartQuoteItem[], club: Loyalt
   const partitions = (['mobile', 'accessory'] as const).flatMap((audience) => {
     const partitionRows = paymentLines.filter((row) => paymentAudienceForCategory(row.categoryId, config) === audience);
     if (partitionRows.length === 0) return [];
-    const partitionQuote = quotePaymentTerms(partitionRows, config, paymentCampaign);
+    const partitionQuote = quotePaymentTerms(partitionRows, config, paymentCampaign, chequeAccess);
     return [{ ...partitionQuote, productIds: [...new Set(partitionRows.map((row) => row.productId))],
       plans: finishPlans(partitionQuote.plans, audience) }];
   });
-  const split = creditSplitFor(quote, paymentLines, (subset) => quotePaymentTerms(subset, config, paymentCampaign));
+  const split = creditSplitFor(quote, paymentLines, (subset) => quotePaymentTerms(subset, config, paymentCampaign, chequeAccess));
   const creditSplit = split && { ...split, plans: finishPlans(split.plans, quote.audience) };
   const savings = clubSavings(paymentLines);
   return {

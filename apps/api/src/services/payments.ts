@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, or } from 'drizzle-orm';
 import { db, type Db } from '../db/client.js';
 import { payments } from '../db/schema.js';
 
@@ -26,7 +26,9 @@ export async function upsertOrderPayment(
   const [existing] = await tx
     .select({ id: payments.id })
     .from(payments)
-    .where(eq(payments.orderId, orderId))
+    // The cash part and fee of a cheque-plan order are a payment of their own.
+    .where(and(eq(payments.orderId, orderId), or(isNull(payments.note), ne(payments.note, 'cheque_plan_upfront'))))
+    .orderBy(asc(payments.id))
     .limit(1);
 
   const status = paymentTxStatus(paymentStatus);

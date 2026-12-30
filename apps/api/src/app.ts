@@ -63,6 +63,7 @@ import crmRoutes from './routes/crm.js';
 import creditRoutes from './routes/credit.js';
 import { adminInstallmentScheduleRoutes } from './routes/admin/installment-schedules.js';
 import adminCreditRoutes from './routes/admin/credit.js';
+import adminChequePlanRoutes from './routes/admin/cheque-plan.js';
 import telegramRoutes from './routes/telegram.js';
 import customerTelegramRoutes from './routes/customer-telegram.js';
 import discountRoutes from './routes/discounts.js';
@@ -236,6 +237,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await api.register(crmRoutes); // <-- CRM integration routes
         await api.register(creditRoutes);
         await api.register(adminCreditRoutes);
+        await api.register(adminChequePlanRoutes);
         await api.register(adminInstallmentScheduleRoutes);
         await api.register(funnelRoutes);
         await api.register(adminFunnelRoutes);

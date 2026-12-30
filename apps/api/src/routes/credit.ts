@@ -1,4 +1,5 @@
 import {
+  type ChequePlanDashboardDTO,
   creditChequeWriteSchema,
   creditApplicationWriteSchema,
   installmentReceiptWriteSchema,
@@ -17,6 +18,9 @@ import { buildInstallmentOrderDTO, resolveInstallmentDueDate, toInstallmentRecei
 import { claimPrivateFile } from '../services/private-files.js';
 import { latestCreditApplication, storeCreditReport, submitCreditApplication, toCreditApplicationDTO } from '../services/credit-applications.js';
 import { creditStanding } from '../services/credit-standing.js';
+import { customerChequePlanOrders } from '../services/cheque-plan.js';
+import { getChequePlanConfig } from '../services/cheque-plan-config.js';
+import { chequePlanRefusal, chequePlanStanding } from '../services/cheque-plan-state.js';
 
 const routes: FastifyPluginAsync = async (app) => {
   // Uploading an official ICS24 report always creates a new snapshot. Previous
@@ -203,6 +207,7 @@ const routes: FastifyPluginAsync = async (app) => {
       updatedAt: c.updatedAt.toISOString(),
     }));
 
+    const chequePlanOrderList = await customerChequePlanOrders(user.id);
     const chequeOrders = customerOrders.flatMap((order) => {
       const plan = order.paymentPlan;
       if (order.status === 'cancelled' || plan?.kind !== 'cheque') return [];
@@ -221,14 +226,17 @@ const routes: FastifyPluginAsync = async (app) => {
       const nextInstallment = schedule.find((item) => !item.registered) ?? null;
       const submissionDeadline = firstChequeSubmissionDeadline(order.createdAt);
       const firstChequeExpired = registeredCount === 0 && Date.now() > submissionDeadline.getTime();
+      // On the phone cheque plan the cash part and fee are paid before the cheque.
+      const upfrontUnpaid = chequePlanOrderList.some((item) => item.orderId === order.id && !item.readiness.upfrontPaid);
       return [{
         orderId: order.id,
         orderCode: order.orderCode,
         createdAt: order.createdAt.toISOString(),
         submissionDeadline: submissionDeadline.toISOString(),
-        canSubmitNextCheque: Boolean(nextInstallment) && !firstChequeExpired,
+        canSubmitNextCheque: Boolean(nextInstallment) && !firstChequeExpired && !upfrontUnpaid,
         blockedReason: firstChequeExpired
           ? 'مهلت پنج‌روزه ثبت چک اول این سفارش پایان یافته است.'
+          : upfrontUnpaid ? 'اول هزینهٔ خدمات و مبلغ نقدی این سفارش را بپردازید.'
           : nextInstallment ? null : 'همه چک‌های این سفارش ثبت شده‌اند.',
         schedule,
         nextInstallment,
@@ -261,9 +269,19 @@ const routes: FastifyPluginAsync = async (app) => {
       });
     });
 
+    const [planConfig, planStanding] = await Promise.all([getChequePlanConfig(), chequePlanStanding(db, user.id)]);
+    const chequePlan: ChequePlanDashboardDTO = {
+      enabled: planConfig.enabled,
+      limit: planStanding.access?.limit ?? 0,
+      days: planStanding.access?.days ?? planConfig.defaultDays,
+      refusal: chequePlanRefusal(planStanding),
+      orders: chequePlanOrderList,
+    };
+
     return reply.send({
       ok: true,
       application: applicationDTO,
+      chequePlan,
       totalCreditLimit,
       usedCredit,
       remainingCredit,

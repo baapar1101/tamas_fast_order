@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react';
 import type { OrderDTO } from '@tamas/shared';
 import { useToast } from '../components/Toast';
 import { api } from '../lib/api';
+import { ChequePlanActions } from './ChequePlanActions';
 
 const PAYMENT_STATUS: Record<OrderDTO['paymentStatus'], { label: string; tone: string }> = {
   paid: { label: 'تسویه‌شده', tone: 'success' },
@@ -41,6 +42,11 @@ function acceptsPaymentInfo(order: OrderDTO): 'receipt' | 'cheque' | null {
 }
 
 export function OrderPaymentActions({ order }: { order: OrderDTO }) {
+  // The phone cheque plan has its own steps: cash part and fee, then the cheque, then the contract.
+  return order.paymentPlan?.chequePlan ? <ChequePlanActions order={order} /> : <StandardPaymentActions order={order} />;
+}
+
+function StandardPaymentActions({ order }: { order: OrderDTO }) {
   const toast = useToast();
   const [paying, setPaying] = useState(false);
   const [formOpen, setFormOpen] = useState(false);

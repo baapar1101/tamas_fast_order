@@ -7,6 +7,8 @@ import { getPaymentHealthDashboard, toInstallmentReceiptDTO } from '../../servic
 import { toCreditReportSnapshotDTO } from '../../services/credit-reports.js';
 import { grantManualCredit, toCreditApplicationDTO } from '../../services/credit-applications.js';
 import { logAction } from '../../services/audit.js';
+import { applyChequePlanChequeStatus } from '../../services/cheque-plan.js';
+import { issueFirstPurchaseReward } from '../../services/discounts.js';
 
 export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requirePermission('manage_users'));
@@ -358,17 +360,26 @@ export const adminCreditRoutes: FastifyPluginAsync = async (app) => {
       .limit(1);
     if (!existing) throw notFound('چک یافت نشد.');
 
-    const [updated] = await db
-      .update(schema.creditCheques)
-      .set({
-        status: body.status,
-        notes: body.notes !== undefined ? body.notes : undefined,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.creditCheques.id, numericId))
-      .returning();
-
-    if (!updated) throw notFound('چک یافت نشد.');
+    const actorId = req.currentUser!.id;
+    const { updated, paidOrderId } = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(schema.creditCheques)
+        .set({
+          status: body.status,
+          notes: body.notes !== undefined ? body.notes : undefined,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.creditCheques.id, numericId))
+        .returning();
+      if (!updated) throw notFound('چک یافت نشد.');
+      // A phone cheque plan order: its ledger, credit lock and payment status follow the cheque.
+      const plan = updated.status !== existing.status
+        ? await applyChequePlanChequeStatus(tx, updated, actorId, body.notes)
+        : { paidOrderId: null };
+      return { updated, paidOrderId: plan.paidOrderId };
+    });
+    await logAction(actorId, 'cheque_status', 'credit_cheque', String(updated.id), { from: existing.status, to: updated.status, orderId: updated.orderId });
+    if (paidOrderId) void issueFirstPurchaseReward(paidOrderId).catch((err) => req.log.error({ err }, 'failed to issue first purchase reward'));
 
     if (updated.status !== existing.status) {
       const { sendTelegramNotification } = await import('../../services/telegram.js');

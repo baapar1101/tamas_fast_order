@@ -3,11 +3,13 @@ import {
   planChequeDueDate,
   firstChequeSubmissionDeadline,
   formatPersianDueDate,
+  normalizeSayadId,
   type CreditChequeWrite,
   type PaymentPlanQuote,
 } from '@tamas/shared';
 import { db, schema } from '../db/client.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { assertChequePlanReadyForCheque, attachChequePlanCheque } from './cheque-plan.js';
 import { claimPrivateFile } from './private-files.js';
 import { orderInSettlementGroup } from './settlement-groups.js';
 
@@ -37,6 +39,18 @@ export async function registerOrderCheque(userId: number, input: RegisterChequeI
     if (!order) throw notFound('سفارش انتخاب‌شده پیدا نشد.');
     if (order.paymentPlan?.kind !== 'cheque') throw badRequest('این سفارش برنامه پرداخت چکی ندارد.');
     if (await orderInSettlementGroup(tx, order.id)) throw badRequest('این فاکتور در سبد رزرو تسویهٔ تجمیعی است؛ پرداخت و چک آن از «سبد رزروهای من» انجام می‌شود.');
+
+    const phonePlan = Boolean(order.paymentPlan.chequePlan);
+    if (phonePlan) {
+      const sayadId = normalizeSayadId(input.chequeNumber);
+      if (!sayadId) throw badRequest('شناسهٔ صیاد چک دیجیتال باید ۱۶ رقم باشد.');
+      input = { ...input, chequeNumber: sayadId };
+      if (order.status === 'cancelled') throw badRequest('این سفارش لغو شده است.');
+      await assertChequePlanReadyForCheque(tx, order.id);
+      const [used] = await tx.select({ id: schema.creditCheques.id }).from(schema.creditCheques)
+        .where(eq(schema.creditCheques.chequeNumber, sayadId)).limit(1);
+      if (used) throw badRequest('این شناسهٔ صیاد قبلاً برای چک دیگری ثبت شده است.');
+    }
 
     const existing = await tx
       .select({ id: schema.creditCheques.id, chequeNumber: schema.creditCheques.chequeNumber })
@@ -83,7 +97,7 @@ export async function registerOrderCheque(userId: number, input: RegisterChequeI
       .returning();
 
     if (!inserted) throw badRequest('خطا در ثبت چک.');
-    // A registered cheque is a payment step: the invoice no longer expires.
+    if (phonePlan) await attachChequePlanCheque(tx, order.id, inserted);
     return { cheque: inserted, order, installment: next };
   });
 }

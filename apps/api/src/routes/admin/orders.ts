@@ -10,6 +10,7 @@ import { badRequest, notFound } from '../../lib/errors.js';
 import { offsetOf } from '../../lib/pagination.js';
 import { editOrderAsAdmin, orderClubBenefits, replaceOrderItems, toOrderDTO } from '../../services/orders.js';
 import { quoteCartPaymentTerms } from '../../services/cart-quote.js';
+import { assertChequePlanPaymentStatus, orderLedgerAmount } from '../../services/cheque-plan-state.js';
 import { transitionOrderStatus, transitionOrdersStatus } from '../../services/order-inventory.js';
 import { upsertOrderPayment } from '../../services/payments.js';
 import { logAction } from '../../services/audit.js';
@@ -203,10 +204,12 @@ const routes: FastifyPluginAsync = async (app) => {
     if (!order) throw notFound('سفارش پیدا نشد.');
 
     const config = await getPaymentRoutingConfig();
-    if (!config.enabled || order.total <= config.thresholdAmount) {
+    // On the phone cheque plan the customer pays only the cash part and the fee now.
+    const dueNow = order.paymentPlan?.chequePlan ? order.paymentPlan.upfrontAmount ?? 0 : order.total;
+    if (!config.enabled || dueNow <= config.thresholdAmount) {
       throw badRequest('این سفارش مشمول مسیریابی مبالغ بالا نیست.');
     }
-    const account = selectPaymentAccount(order.id, order.total, config);
+    const account = selectPaymentAccount(order.id, dueNow, config);
     if (!account) {
       throw badRequest('حساب فعال متناسب با مبلغ سفارش پیدا نشد؛ ابتدا در تنظیمات مالی یک حساب و بازه مبلغ معتبر تعریف کنید.');
     }
@@ -340,6 +343,7 @@ const routes: FastifyPluginAsync = async (app) => {
     const id = Number((req.params as { id: string }).id);
     const body = orderPatchSchema.parse(req.body);
     
+    await assertChequePlanPaymentStatus(id, body.paymentStatus);
     // Check old status if we are updating it to avoid duplicate SMS
     let oldStatus: string | undefined;
     let oldPaymentStatus: string | undefined;
@@ -366,7 +370,7 @@ const routes: FastifyPluginAsync = async (app) => {
     if (!updated) throw notFound('سفارش پیدا نشد.');
 
     if (body.paymentStatus) {
-      await upsertOrderPayment(db, id, updated.userId ?? null, updated.total, body.paymentStatus);
+      await upsertOrderPayment(db, id, updated.userId ?? null, orderLedgerAmount(updated.paymentPlan, updated.total), body.paymentStatus);
     }
     
     if (updated.phone) {

@@ -4,9 +4,11 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -1481,6 +1483,73 @@ export const settlementBans = pgTable('settlement_bans', {
   liftedBy: integer('lifted_by').references(() => users.id, { onDelete: 'set null' }),
   liftReason: text('lift_reason'),
 });
+
+/* ------------------------------------------------------------------ *
+ * Tamas Pay phone cheque plan (Samsung/Xiaomi, one cheque of 10–20 days)
+ * ------------------------------------------------------------------ */
+
+/** A customer's cheque limit and term, set by staff; apart from the general credit limit. */
+export const chequePlanProfiles = pgTable('cheque_plan_profiles', {
+  userId: integer('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  creditLimit: bigint('credit_limit', { mode: 'number' }).notNull().default(0),
+  allowedDays: integer('allowed_days').notNull().default(10),
+  blocked: boolean('blocked').notNull().default(false),
+  note: text('note'),
+  updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One order on the plan: its frozen terms, and how far payment, cheque, contract and bank assignment have come. */
+export const chequePlanOrders = pgTable('cheque_plan_orders', {
+  orderId: integer('order_id').primaryKey().references(() => orders.id, { onDelete: 'restrict' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  principal: bigint('principal', { mode: 'number' }).notNull(),
+  cashExcess: bigint('cash_excess', { mode: 'number' }).notNull(),
+  feePercentDaily: numeric('fee_percent_daily', { precision: 6, scale: 4, mode: 'number' }).notNull(),
+  feeDays: integer('fee_days').notNull(),
+  feeAmount: bigint('fee_amount', { mode: 'number' }).notNull(),
+  issueDate: date('issue_date').notNull(),
+  dueDate: date('due_date').notNull(),
+  upfrontPaidAt: timestamp('upfront_paid_at', { withTimezone: true }),
+  upfrontPaymentId: integer('upfront_payment_id').references(() => payments.id, { onDelete: 'set null' }),
+  upfrontMethod: varchar('upfront_method', { length: 20 }),
+  upfrontReference: varchar('upfront_reference', { length: 200 }),
+  chequeId: integer('cheque_id').references(() => creditCheques.id, { onDelete: 'set null' }),
+  chequeVerifiedAt: timestamp('cheque_verified_at', { withTimezone: true }),
+  contractVersion: varchar('contract_version', { length: 20 }).notNull(),
+  contractText: jsonb('contract_text').$type<string[]>().notNull(),
+  contractSignedAt: timestamp('contract_signed_at', { withTimezone: true }),
+  signatureEvidence: text('signature_evidence'),
+  assignedAt: timestamp('assigned_at', { withTimezone: true }),
+  assignedBank: varchar('assigned_bank', { length: 120 }),
+  netFunded: bigint('net_funded', { mode: 'number' }),
+  fundingPercentAnnual: numeric('funding_percent_annual', { precision: 6, scale: 3, mode: 'number' }),
+  /** The credit is free again: the cheque cleared or was handed back, or the order was cancelled without one. */
+  releasedAt: timestamp('released_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('cheque_plan_orders_one_open_per_user').on(t.userId).where(sql`released_at IS NULL`),
+  index('cheque_plan_orders_paid_idx').on(t.upfrontPaidAt),
+]);
+
+/** What happened to an order's money, append-only: milestones and the actual costs, each with its document. */
+export const chequePlanEntries = pgTable('cheque_plan_entries', {
+  id: serial('id').primaryKey(),
+  /** Null for a cost of the plan as a whole. */
+  orderId: integer('order_id').references(() => chequePlanOrders.orderId, { onDelete: 'restrict' }),
+  kind: varchar('kind', { length: 24 }).notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull().default(0),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  document: text('document'),
+  note: text('note'),
+  actorId: integer('actor_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('cheque_plan_entries_order_idx').on(t.orderId, t.occurredAt),
+  index('cheque_plan_entries_kind_idx').on(t.kind, t.occurredAt),
+]);
 
 /** Incoming SMS pulled from the provider inbox; the provider id is kept as text and is unique per provider. */
 export const smsInboxMessages = pgTable('sms_inbox_messages', {

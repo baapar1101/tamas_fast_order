@@ -1,6 +1,7 @@
 import type { LoyaltyOrderDTO, LoyaltyProductPrice } from './loyalty.js';
 import type { ChequeStatus, CreditStatus, InstallmentReceiptStatus, OrderStatus, UploadKind, Warehouse } from './schemas.js';
 import type { PaymentPlanQuote } from './payment-terms.js';
+import type { ChequePlanReadiness } from './tamas-pay-cheque-plan.js';
 
 export interface ApiError {
   ok: false;
@@ -552,6 +553,70 @@ export interface CreditDashboardDTO {
   creditReports: CreditReportSnapshotDTO[];
   currentCreditReport: CreditReportSnapshotDTO | null;
   creditReportRequired: boolean;
+  /** The phone cheque plan: this customer's limit and term, and their orders on it. */
+  chequePlan?: ChequePlanDashboardDTO;
+}
+
+export interface ChequePlanOrderDTO {
+  orderId: number;
+  orderCode: string;
+  orderStatus: OrderStatus;
+  createdAt: string;
+  total: number;
+  principal: number;
+  cashExcess: number;
+  fee: number;
+  feePercentDaily: number;
+  days: number;
+  /** Cash part plus fee, paid with the order. */
+  upfront: number;
+  issueDate: string;
+  dueDate: string;
+  dueLabel: string;
+  readiness: ChequePlanReadiness;
+  /** What the order still needs before it is final. */
+  missing: string[];
+  cheque: { id: number; number: string; bank: string; holder: string; status: ChequeStatus; imageUrl: string | null } | null;
+  contract: { version: string; lines: string[]; signedAt: string | null };
+  released: boolean;
+}
+
+export interface ChequePlanDashboardDTO {
+  enabled: boolean;
+  limit: number;
+  days: number;
+  /** Why the customer cannot place a new order on the plan now, or null. */
+  refusal: string | null;
+  orders: ChequePlanOrderDTO[];
+}
+
+/** The staff view of the same order. */
+export interface AdminChequePlanOrderDTO extends ChequePlanOrderDTO {
+  customerName: string;
+  storeName: string | null;
+  phone: string;
+  paymentStatus: OrderDTO['paymentStatus'];
+  signatureEvidence: string | null;
+  upfrontPaidAt: string | null;
+  upfrontMethod: string | null;
+  upfrontReference: string | null;
+  assignment: { at: string; bank: string | null; netFunded: number | null } | null;
+  estimatedBankCost: number;
+  lateDays: number;
+  estimatedLateCharge: number | null;
+  entries: Array<{ id: number; kind: string; amount: number; occurredAt: string; document: string | null; note: string | null }>;
+  issues: string[];
+}
+
+export interface AdminChequePlanCustomerDTO {
+  userId: number;
+  name: string;
+  phone: string;
+  storeName: string | null;
+  creditApproved: boolean;
+  profile: { creditLimit: number; allowedDays: number; blocked: boolean; note: string | null } | null;
+  used: number;
+  openOrderCode: string | null;
 }
 
 export type PaymentHealthClassification = 'good' | 'attention' | 'bad';

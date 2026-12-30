@@ -13,6 +13,7 @@ import {
   Receipt,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Store,
   UserRound,
   Wallet,
@@ -23,23 +24,26 @@ import { cn } from '@web/components/ui/cn';
 import { useInjectedStyles } from '@web/components/ui/useInjectedStyles';
 // The shop home page's own motion and pointer effects, so both landings feel the same.
 import { FlipWords, GlowCard, Marquee, Reveal, SpotCard, TiltFrame } from '@web/storefront/landing/effects';
+import { chequePlanFee, formatMoney, formatNumber, type ChequePlanPublic } from '@tamas/shared';
+import { millionFa, percentFa, useChequePlan } from '../lib/chequePlan';
 import { shopLink, useSites } from '../lib/sites';
 import landingCss from '../landing.css?inline';
 
 // Every claim below matches how the system works today (see apps/api/src/services).
-const SERVICES: Array<{ icon: LucideIcon; title: string; text: string }> = [
+const SERVICES: Array<{ icon: LucideIcon; title: string; text: string; phonePlan?: boolean }> = [
   { icon: Wallet, title: 'کیف پول', text: 'موجودی را از درگاه بانکی شارژ کنید و سفارش‌ها را در یک لحظه بپردازید. اگر سفارشی لغو شود، مبلغش خودکار به کیف پول برمی‌گردد.' },
-  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'سفارش‌های عمده را با چک صیادی تا شش ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
-  { icon: CalendarClock, title: 'سررسید هفتگی بدون چک', text: 'بدون نیاز به چک، مبلغ خرید را در سررسیدهای هفتگی تا ۱۶ هفته بپردازید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
+  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'لوازم جانبی را با چک صیادی تا شش ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
+  { icon: CalendarClock, title: 'سررسید هفتگی بدون چک', text: 'مبلغ خرید لوازم جانبی را بدون چک، در سررسیدهای هفتگی تا ۱۶ هفته بپردازید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
+  { icon: Smartphone, title: 'چک دیجیتال گوشی', text: 'گوشی سامسونگ و شیائومی را با یک چک دیجیتال ۱۰ تا ۲۰ روزه بخرید. مبلغ چک فقط اصل کالاست و هزینهٔ خدمات جدا و شفاف پرداخت می‌شود.', phonePlan: true },
   { icon: Receipt, title: 'اقساط و رسیدها', text: 'سررسید اقساط را ببینید، رسید پرداخت را بارگذاری کنید و وضعیت بررسی هر قسط را دنبال کنید.' },
-  { icon: CreditCard, title: 'پرداخت سفارش‌ها', text: 'روش پرداخت سفارش‌های تماس مارکت را این‌جا انتخاب کنید: کیف پول، درگاه بانکی، چکی یا اعتباری.' },
   { icon: ChartLine, title: 'گزارش اعتبارسنجی', text: 'گزارش رسمی ICS24 را بارگذاری کنید. اطلاعاتش خودکار خوانده می‌شود و تا دو ماه برای پرونده‌تان معتبر است.' },
 ];
 
-/** The two headline credit offers, shown as a banner in the hero. */
-const OFFERS: Array<{ icon: LucideIcon; title: string; text: string }> = [
-  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'با چک صیادی، سررسید تا شش ماه' },
-  { icon: CalendarClock, title: 'سررسید هفتگی تا ۱۶ هفته', text: 'بدون چک، پرداخت هفته به هفته' },
+/** The headline credit offers, shown as a banner in the hero. */
+const OFFERS: Array<{ icon: LucideIcon; title: string; text: string; phonePlan?: boolean }> = [
+  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'لوازم جانبی، با چک صیادی' },
+  { icon: CalendarClock, title: 'سررسید هفتگی تا ۱۶ هفته', text: 'لوازم جانبی، بدون چک' },
+  { icon: Smartphone, title: 'چک دیجیتال گوشی', text: 'سامسونگ و شیائومی، ۱۰ تا ۲۰ روزه', phonePlan: true },
 ];
 
 const PAYMENT_METHODS = ['کیف پول تماس پی', 'درگاه بانکی', 'خرید چکی تا ۶ ماه', 'سررسید هفتگی بدون چک تا ۱۶ هفته', 'اعتبار هفتگی', 'پرداخت اقساط', 'شارژ آنلاین کیف پول'];
@@ -54,7 +58,7 @@ const CREDIT_STEPS = [
   { title: 'ورود با حساب تماس مارکت', text: 'حساب جدا لازم نیست؛ با همان شمارهٔ موبایل و حساب فروشگاه وارد می‌شوید.' },
   { title: 'تشکیل پروندهٔ اعتباری', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی ICS24 را بارگذاری کنید.' },
   { title: 'بررسی واحد مالی', text: 'کارشناسان تماس مارکت پرونده را بررسی می‌کنند و وضعیت آن را همین‌جا می‌بینید.' },
-  { title: 'خرید با اعتبار', text: 'پس از تأیید، هنگام خرید روش چکی یا اعتباری برایتان فعال می‌شود.' },
+  { title: 'خرید با اعتبار', text: 'پس از تأیید، سقف و روش‌های مجاز شما مشخص و هنگام خرید فعال می‌شود.' },
 ];
 
 const SECURITY: Array<{ icon: LucideIcon; title: string; text: string }> = [
@@ -63,12 +67,12 @@ const SECURITY: Array<{ icon: LucideIcon; title: string; text: string }> = [
   { icon: Landmark, title: 'پرداخت از درگاه بانکی', text: 'شارژ کیف پول و پرداخت آنلاین سفارش‌ها از درگاه پرداخت بانکی انجام می‌شود.' },
 ];
 
-const FAQ = [
+const FAQ: Array<{ q: string; a: string }> = [
   { q: 'تماس پی چیست؟', a: 'سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت است: کیف پول، پروندهٔ اعتباری، چک‌ها، اقساط و پرداخت سفارش‌های فروشگاه در یک‌جا.' },
   { q: 'برای استفاده باید حساب جدیدی بسازم؟', a: 'خیر. حساب شما همان حساب تماس مارکت است. از فروشگاه با یک کلیک وارد تماس پی می‌شوید، یا مستقیم با شمارهٔ موبایل و کد پیامکی وارد شوید.' },
   { q: 'برای خرید چکی یا اعتباری چه مدارکی لازم است؟', a: 'اطلاعات هویتی و کسب‌وکار، تصویر کارت ملی و جواز کسب یا اجاره‌نامه، و گزارش اعتبارسنجی ICS24 به‌صورت فایل PDF. واحد مالی ممکن است مدارک تکمیلی هم بخواهد.' },
   { q: 'گزارش اعتبارسنجی تا کی معتبر است؟', a: 'هر گزارش ICS24 تا دو ماه پس از بارگذاری معتبر است. پس از آن برای درخواست یا تمدید اعتبار باید گزارش تازه بارگذاری کنید.' },
-  { q: 'خرید چکی و سررسید هفتگی تا چه مدتی است؟', a: 'خرید چکی تا ۶ ماه و سررسید هفتگی بدون چک تا ۱۶ هفته، برای مشتریانی که پروندهٔ اعتباری‌شان تأیید شده است. شرایط دقیق هر سفارش پیش از پرداخت نمایش داده می‌شود.' },
+  { q: 'خرید چکی و سررسید هفتگی تا چه مدتی است؟', a: 'خرید لوازم جانبی با چک تا ۶ ماه و با سررسید هفتگی بدون چک تا ۱۶ هفته، برای مشتریانی که پروندهٔ اعتباری‌شان تأیید شده است. شرایط دقیق هر سفارش پیش از پرداخت نمایش داده می‌شود.' },
   { q: 'اعتبار هفتگی چطور تسویه می‌شود؟', a: 'خریدهای اعتباری هفتگی، پس از تأیید واحد مالی، هر پنجشنبه تسویه می‌شوند.' },
   { q: 'اگر سفارشی که با کیف پول پرداخت کرده‌ام لغو شود چه می‌شود؟', a: 'مبلغ سفارش لغوشده خودکار به موجودی کیف پول شما برمی‌گردد.' },
   { q: 'اطلاعات و مدارک من کجا نگهداری می‌شود؟', a: 'مدارک و گزارش‌های اعتباری به‌صورت محرمانه ذخیره می‌شوند و فقط خود شما و کارشناسان مجاز تماس مارکت به آن‌ها دسترسی دارند.' },
@@ -78,10 +82,22 @@ const ROTATING_WORDS = ['خرید چکی', 'سررسید هفتگی', 'کیف پ
 
 const ANCHORS = [
   { id: 'services', label: 'خدمات' },
+  { id: 'plans', label: 'طرح‌ها و شرایط' },
   { id: 'checkout', label: 'پرداخت سفارش' },
   { id: 'credit', label: 'خرید اعتباری' },
   { id: 'faq', label: 'سؤالات رایج' },
 ];
+
+/** Questions about the phone cheque plan, answered for its state today. */
+function phonePlanFaq(plan: ChequePlanPublic): Array<{ q: string; a: string }> {
+  return [
+    { q: 'گوشی موبایل را چطور با چک بخرم؟', a: `${plan.enabled ? '' : 'این طرح به‌زودی فعال می‌شود. '}فقط گوشی سامسونگ و شیائومیِ مشمول طرح، با یک چک دیجیتال ${formatNumber(plan.defaultDays)} روزه که برای خوش‌حساب‌ها تا ${formatNumber(plan.maxDays)} روز بیشتر می‌شود. سقف چک هر مشتری حداکثر ${millionFa(plan.maxLimit)} است و جدا تعیین می‌شود.` },
+    { q: 'هزینهٔ خدمات تماس پی در طرح گوشی چقدر است؟', a: `${plan.enabled ? '' : 'در برنامهٔ فعلی، '}${percentFa(plan.dailyFeePercent)} مبلغ چک برای هر روز. این هزینه هنگام سفارش و جدا از چک پرداخت می‌شود و روی بخش نقدی فاکتور حساب نمی‌شود.${plan.enabled ? '' : ' نرخ قطعی پیش از شروع طرح اعلام می‌شود.'}` },
+    { q: 'اگر فاکتور گوشی از سقف چک من بیشتر باشد؟', a: 'تا سقف شما با چک و بقیه هم‌زمان با سفارش نقدی پرداخت می‌شود. تا وصول این چک، خرید چکی تازه در این طرح ممکن نیست.' },
+  ];
+}
+
+const SoonBadge = () => <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-600 ring-1 ring-amber-500/40 in-data-[theme=dark]:text-amber-300">به‌زودی</span>;
 
 /** The shop's "خرید عمده" button: a light running around its border. */
 function PrimaryButton({ to, label, size = 'md', className }: { to: string; label: string; size?: 'md' | 'lg'; className?: string }) {
@@ -194,7 +210,7 @@ function Showcase() {
   );
 }
 
-function Hero() {
+function Hero({ plan }: { plan: ChequePlanPublic }) {
   return (
     <section data-theme="dark" className="tg-store pay-lp-hero relative overflow-hidden pb-16 pt-28 md:pb-28 md:pt-36">
       <div className="lp-grid pointer-events-none absolute inset-0" />
@@ -214,17 +230,17 @@ function Hero() {
             <br className="hidden md:block" /> با اعتبار و آرامش
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-slate-300 md:text-lg">
-            خرید چکی تا ۶ ماه، سررسید هفتگی بدون چک تا ۱۶ هفته، کیف پول و اقساط همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
+            خرید چکی تا ۶ ماه، سررسید هفتگی بدون چک تا ۱۶ هفته، چک دیجیتال گوشی و کیف پول همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
           </p>
 
-          <ul className="mx-auto mt-8 grid max-w-2xl gap-3 sm:grid-cols-2" aria-label="شرایط خرید اعتباری">
+          <ul className="mx-auto mt-8 grid max-w-4xl gap-3 md:grid-cols-3" aria-label="شرایط خرید اعتباری">
             {OFFERS.map((offer) => (
               <li key={offer.title} className="relative flex items-center gap-4 overflow-hidden rounded-2xl border border-pay-teal/30 bg-[linear-gradient(135deg,rgba(19,166,160,.22),rgba(20,43,79,.55))] px-5 py-4 text-start shadow-[0_20px_50px_-24px_rgba(19,166,160,.7)]">
                 <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-pay-teal/25 text-pay-mint ring-1 ring-pay-teal/40">
                   <offer.icon className="size-6" />
                 </span>
                 <span>
-                  <span className="block whitespace-nowrap text-base font-black text-white md:text-lg">{offer.title}</span>
+                  <span className="flex flex-wrap items-center gap-2 text-base font-black text-white">{offer.title}{offer.phonePlan && !plan.enabled && <SoonBadge />}</span>
                   <span className="block text-sm text-pay-mist">{offer.text}</span>
                 </span>
               </li>
@@ -259,7 +275,7 @@ function Hero() {
   );
 }
 
-function ServicesSection() {
+function ServicesSection({ plan }: { plan: ChequePlanPublic }) {
   return (
     <section id="services" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
       <Reveal><SectionHeading title="هر آن‌چه برای پرداخت و اعتبار خرید لازم دارید" subtitle="از شارژ کیف پول تا مدیریت چک‌ها و اقساط، بدون رفت‌وآمد و تماس تلفنی." /></Reveal>
@@ -268,12 +284,69 @@ function ServicesSection() {
           <Reveal key={item.title} delay={index * 0.06} className="h-full">
             <SpotCard className="h-full overflow-hidden rounded-2xl border border-base-100 bg-card-background-50 p-6 transition hover:border-primary-400">
               <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-pay-teal text-white shadow-lg shadow-primary-500/25"><item.icon className="size-6" /></span>
-              <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
+              <h3 className="mt-5 flex flex-wrap items-center gap-2 text-lg font-black text-title-50">{item.title}{item.phonePlan && !plan.enabled && <SoonBadge />}</h3>
               <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
             </SpotCard>
           </Reveal>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** The two credit plans side by side, so their rules are never mixed up. */
+function PlansSection({ plan }: { plan: ChequePlanPublic }) {
+  const principal = 200_000_000;
+  const fee = chequePlanFee(principal, plan.dailyFeePercent, plan.defaultDays);
+  const accessory = [
+    'خرید با چک صیادی، سررسید تا ۶ ماه',
+    'سررسید هفتگی بدون چک، تا ۱۶ هفته',
+    'از اعتبار عمومی تماس پی شما استفاده می‌کند',
+    'مبلغ و تاریخ هر سررسید پیش از ثبت سفارش مشخص است',
+  ];
+  const phone = [
+    'فقط گوشی سامسونگ و شیائومیِ مشمول طرح',
+    `یک چک دیجیتال، شروع از ${formatNumber(plan.defaultDays)} روز و حداکثر ${formatNumber(plan.maxDays)} روز`,
+    `سقف چک جدا برای هر مشتری، حداکثر ${millionFa(plan.maxLimit)}`,
+    `هزینهٔ خدمات${plan.enabled ? '' : ' (برنامهٔ فعلی)'}: روزانه ${percentFa(plan.dailyFeePercent)} مبلغ چک، جدا از چک`,
+    'خرید چکی بعدی پس از وصول چک قبلی',
+  ];
+  const example: Array<[string, string]> = [
+    ['مبلغ چک دیجیتال', formatMoney(principal)],
+    ['مازاد بر سقف، نقدی', formatMoney(50_000_000)],
+    [`هزینهٔ خدمات ${formatNumber(plan.defaultDays)} روز`, formatMoney(fee)],
+    ['پرداخت هنگام سفارش', formatMoney(50_000_000 + fee)],
+  ];
+  const card = 'h-full rounded-2xl border border-base-100 bg-card-background-50 p-6 md:p-8';
+  const list = (items: string[]) => (
+    <ul className="mt-5 grid gap-3">
+      {items.map((item) => <li key={item} className="flex gap-3 text-sm leading-7 text-text-100"><CircleCheck className="mt-1 size-5 shrink-0 text-primary-500" /> {item}</li>)}
+    </ul>
+  );
+  return (
+    <section id="plans" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
+      <Reveal><SectionHeading title="دو طرح جدا، با شرایط روشن" subtitle="شرایط لوازم جانبی و گوشی موبایل با هم فرق دارد؛ هر کدام سقف و قاعدهٔ خودش را دارد." /></Reveal>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Reveal className="h-full">
+          <div className={card}>
+            <h3 className="flex items-center gap-3 text-xl font-black text-title-50"><FileText className="size-6 text-primary-500" /> لوازم جانبی</h3>
+            {list(accessory)}
+          </div>
+        </Reveal>
+        <Reveal delay={0.08} className="h-full">
+          <div className={card}>
+            <h3 className="flex flex-wrap items-center gap-3 text-xl font-black text-title-50"><Smartphone className="size-6 text-primary-500" /> گوشی موبایل با چک دیجیتال {!plan.enabled && <SoonBadge />}</h3>
+            {list(phone)}
+            <div className="mt-6 rounded-xl bg-background-soft-50 p-4">
+              <p className="text-sm font-bold text-title-50">مثال: فاکتور ۲۵۰ میلیون تومانی با سقف چک ۲۰۰ میلیون</p>
+              <dl className="mt-3 grid gap-2 text-sm">
+                {example.map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-x-4"><dt className="text-text-100">{label}</dt><dd className="font-bold text-title-50">{value}</dd></div>)}
+              </dl>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+      <Reveal className="mt-6"><Link to="/terms" className="inline-flex items-center gap-2 font-bold text-primary-500">متن کامل قوانین تماس پی <ArrowLeft className="size-4" /></Link></Reveal>
     </section>
   );
 }
@@ -363,12 +436,13 @@ function SecuritySection() {
   );
 }
 
-function FaqSection() {
+function FaqSection({ plan }: { plan: ChequePlanPublic }) {
+  const items = [...FAQ.slice(0, 5), ...phonePlanFaq(plan), ...FAQ.slice(5)];
   return (
     <section id="faq" className="mx-auto max-w-4xl scroll-mt-24 px-4 py-14">
       <Reveal><SectionHeading title="سؤالات رایج" /></Reveal>
       <div className="grid gap-3">
-        {FAQ.map((item, index) => (
+        {items.map((item, index) => (
           <Reveal key={item.q} delay={index * 0.04}>
             <details className="group rounded-2xl border border-base-100 bg-card-background-50 transition open:border-primary-400">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-black text-title-50 [&::-webkit-details-marker]:hidden">
@@ -416,7 +490,7 @@ function Footer({ shop }: { shop: string }) {
         </div>
         <nav className="flex flex-wrap gap-5 text-sm font-bold" aria-label="پیوندهای پایین صفحه">
           <a href={shopLink(shop, '/')} className="text-slate-200 transition hover:text-pay-mint">فروشگاه تماس مارکت</a>
-          <a href={shopLink(shop, '/terms')} className="text-slate-200 transition hover:text-pay-mint">قوانین و مقررات</a>
+          <Link to="/terms" className="text-slate-200 transition hover:text-pay-mint">قوانین و مقررات</Link>
           <Link to="/login" className="text-slate-200 transition hover:text-pay-mint">ورود به تماس پی</Link>
         </nav>
       </div>
@@ -436,18 +510,20 @@ function Page({ children }: { children: ReactNode }) {
 export function LandingPage() {
   const ready = useInjectedStyles('pay-landing', landingCss);
   const { shop } = useSites();
+  const plan = useChequePlan();
   if (!ready) return null;
   return (
     <Page>
       <Header shop={shop} />
       <main>
-        <Hero />
-        <ServicesSection />
+        <Hero plan={plan} />
+        <ServicesSection plan={plan} />
+        <PlansSection plan={plan} />
         <MethodsMarquee />
         <CheckoutSection />
         <CreditStepsSection />
         <SecuritySection />
-        <FaqSection />
+        <FaqSection plan={plan} />
         <CtaSection shop={shop} />
       </main>
       <Footer shop={shop} />

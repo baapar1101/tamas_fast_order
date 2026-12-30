@@ -1,0 +1,13 @@
+.cplan { display: grid; gap: var(--ds-space-3); width: 100%; }
+.cplan__rows { display: grid; gap: var(--ds-space-2); margin: 0; }
+.cplan__rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--ds-space-3); font-size: var(--ds-text-sm); }
+.cplan__rows dt { color: var(--muted); }
+.cplan__rows dd { margin: 0; font-weight: 700; }
+.cplan__steps { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin: 0; padding: 0; list-style: none; }
+.cplan__steps li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: var(--ds-text-xs, 12px); }
+.cplan__steps li.is-done { border-color: var(--success); color: var(--success); }
+.cplan__actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+.cplan__form { display: grid; gap: var(--ds-space-2); padding: var(--ds-space-3); border: 1px solid var(--border); border-radius: 12px; }
+.cplan__contract { margin: 0; padding-inline-start: 1.4em; line-height: 2; font-size: var(--ds-text-sm); }
+.cplan__contract li { margin-bottom: 6px; }
+.cplan__note { margin: 0; color: var(--muted); font-size: var(--ds-text-sm); line-height: 1.8; }

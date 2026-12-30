@@ -858,3 +858,10 @@ body {
   /* Keep the checkout's pinned total and order button above the tab bar. */
   .pay-checkout .co { --co-bar-offset: 60px; }
 }
+
+.pay-terms__nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.pay-terms__nav a { padding: 8px 14px; border-radius: var(--pay-radius-sm); background: var(--pay-teal-soft); color: var(--pay-teal-ink); font-weight: 700; font-size: 14px; }
+[data-theme='dark'] .pay-terms__nav a { color: var(--pay-teal); }
+.pay-terms__section { margin-bottom: 16px; scroll-margin-top: 90px; }
+.pay-terms__section h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
+.pay-terms__section ul { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 8px; line-height: 2; }

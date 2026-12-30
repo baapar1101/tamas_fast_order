@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from '@web/components/Icon';
 import { useAuth } from '@web/store/auth';
 import { shopLink, useSites } from '../lib/sites';
@@ -63,7 +63,7 @@ export function PayShell() {
         <img src="/brand/T-mark.svg" alt="" width={18} height={22} />
         <span>تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت</span>
         <span className="pay-footer__sep" aria-hidden="true">·</span>
-        <a href={shopLink(shop, '/terms')}>قوانین و مقررات</a>
+        <Link to="/terms">قوانین و مقررات</Link>
       </footer>
 
       {user && (

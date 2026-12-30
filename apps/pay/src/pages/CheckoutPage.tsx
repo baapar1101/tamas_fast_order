@@ -86,7 +86,7 @@ export function CheckoutPage() {
         <div>
           <span className="pay-eyebrow"><Icon name="shield" /> پرداخت امن تماس پی</span>
           <h1>پرداخت سفارش تماس مارکت</h1>
-          <p>روش پرداخت را انتخاب کنید: کیف پول، درگاه بانکی، خرید چکی یا اعتباری. مبلغ نهایی پیش از ثبت سفارش مشخص است.</p>
+          <p>روش پرداخت را انتخاب کنید. مبلغ هر روش، هزینهٔ خدمات و سررسیدها پیش از ثبت سفارش مشخص است. <Link to="/terms">قوانین تماس پی</Link></p>
         </div>
         <ol className="pay-steps" aria-label="مراحل خرید">
           <li className="is-done"><span><Icon name="check" /></span><b>سبد خرید</b></li>

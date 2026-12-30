@@ -49,6 +49,7 @@ const AccessGroupsPage = lazy(() => import('./pages/AccessGroupsPage').then((m) 
 const SmsPage = lazy(() => import('./pages/SmsPage').then((m) => ({ default: m.SmsPage })));
 const AppNotificationsPage = lazy(() => import('./pages/AppNotificationsPage').then((m) => ({ default: m.AppNotificationsPage })));
 const CrmChatPage = lazy(() => import('./pages/CrmChatPage').then((m) => ({ default: m.CrmChatPage })));
+const ChequePlanPage = lazy(() => import('./pages/ChequePlanPage').then((m) => ({ default: m.ChequePlanPage })));
 const CreditApplicationsPage = lazy(() => import('./pages/CreditApplicationsPage').then((m) => ({ default: m.CreditApplicationsPage })));
 const CatalogExportPage = lazy(() => import('./pages/CatalogExportPage').then((m) => ({ default: m.CatalogExportPage })));
 const TargetSitesPage = lazy(() => import('./pages/TargetSitesPage').then((m) => ({ default: m.TargetSitesPage })));
@@ -164,6 +165,16 @@ const NAV_MAIN = [
     icon: (
       <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 3h6m-6-6h.008v.008H3.75V12.75zm0 3h.008v.008H3.75V15.75zM3 3h18a2.25 2.25 0 012.25 2.25v13.5A2.25 2.25 0 0121 21H3a2.25 2.25 0 01-2.25-2.25V5.25A2.25 2.25 0 013 3z" />
+      </svg>
+    ),
+    requiredPermission: 'manage_users',
+  },
+  {
+    to: '/admin/cheque-plan',
+    label: 'چک دیجیتال تماس پی',
+    icon: (
+      <svg className="h-5 w-5 icon-svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 6h19.5v12H2.25V6zm3.75 4.5h6m-6 3h3.75m4.5 1.5l1.5-1.5 1.5 1.5 1.5-1.5" />
       </svg>
     ),
     requiredPermission: 'manage_users',
@@ -509,7 +520,7 @@ const NAV_GROUPS = [
     id: 'customers',
     label: 'مشتریان و اعتبار',
     description: 'همکاران، اعتبارسنجی و مدارک',
-    paths: ['/admin/users', '/admin/loyalty', '/admin/credit', '/admin/credit-reports', '/admin/document-recovery'],
+    paths: ['/admin/users', '/admin/loyalty', '/admin/credit', '/admin/cheque-plan', '/admin/credit-reports', '/admin/document-recovery'],
     iconPath: 'M15 19.128A9.38 9.38 0 0017.625 19.5a9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0z',
   },
   {
@@ -1087,6 +1098,7 @@ export default function AdminApp() {
             <Route path="sepidar" element={<SepidarPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="credit" element={<CreditApplicationsPage key="credit-applications" />} />
+            <Route path="cheque-plan" element={<ChequePlanPage />} />
             <Route path="credit-reports" element={<CreditApplicationsPage key="credit-reports" initialSection="reports" />} />
             <Route path="document-recovery" element={<CreditApplicationsPage key="document-recovery" initialSection="documents" />} />
             <Route path="catalog-export" element={<CatalogExportPage />} />

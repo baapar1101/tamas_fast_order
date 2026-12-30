@@ -17,6 +17,9 @@ type Reader = Pick<typeof db, 'select' | 'execute'>;
  * A credit file can also allow only some kinds of credit: cheque plans, and
  * plans without a cheque (weekly and day-based, incl. weekly credit), e.g. a
  * customer without a guarantee cheque may buy by cheque but not weekly.
+ *
+ * The phone cheque plan has its own limit (see cheque-plan-state.ts); its
+ * orders and cheques count neither way here.
  */
 export interface CreditStanding {
   status: string | null;
@@ -63,7 +66,8 @@ export async function creditStanding(reader: Reader, userId: number): Promise<Cr
   const [owed] = await reader.execute<{ cheques: string; orders: string }>(sql`
     SELECT
       COALESCE((SELECT SUM(c.amount) FROM credit_cheques c
-                WHERE c.user_id = ${userId} AND c.status IN ('pending', 'bounced')), 0) AS cheques,
+                WHERE c.user_id = ${userId} AND c.status IN ('pending', 'bounced')
+                  AND NOT EXISTS (SELECT 1 FROM cheque_plan_orders p WHERE p.order_id = c.order_id)), 0) AS cheques,
       COALESCE((SELECT SUM(GREATEST(0,
                   (o.payment_plan ->> 'finalAmount')::numeric
                   - CASE WHEN o.payment_plan ->> 'kind' = 'cheque' THEN COALESCE((o.payment_plan ->> 'upfrontAmount')::numeric, 0) ELSE 0 END))
@@ -73,6 +77,7 @@ export async function creditStanding(reader: Reader, userId: number): Promise<Cr
                   AND o.status <> 'cancelled'
                   AND o.payment_status <> 'paid'
                   AND o.payment_plan ->> 'kind' IN ('cheque', 'daily')
+                  AND NOT EXISTS (SELECT 1 FROM cheque_plan_orders p WHERE p.order_id = o.id)
                   AND NOT EXISTS (SELECT 1 FROM credit_cheques c WHERE c.order_id = o.id)), 0) AS orders
   `);
   const limit = application?.status === 'active' ? Number(application.limit) : 0;

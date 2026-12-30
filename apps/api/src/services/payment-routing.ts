@@ -19,7 +19,9 @@ function withPendingInstructions(plan: PaymentPlanQuote, instructions: string): 
 }
 
 export function securePaymentPlan(plan: PaymentPlanQuote, config: PaymentRoutingConfig): { plan: PaymentPlanQuote; pending: boolean } {
-  if (!requiresManualPaymentInstructions(plan.finalAmount, config)) return { plan, pending: false };
+  // On the phone cheque plan only the cash part and the fee are paid now.
+  const dueNow = plan.chequePlan ? plan.upfrontAmount ?? 0 : plan.finalAmount;
+  if (!requiresManualPaymentInstructions(dueNow, config)) return { plan, pending: false };
   return {
     pending: true,
     plan: withPendingInstructions(plan, config.pendingMessage),

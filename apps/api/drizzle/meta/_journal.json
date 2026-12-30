@@ -351,6 +351,13 @@
       "when": 1798600000000,
       "tag": "0049_stock_on_confirm",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0050_phone_cheque_plan",
+      "breakpoints": true
     }
   ]
 }
