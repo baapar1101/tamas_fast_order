@@ -4,7 +4,7 @@
 .cplan__rows dt { color: var(--muted); }
 .cplan__rows dd { margin: 0; font-weight: 700; }
 .cplan__steps { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin: 0; padding: 0; list-style: none; }
-.cplan__steps li { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: var(--ds-text-xs, 12px); }
+.cplan__steps li { padding: var(--ds-space-1) 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: var(--ds-text-xs, 12px); }
 .cplan__steps li.is-done { border-color: var(--success); color: var(--success); }
 .cplan__actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
 .cplan__form { display: grid; gap: var(--ds-space-2); padding: var(--ds-space-3); border: 1px solid var(--border); border-radius: 12px; }
