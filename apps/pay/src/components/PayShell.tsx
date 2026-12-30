@@ -63,6 +63,8 @@ export function PayShell() {
         <img src="/brand/T-mark.svg" alt="" width={18} height={22} />
         <span>تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت</span>
         <span className="pay-footer__sep" aria-hidden="true">·</span>
+        <Link to="/guide">آموزش و محاسبهٔ کارمزد</Link>
+        <span className="pay-footer__sep" aria-hidden="true">·</span>
         <Link to="/terms">قوانین و مقررات</Link>
       </footer>
 

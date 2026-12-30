@@ -62,6 +62,7 @@ export function App() {
       <ScrollToTop />
       <Routes>
         <Route index element={<RootRoute />} />
+        <Route path="guide" element={<LandingPage />} />
         <Route element={<PayShell />}>
           <Route path="dashboard" element={<RequireUser><HomePage /></RequireUser>} />
           <Route path="wallet" element={<RequireUser><WalletRoute /></RequireUser>} />

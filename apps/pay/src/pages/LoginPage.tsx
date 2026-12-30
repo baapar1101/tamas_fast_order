@@ -14,7 +14,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuth();
   const sites = useSites();
-  const [otpOpen, setOtpOpen] = useState(false);
+  const [otpOpen, setOtpOpen] = useState(params.get('otp') === '1');
   const [redirecting, setRedirecting] = useState(false);
 
   if (!ready) return <PayState kind="loading" title="در حال بررسی حساب…" />;

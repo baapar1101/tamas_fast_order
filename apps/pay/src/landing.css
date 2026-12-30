@@ -68,10 +68,10 @@
 .pl-header__login:hover { background: rgb(255 255 255 / 24%); }
 
 /* Hero: the copy, the slip, and the controls that write on it */
-.pl-hero { overflow: hidden; padding-block: 7rem 4rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #fff; }
-.pl-hero__grid { display: grid; gap: 2.75rem; }
+.pl-hero { overflow: hidden; padding-block: 5.75rem 3.5rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #fff; }
+.pl-hero__grid { display: grid; gap: 1.5rem; }
 .pay-lp .pl-hero h1 { color: #fff; font-size: clamp(2.3rem, 5.4vw, 3.9rem); font-weight: 900; line-height: 1.4; text-wrap: balance; }
-.pl-hero__copy p { max-width: 30rem; margin-block: 1rem 2rem; color: #cbd8e6; font-size: 1.15rem; }
+.pl-hero__copy p { max-width: 30rem; margin-top: .75rem; color: #cbd8e6; font-size: 1.15rem; }
 .pl-desk { display: grid; min-width: 0; }
 
 .slip { position: relative; z-index: 1; display: grid; align-content: space-between; gap: .35rem; width: min(94%, 33rem); min-height: 15.5rem; margin: 0 auto -1.4rem; padding: 1.1rem 1.4rem 1.2rem; overflow: hidden; border-radius: .5rem; background: linear-gradient(160deg, #fbfffd, #dcf1ec); color: #142b4f; box-shadow: 0 1px 0 #fff inset, 0 26px 40px -18px rgb(2 10 25 / 75%); transform: rotate(-3deg); }
@@ -98,20 +98,32 @@
 .slip__weeks .is-on { border: 0; background: #142b4f; color: #fff; }
 
 .pl-panel { padding: 2.9rem 1.25rem 1.35rem; border-radius: 1.25rem; background: #fff; color: #142b4f; }
-.pl-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
-.pl-tabs button { flex: 1 1 auto; min-height: 2.75rem; padding: .3rem .8rem; border: 1px solid #c3d0d8; border-radius: .7rem; background: none; color: #142b4f; font: inherit; font-size: .95rem; font-weight: 700; cursor: pointer; }
+.pl-icon { flex: none; width: 1.75rem; height: 1.75rem; object-fit: contain; }
+.pl-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.pl-tabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: 4.25rem; padding: .4rem .3rem; border: 1px solid #c3d0d8; border-radius: .8rem; background: none; color: #142b4f; font: inherit; font-size: .95rem; font-weight: 700; line-height: 1.5; cursor: pointer; }
 .pl-tabs button:hover { border-color: #0b7a75; }
-.pl-tabs [aria-pressed="true"] { border-color: #142b4f; background: #142b4f; color: #fff; }
-.pl-slider { margin-top: 1.2rem; }
-.pl-slider > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.pl-tabs button[aria-pressed="true"] { border-color: #142b4f; background: #142b4f; color: #fff; }
+.pl-tabs .pl-soon { position: absolute; bottom: -1.05rem; margin: 0; line-height: 1.6; }
+
+/* What the sliders are for: the fee, in the largest type of the panel. */
+.pl-fee { display: grid; justify-items: center; margin-top: 1.6rem; text-align: center; }
+.pl-fee span { font-weight: 700; }
+.pl-fee strong { color: #0b6a66; font-size: clamp(2rem, 8vw, 2.9rem); font-weight: 900; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.pl-fee small { color: #566a83; font-size: .9rem; }
+
+.pl-slider { --thumb: 1.75rem; margin-top: 1rem; }
+.pl-slider__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .pl-slider label { font-weight: 700; }
-.pl-slider output { font-size: 1.35rem; font-weight: 900; font-variant-numeric: tabular-nums; }
-.pl-slider__ends { color: #566a83; font-size: .875rem; }
-.pl-slider input { width: 100%; height: 2.75rem; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
-.pl-slider input::-webkit-slider-runnable-track { height: .55rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
-.pl-slider input::-moz-range-track { height: .55rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
-.pl-slider input::-webkit-slider-thumb { width: 1.75rem; height: 1.75rem; margin-top: -.6rem; border: 6px solid #142b4f; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
-.pl-slider input::-moz-range-thumb { width: 1rem; height: 1rem; border: 6px solid #142b4f; border-radius: 50%; background: #fff; }
+.pl-slider output { font-size: 1.3rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.pl-slider input { --fill: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2); display: block; width: 100%; height: 2.75rem; margin: 0; background: none; cursor: grab; appearance: none; -webkit-appearance: none; }
+.pl-slider input:active { cursor: grabbing; }
+.pl-slider input::-webkit-slider-runnable-track { height: .6rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
+.pl-slider input::-moz-range-track { height: .6rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
+.pl-slider input::-webkit-slider-thumb { width: var(--thumb); height: var(--thumb); margin-top: -.575rem; border: 6px solid #142b4f; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
+.pl-slider input::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); border: 6px solid #142b4f; border-radius: 50%; background: #fff; }
+.pl-stops { position: relative; height: 2.5rem; margin-top: -.4rem; }
+.pl-stops button { position: absolute; top: 0; right: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2); min-width: 2.75rem; height: 2.5rem; padding: 0; border: 0; background: none; color: #566a83; font: inherit; font-size: .9rem; white-space: nowrap; cursor: pointer; transform: translateX(50%); }
+.pl-stops button:hover, .pl-stops .is-on { color: #142b4f; font-weight: 800; }
 .pay-lp .pl-sum { display: grid; gap: .3rem; margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #d3dfe3; }
 .pl-sum div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .pl-sum dd { font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -141,7 +153,9 @@
 .pl-steps li:last-child { padding-bottom: 0; }
 .pl-steps li:not(:last-child)::before { content: ""; position: absolute; top: 0; bottom: 0; right: 1.4rem; width: 3px; background: #13a6a0; }
 .pl-steps span { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: #142b4f; color: #fff; font-size: 1.3rem; font-weight: 900; }
-.pl-steps h3 { padding-top: .5rem; }
+.pl-steps h3 { display: flex; align-items: center; gap: .5rem; padding-top: .4rem; }
+.pl-steps .pl-icon, .pl-tools .pl-icon { color: var(--teal); }
+.pl-tools .pl-icon { width: 2.5rem; height: 2.5rem; }
 .pl-steps p, .pl-tools p { margin-top: .3rem !important; color: var(--tg-muted); }
 
 .pl-docs { display: grid; gap: 2.5rem; }
@@ -151,8 +165,8 @@
 .pl-docs li svg { flex: none; margin-top: .3rem; color: var(--teal); }
 
 .pay-lp .pl-tools { display: grid; gap: 2rem 2.5rem; margin-top: 2.25rem; }
-.pl-tools + * , #documents + .pl-section { padding-top: 0; }
-.pl-tools svg { color: var(--teal); }
+.pl-tools + * , #documents + .pl-section, #plans { padding-top: 0; }
+#plans, #faq { scroll-margin-top: 6rem; }
 .pl-tools h3 { margin-top: .6rem !important; }
 
 .pl-faq { display: grid; gap: 1.75rem; padding-top: 0; }
@@ -162,6 +176,26 @@
 .pl-faq summary svg { flex: none; color: var(--teal); transition: transform .2s; }
 .pl-faq [open] summary svg { transform: rotate(45deg); }
 .pay-lp .pl-faq details p { padding-bottom: 1.25rem; color: var(--tg-muted); }
+
+/* Tutorials, with the way in beside them */
+.pl-learn { display: grid; gap: 1.5rem; margin-top: 2rem; }
+.pl-player { min-width: 0; }
+.pl-screen { overflow: hidden; aspect-ratio: 16 / 9; border-radius: 1.25rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #fff; }
+.pl-screen video { width: 100%; height: 100%; object-fit: contain; background: #0c1d38; }
+.pl-screen__soon { display: grid; place-content: center; justify-items: center; gap: .4rem; height: 100%; padding: 1rem; text-align: center; }
+.pl-screen__soon img { width: auto; height: clamp(2.5rem, 7vw, 4.5rem); margin-bottom: .5rem; }
+.pl-screen__soon strong { font-size: clamp(1.15rem, 2.6vw, 1.7rem); font-weight: 900; }
+.pl-screen__soon span { color: #cbd8e6; }
+.pl-playlist button { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 4rem; padding: .7rem .4rem; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--tg-text); font: inherit; text-align: start; cursor: pointer; }
+.pl-playlist__mark { display: grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .7rem; background: var(--band); color: var(--teal); font-weight: 900; }
+.pl-playlist [aria-pressed="true"] .pl-playlist__mark { background: #0b7a75; color: #fff; }
+.pl-playlist b { display: block; color: var(--tg-title); font-weight: 800; }
+.pl-playlist small { display: block; color: var(--tg-muted); font-size: .9rem; }
+.pl-account { display: grid; align-content: center; gap: .85rem; padding: 2rem 1.5rem; border-radius: 1.25rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #cbd8e6; }
+.pay-lp .pl-account h2 { color: #fff; font-size: 1.7rem; }
+.pl-account p { margin-bottom: .75rem; }
+.pl-account button { background: none; font-family: inherit; cursor: pointer; }
+.pl-account button:disabled { opacity: .7; cursor: default; }
 
 .pl-closing { background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #cbd8e6; }
 .pl-closing__cta { display: grid; gap: 1.75rem; padding-block: clamp(3.5rem, 8vw, 6rem); }
@@ -174,9 +208,12 @@
 
 @media (max-width: 40rem) {
   .pl-hero .pl-btn { flex: 1 1 100%; }
-  .slip { padding-inline: 1.1rem; }
-  .slip__id em { letter-spacing: 0; }
-  .slip__sign { width: 4.5rem; }
+  /* Short enough that the fee is on the first screen. */
+  .slip { min-height: 0; padding: .7rem 1.1rem .9rem; transform: rotate(-2deg); }
+  .slip__foot { display: none; }
+  .slip__figure { font-size: 2rem; }
+  .slip__weeks i { height: 1.6rem; }
+  .pl-panel { padding-top: 2.4rem; }
   .pl-sum .is-total { font-size: 1rem; }
   /* Each rule becomes a block that names its plans. */
   .pl-table thead { display: none; }
@@ -198,7 +235,11 @@
   .pl-header nav { display: flex; }
   .pl-hero { padding-block: 8rem 5rem; }
   .pl-hero__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 4rem; }
-  .pl-hero__copy { padding-top: 5.5rem; }
+  .pl-hero__copy { padding-top: 6rem; }
+  .pl-hero__grid { grid-template-rows: auto 1fr; row-gap: 2rem; }
+  .pl-hero .pl-desk { grid-area: 1 / 2 / 3 / 3; }
+  .pl-hero__actions { align-self: start; }
+  .pl-learn { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
   .pl-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pl-steps li { padding: 4rem 0 0 2rem; }
   .pl-steps li:not(:last-child)::before { top: 1.4rem; bottom: auto; right: 0; width: 100%; height: 3px; }

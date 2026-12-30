@@ -1,29 +1,27 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck, Check, FileText, Plus, ShieldCheck, Store, UserRound, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Check, CirclePlay, Plus, Smartphone, Store, UserRound } from 'lucide-react';
 import { ThemeToggle } from '@web/components/ThemeToggle';
 import { useInjectedStyles } from '@web/components/ui/useInjectedStyles';
-import { formatMoney, formatNumber, type ChequePlanPublic } from '@tamas/shared';
-import { PlanSlip } from '../components/PlanSlip';
+import { formatNumber, type ChequePlanPublic } from '@tamas/shared';
+import { useAuth } from '@web/store/auth';
+import { PageIcon, type PageIconName } from '../components/PageIcon';
+import { PlanCalculator, Soon } from '../components/PlanCalculator';
+import { TutorialPlayer } from '../components/TutorialPlayer';
 import { millionFa, percentFa, useChequePlan } from '../lib/chequePlan';
-import { INVOICE, PLAN_LIMITS, lastDueLabel, phonePreview, type PlanKey } from '../lib/planPreview';
+import { startShopSignIn } from '../lib/handoff';
+import { PLAN_TABS, type PlanKey } from '../lib/planPreview';
 import { shopLink, useSites } from '../lib/sites';
 import landingCss from '../landing.css?inline';
 
 // Every claim below matches how the system works today (see apps/api/src/services).
 const CREDIT_LINK = '/login?next=%2Fcredit';
 
-const PLAN_TABS: Array<{ key: PlanKey; label: string }> = [
-  { key: 'cheque', label: 'چکی تا ۶ ماه' },
-  { key: 'weekly', label: 'هفتگی بدون چک' },
-  { key: 'phone', label: 'گوشی با چک دیجیتال' },
-];
-
-const STEPS = [
-  { title: 'وارد شوید', text: 'با همان شمارهٔ موبایل و حساب تماس مارکت. حساب جدا لازم نیست.' },
-  { title: 'پرونده را کامل کنید', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی را بارگذاری کنید.' },
-  { title: 'نتیجه را ببینید', text: 'واحد مالی پرونده را بررسی و سقف و روش‌های مجاز شما را مشخص می‌کند.' },
-  { title: 'با اعتبار بخرید', text: 'کالا را در تماس مارکت انتخاب کنید و در تماس پی روش پرداخت را بزنید.' },
+const STEPS: Array<{ icon: PageIconName; title: string; text: string }> = [
+  { icon: 'step-login', title: 'وارد شوید', text: 'با همان شمارهٔ موبایل و حساب تماس مارکت. حساب جدا لازم نیست.' },
+  { icon: 'step-file', title: 'پرونده را کامل کنید', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی را بارگذاری کنید.' },
+  { icon: 'step-review', title: 'نتیجه را ببینید', text: 'واحد مالی پرونده را بررسی و سقف و روش‌های مجاز شما را مشخص می‌کند.' },
+  { icon: 'step-buy', title: 'با اعتبار بخرید', text: 'کالا را در تماس مارکت انتخاب کنید و در تماس پی روش پرداخت را بزنید.' },
 ];
 
 const DOCUMENTS = [
@@ -39,11 +37,11 @@ const CONDITIONS = [
   'برای خرید هفتگی، چک ضمانت در صورت درخواست واحد مالی',
 ];
 
-const TOOLS: Array<{ icon: LucideIcon; title: string; text: string }> = [
-  { icon: Wallet, title: 'کیف پول', text: 'از درگاه بانکی شارژ کنید و سفارش را یک‌لحظه‌ای بپردازید. مبلغ سفارش لغوشده خودکار برمی‌گردد.' },
-  { icon: CalendarCheck, title: 'سررسیدها و رسیدها', text: 'تاریخ و مبلغ هر سررسید را ببینید، رسید بفرستید و نتیجهٔ بررسی را دنبال کنید.' },
-  { icon: FileText, title: 'چک‌ها', text: 'چک هر سفارش را ثبت کنید و وضعیتش را تا وصول ببینید.' },
-  { icon: ShieldCheck, title: 'مدارک محرمانه', text: 'مدارک شما خصوصی ذخیره می‌شود و فقط خودتان و کارشناسان مجاز آن را می‌بینند.' },
+const TOOLS: Array<{ icon: PageIconName; title: string; text: string }> = [
+  { icon: 'tool-wallet', title: 'کیف پول', text: 'از درگاه بانکی شارژ کنید و سفارش را یک‌لحظه‌ای بپردازید. مبلغ سفارش لغوشده خودکار برمی‌گردد.' },
+  { icon: 'tool-dues', title: 'سررسیدها و رسیدها', text: 'تاریخ و مبلغ هر سررسید را ببینید، رسید بفرستید و نتیجهٔ بررسی را دنبال کنید.' },
+  { icon: 'tool-cheques', title: 'چک‌ها', text: 'چک هر سفارش را ثبت کنید و وضعیتش را تا وصول ببینید.' },
+  { icon: 'tool-documents', title: 'مدارک محرمانه', text: 'مدارک شما خصوصی ذخیره می‌شود و فقط خودتان و کارشناسان مجاز آن را می‌بینند.' },
 ];
 
 const FAQ: Array<{ q: string; a: string }> = [
@@ -55,6 +53,7 @@ const FAQ: Array<{ q: string; a: string }> = [
 ];
 
 const ANCHORS = [
+  { id: 'tutorial', label: 'آموزش' },
   { id: 'plans', label: 'طرح‌ها' },
   { id: 'credit', label: 'مراحل' },
   { id: 'documents', label: 'شرایط و مدارک' },
@@ -69,9 +68,8 @@ function phonePlanFaq(plan: ChequePlanPublic): Array<{ q: string; a: string }> {
   ];
 }
 
-const Soon = () => <span className="pl-soon">به‌زودی</span>;
-
 function Header({ shop }: { shop: string }) {
+  const { user } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     // On narrow screens <body> scrolls instead of the window.
@@ -90,85 +88,57 @@ function Header({ shop }: { shop: string }) {
         <div className="pl-header__end">
           <ThemeToggle />
           <a href={shopLink(shop, '/')} className="pl-header__shop"><Store size={18} /> فروشگاه</a>
-          <Link to="/login" className="pl-header__login"><UserRound size={18} /> ورود</Link>
+          <Link to={user ? '/dashboard' : '/login'} className="pl-header__login"><UserRound size={18} /> {user ? 'پیشخوان' : 'ورود'}</Link>
         </div>
       </div>
     </header>
   );
 }
 
-function Slider({ id, label, output, min, max, step = 1, value, onChange, ends }: {
-  id: string; label: string; output: string; min: number; max: number; step?: number; value: number; onChange: (value: number) => void; ends: [string, string];
-}) {
-  return (
-    <div className="pl-slider">
-      <div><label htmlFor={id}>{label}</label><output htmlFor={id}>{output}</output></div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={output}
-        style={{ '--fill': `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
-        onChange={(event) => onChange(Number(event.target.value))} />
-      <div className="pl-slider__ends"><span>{ends[0]}</span><span>{ends[1]}</span></div>
-    </div>
-  );
-}
-
 function Hero({ plan, tab, onTab }: { plan: ChequePlanPublic; tab: PlanKey; onTab: (tab: PlanKey) => void }) {
-  const [months, setMonths] = useState<number>(PLAN_LIMITS.months);
-  const [weeks, setWeeks] = useState<number>(PLAN_LIMITS.weeks);
-  const [invoice, setInvoice] = useState(250_000_000);
-  const [days, setDays] = useState(plan.defaultDays);
-  const phone = phonePreview(plan, invoice, days);
-  const slip = tab === 'phone' ? { kind: tab, term: days, dueLabel: phone.dueLabel, amount: phone.cheque }
-    : { kind: tab, term: tab === 'cheque' ? months : weeks, dueLabel: lastDueLabel(tab, tab === 'cheque' ? months : weeks) };
-
   return (
     <section data-theme="dark" className="tg-store pl-hero">
       <div className="pl-wrap pl-hero__grid">
         <div className="pl-hero__copy">
           <h1>امروز بخرید، سر{'\u00a0'}موعد بپردازید</h1>
-          <p>اعتبار خرید عمده برای همکاران تماس مارکت؛ با چک، سررسید هفتگی یا کیف پول.</p>
-          <div className="pl-actions">
-            <Link to={CREDIT_LINK} className="pl-btn pl-btn--mint">درخواست اعتبار <ArrowLeft size={20} /></Link>
-            <a href="#credit" className="pl-btn pl-btn--line">مراحل دریافت</a>
-          </div>
+          <p>مبلغ و مهلت را جابه‌جا کنید و همان لحظه کارمزدتان را ببینید.</p>
         </div>
-
-        <div className="pl-desk">
-          <PlanSlip data={slip} />
-          <div className="pl-panel">
-            <div className="pl-tabs" role="group" aria-label="روش خرید">
-              {PLAN_TABS.map((item) => (
-                <button key={item.key} type="button" aria-pressed={tab === item.key} onClick={() => onTab(item.key)}>
-                  {item.label}{item.key === 'phone' && !plan.enabled && <Soon />}
-                </button>
-              ))}
-            </div>
-            {tab === 'cheque' && (
-              <>
-                <Slider id="pl-months" label="مهلت" output={`${formatNumber(months)} ماه`} min={1} max={PLAN_LIMITS.months} value={months} onChange={setMonths} ends={['۱ ماه', '۶ ماه']} />
-                <p className="pl-panel__note">برای لوازم جانبی. مهلت مجاز و هزینهٔ هر کالا پیش از ثبت سفارش نمایش داده می‌شود.</p>
-              </>
-            )}
-            {tab === 'weekly' && (
-              <>
-                <Slider id="pl-weeks" label="مهلت" output={`${formatNumber(weeks)} هفته`} min={1} max={PLAN_LIMITS.weeks} value={weeks} onChange={setWeeks} ends={['۱ هفته', '۱۶ هفته']} />
-                <p className="pl-panel__note">برای لوازم جانبی. مهلت مجاز و هزینهٔ هر کالا پیش از ثبت سفارش نمایش داده می‌شود.</p>
-              </>
-            )}
-            {tab === 'phone' && (
-              <>
-                <Slider id="pl-invoice" label="مبلغ فاکتور" output={millionFa(invoice)} {...INVOICE} value={invoice} onChange={setInvoice} ends={['۵۰ میلیون', '۵۰۰ میلیون']} />
-                <Slider id="pl-days" label="مهلت چک" output={`${formatNumber(days)} روز`} min={plan.defaultDays} max={plan.maxDays} value={days} onChange={setDays} ends={[`${formatNumber(plan.defaultDays)} روز`, `${formatNumber(plan.maxDays)} روز`]} />
-                <dl className="pl-sum" aria-live="polite">
-                  <div><dt>هزینهٔ خدمات</dt><dd>{formatMoney(phone.fee)}</dd></div>
-                  {phone.cash > 0 && <div><dt>مازاد نقدی</dt><dd>{formatMoney(phone.cash)}</dd></div>}
-                  <div className="is-total"><dt>پرداخت هنگام سفارش</dt><dd>{formatMoney(phone.now)}</dd></div>
-                </dl>
-                <p className="pl-panel__note">محاسبه با حداکثر سقف چک، {millionFa(plan.maxLimit)}. سقف شما جدا تعیین می‌شود.{plan.enabled ? '' : ' نرخ‌ها برنامهٔ فعلی است و پیش از شروع طرح قطعی می‌شود.'}</p>
-              </>
-            )}
-          </div>
+        <PlanCalculator plan={plan} tab={tab} onTab={onTab} />
+        <div className="pl-actions pl-hero__actions">
+          <Link to={CREDIT_LINK} className="pl-btn pl-btn--mint">درخواست اعتبار <ArrowLeft size={20} /></Link>
+          <a href="#tutorial" className="pl-btn pl-btn--line"><CirclePlay size={22} /> آموزش استفاده</a>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** The two ways into an account, as on /login; a signed-in customer gets the dashboard instead. */
+function Account({ shop }: { shop: string }) {
+  const { user } = useAuth();
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <aside id="account" data-theme="dark" className="tg-store pl-account">
+      <h2>{user ? 'وارد حسابتان هستید' : 'ورود به حساب'}</h2>
+      <p>{user ? 'سررسیدها، چک‌ها، کیف پول و پروندهٔ اعتباری در پیشخوان شماست.' : 'حساب شما همان حساب تماس مارکت است؛ ثبت‌نام جدا لازم نیست.'}</p>
+      {user ? <Link to="/dashboard" className="pl-btn pl-btn--mint">رفتن به پیشخوان <ArrowLeft size={20} /></Link> : (
+        <>
+          <Link to="/login?otp=1&next=%2Fdashboard" className="pl-btn pl-btn--mint"><Smartphone size={20} /> ورود با شمارهٔ موبایل</Link>
+          <button type="button" className="pl-btn pl-btn--line" disabled={leaving} aria-busy={leaving || undefined}
+            onClick={() => { setLeaving(true); void startShopSignIn(shop, '/dashboard'); }}>
+            <Store size={20} /> {leaving ? 'در حال انتقال…' : 'ورود با حساب تماس مارکت'}
+          </button>
+        </>
+      )}
+    </aside>
+  );
+}
+
+function Tutorial({ shop }: { shop: string }) {
+  return (
+    <section id="tutorial" className="pl-section pl-wrap">
+      <h2>آموزش را ببینید و وارد شوید</h2>
+      <div className="pl-learn"><TutorialPlayer /><Account shop={shop} /></div>
     </section>
   );
 }
@@ -198,22 +168,22 @@ function Figures({ plan, tab }: { plan: ChequePlanPublic; tab: PlanKey }) {
 function Plans({ plan }: { plan: ChequePlanPublic }) {
   const head = PLAN_TABS.map((item) => item.label);
   const rows: Array<[string, string, string, string]> = [
-    ['کالا', 'لوازم جانبی', 'لوازم جانبی', 'گوشی سامسونگ و شیائومیِ مشمول طرح'],
-    ['مهلت', 'تا ۶ ماه', 'تا ۱۶ هفته', `${formatNumber(plan.defaultDays)} تا ${formatNumber(plan.maxDays)} روز`],
-    ['تضمین پرداخت', 'چک صیادی', 'بدون چک برای هر سررسید', 'یک چک دیجیتال'],
-    ['سقف', 'اعتبار عمومی شما', 'اعتبار عمومی شما', `سقف جدا، حداکثر ${millionFa(plan.maxLimit)}`],
-    ['هزینه', 'پیش از ثبت سفارش اعلام می‌شود', 'پیش از ثبت سفارش اعلام می‌شود', `روزانه ${percentFa(plan.dailyFeePercent)} مبلغ چک، جدا از چک`],
-    ['خرید بعدی', 'تا باقی‌ماندهٔ اعتبار', 'تا باقی‌ماندهٔ اعتبار', 'پس از وصول چک قبلی'],
+    ['کالا', 'گوشی سامسونگ و شیائومیِ مشمول طرح', 'لوازم جانبی', 'لوازم جانبی'],
+    ['مهلت', `${formatNumber(plan.defaultDays)} تا ${formatNumber(plan.maxDays)} روز`, 'تا ۶ ماه', 'تا ۱۶ هفته'],
+    ['تضمین پرداخت', 'یک چک دیجیتال', 'چک صیادی', 'بدون چک برای هر سررسید'],
+    ['سقف', `سقف جدا، حداکثر ${millionFa(plan.maxLimit)}`, 'اعتبار عمومی شما', 'اعتبار عمومی شما'],
+    ['کارمزد', `روزانه ${percentFa(plan.dailyFeePercent)} مبلغ چک، جدا از چک`, 'پیش از ثبت سفارش اعلام می‌شود', 'پیش از ثبت سفارش اعلام می‌شود'],
+    ['خرید بعدی', 'پس از وصول چک قبلی', 'تا باقی‌ماندهٔ اعتبار', 'تا باقی‌ماندهٔ اعتبار'],
   ];
   return (
     <section id="plans" className="pl-section pl-wrap">
       <h2>کدام روش به خرید شما می‌خورد؟</h2>
       <p className="pl-lead">لوازم جانبی و گوشی قاعدهٔ جدا دارند. هر سه روش پس از تأیید پروندهٔ اعتباری فعال می‌شوند.</p>
       <table className="pl-table">
-        <thead><tr><td />{head.map((label, i) => <th key={label} scope="col">{label}{i === 2 && !plan.enabled && <Soon />}</th>)}</tr></thead>
+        <thead><tr><td />{head.map((label, i) => <th key={label} scope="col">{label}{i === 0 && !plan.enabled && <Soon />}</th>)}</tr></thead>
         <tbody>
           {rows.map(([label, ...cells]) => (
-            <tr key={label}><th scope="row">{label}</th>{cells.map((cell, i) => <td key={i} data-plan={i === 2 && !plan.enabled ? `${head[i]} (به‌زودی)` : head[i]}>{cell}</td>)}</tr>
+            <tr key={label}><th scope="row">{label}</th>{cells.map((cell, i) => <td key={i} data-plan={i === 0 && !plan.enabled ? `${head[i]} (به‌زودی)` : head[i]}>{cell}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -228,7 +198,7 @@ function Steps() {
       <div className="pl-section pl-wrap">
         <h2>از پرونده تا خرید، چهار قدم</h2>
         <ol className="pl-steps">
-          {STEPS.map((step, i) => <li key={step.title}><span>{formatNumber(i + 1)}</span><h3>{step.title}</h3><p>{step.text}</p></li>)}
+          {STEPS.map((step, i) => <li key={step.title}><span>{formatNumber(i + 1)}</span><h3><PageIcon name={step.icon} /> {step.title}</h3><p>{step.text}</p></li>)}
         </ol>
       </div>
     </section>
@@ -257,7 +227,7 @@ function Tools() {
     <section className="pl-section pl-wrap">
       <h2>همهٔ حساب‌وکتاب خرید در یک پیشخوان</h2>
       <ul className="pl-tools">
-        {TOOLS.map((tool) => <li key={tool.title}><tool.icon size={28} strokeWidth={1.75} aria-hidden="true" /><h3>{tool.title}</h3><p>{tool.text}</p></li>)}
+        {TOOLS.map((tool) => <li key={tool.title}><PageIcon name={tool.icon} /><h3>{tool.title}</h3><p>{tool.text}</p></li>)}
       </ul>
     </section>
   );
@@ -299,21 +269,25 @@ function Closing({ shop }: { shop: string }) {
   );
 }
 
-/** tamaspay.com for visitors: pick a way to pay and see it written on the slip, then what it takes to get it. */
+/** tamaspay.com for visitors, and /guide for everyone: work out the fee, watch how it is used, sign in. */
 export function LandingPage() {
   const ready = useInjectedStyles('pay-landing', landingCss);
   const { shop } = useSites();
   const plan = useChequePlan();
-  const [chosen, setChosen] = useState<PlanKey | null>(null);
-  // A plan that is not open yet is there to try, but never the first thing offered.
-  const tab = chosen ?? (plan.enabled ? 'phone' : 'cheque');
+  // First, the one plan whose fee is the same for everyone, so there is a fee to see move.
+  const [tab, setTab] = useState<PlanKey>('phone');
+  useEffect(() => {
+    // The sections exist only once the styles are in, after the browser looked for the link's target.
+    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [ready]);
   if (!ready) return null;
   return (
     <div className="tg-root tg-store pay-lp">
       <Header shop={shop} />
       <main>
-        <Hero plan={plan} tab={tab} onTab={setChosen} />
+        <Hero plan={plan} tab={tab} onTab={setTab} />
         <Figures plan={plan} tab={tab} />
+        <Tutorial shop={shop} />
         <Plans plan={plan} />
         <Steps />
         <Documents />
