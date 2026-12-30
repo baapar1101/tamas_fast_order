@@ -1,71 +1,212 @@
 /*
- * Tamas Pay landing (tamaspay.com): the shop home page's Tailwind setup and
- * effects (grid, light beams, shine, moving border, glow/spot/tilt cards,
- * marquee, lamp), reused as-is, plus this page as an extra Tailwind source.
+ * Tamas Pay landing (tamaspay.com). Theme tokens and the small reset are
+ * the shop's own (see tailgrids-theme.css); the look is Tamas Pay's own: logo navy
+ * and teal, with a sheet of bank paper as the one picture.
  * Injected only while the landing is mounted (see useInjectedStyles).
- *
- * Colours are Tamas Pay's own (logo navy #142b4f and teal #13a6a0), so the
- * page reads as a sibling of tamasmarket.com rather than a copy: the shop's
- * cyan glow and near-black become teal light on deep navy.
  */
-@import "../../web/src/storefront/landing/landing.css";
+@layer theme, base, components, utilities;
+@import "../../web/src/components/ui/tailgrids-theme.css";
 
-@source "./pages/LandingPage.tsx";
-
-@theme inline {
-  --color-pay-ink: #0a1830;
-  --color-pay-ink-2: #0c1f3a;
-  --color-pay-navy: #142b4f;
-  --color-pay-navy-light: #1d3d6b;
-  --color-pay-teal: #13a6a0;
-  --color-pay-mint: #6fd9d2;
-  --color-pay-mist: #b8efea;
-  --color-glow: #13a6a0;
+/* Not in a layer: the shop's unlayered `a` and `button` rules would win over one. */
+.pay-lp {
+  --navy-deep: #0c1d38;
+  --teal: #0b7a75;
+  --mint: #7fe0d9;
+  --band: #e4f3f1;
+  --rule: #d3dfe3;
+  --tg-canvas: #fff;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--tg-canvas);
+  font-size: 1rem;
+  line-height: 1.85;
 }
+[data-theme="dark"] .pay-lp {
+  --teal: #5fd0c9;
+  --band: #10233f;
+  --rule: #263c5c;
+  --tg-canvas: #0b1628;
+}
+:where(.pay-lp) :where(h1, h2, h3, p, dl, dd, ul, ol) { margin: 0; padding: 0; }
+.pay-lp ul, .pay-lp ol { list-style: none; }
+.pay-lp a { color: inherit; text-decoration: none; }
+.pay-lp h2 { color: var(--tg-title); font-size: clamp(1.7rem, 3.2vw, 2.6rem); font-weight: 900; line-height: 1.45; text-wrap: balance; }
+.pay-lp h3 { color: var(--tg-title); font-size: 1.15rem; font-weight: 800; }
+.pay-lp :focus-visible { outline: 3px solid #13a6a0; outline-offset: 3px; }
+.pl-wrap { width: min(100% - 2rem, 76rem); margin-inline: auto; }
+.pl-section { padding-block: clamp(3.5rem, 8vw, 6.5rem); scroll-margin-top: 3rem; }
+.pl-lead { max-width: 38rem; margin-top: .75rem !important; color: var(--tg-muted); font-size: 1.05rem; }
 
-@layer components {
-  /* The shop's effects, re-lit in Tamas Pay teal. */
-  .pay-lp .lp-gradient-text {
-    background-image: linear-gradient(90deg, #6fd9d2, #13a6a0 30%, #c9f5f1 50%, #13a6a0 70%, #0e8a85);
-  }
-  .pay-lp .lp-moving-border::before {
-    background: conic-gradient(from 0deg, transparent 0 70%, #13a6a0 80%, #b8efea 85%, transparent 92%);
-  }
-  .pay-lp .lp-glow::after {
-    background: conic-gradient(from calc(var(--glow-angle) - 60deg), transparent 0deg, #6fd9d2 40deg, var(--tg-brand) 80deg, transparent 140deg);
-  }
-  .pay-lp .lp-lamp {
-    background:
-      conic-gradient(from 140deg at 50% 0%, transparent 0deg, color-mix(in srgb, #13a6a0 55%, transparent) 40deg, transparent 80deg) top center / 100% 100% no-repeat;
-  }
+.pl-soon { display: inline-block; margin-inline-start: .5rem; padding: 0 .5rem; border-radius: .4rem; background: #ffd27a; color: #4a3000; font-size: .8125rem; font-weight: 700; white-space: nowrap; }
+.pl-btn { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.5rem; padding: .6rem 1.75rem; border-radius: .9rem; font-size: 1.05rem; font-weight: 800; transition: background-color .2s, border-color .2s; }
+.pl-btn svg { transition: transform .2s; }
+.pl-btn:hover svg { transform: translateX(-4px); }
+.pay-lp .pl-btn--mint { background: var(--mint); color: var(--navy-deep); }
+.pl-btn--mint:hover { background: #a5ece7; }
+.pay-lp .pl-btn--line { border: 1px solid rgb(255 255 255 / 35%); color: #fff; }
+.pl-btn--line:hover { border-color: #fff; }
+.pay-lp .pl-btn--teal { background: #0b7a75; color: #fff; }
+.pl-btn--teal:hover { background: #08605c; }
+.pl-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 
-  /* Night mode in Tamas Pay navy rather than the shop's blue-black. */
-  [data-theme="dark"] .pay-lp {
-    --tg-canvas: #0b1628;
-    --tg-surface: #12223b;
-    --tg-surface-soft: #172a47;
-    --tg-border: #24395a;
-    --tg-border-strong: #2f4a72;
-  }
+/* Header */
+.pl-header { position: fixed; inset: 0 0 auto; z-index: 60; padding-block: 1rem; color: #fff; transition: background-color .25s, padding .25s; }
+.pl-header.is-scrolled { padding-block: .55rem; background: #0c1d38; }
+.pl-header .pl-wrap { display: flex; align-items: center; gap: 2rem; }
+.pl-header a { color: inherit; text-decoration: none; }
+.pl-logo { display: flex; align-items: center; gap: .5rem; }
+.pl-logo img { width: auto; height: 1.75rem; }
+.pl-logo img:first-child { height: 2.25rem; }
+.pl-header nav { display: none; gap: 1.6rem; }
+.pl-header nav a { padding-block: .5rem; color: #cbd8e6; font-weight: 600; }
+.pl-header nav a:hover { color: #fff; }
+.pl-header__end { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
+.pl-header .theme-toggle { color: #fff; opacity: 1; }
+.pl-header__shop, .pl-header__login { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem; padding-inline: 1rem; border-radius: .75rem; font-weight: 700; white-space: nowrap; }
+.pl-header__shop { display: none; }
+.pl-header__login { background: rgb(255 255 255 / 14%); }
+.pl-header__login:hover { background: rgb(255 255 255 / 24%); }
 
-  /* Navy hero, as on the logo's own reversed version. */
-  .pay-lp-hero {
-    background:
-      radial-gradient(60rem 30rem at 85% -10%, color-mix(in srgb, #1d3d6b 70%, transparent), transparent 70%),
-      linear-gradient(165deg, #0a1830 0%, #10264a 55%, #0a1830 100%);
-  }
+/* Hero: the copy, the slip, and the controls that write on it */
+.pl-hero { overflow: hidden; padding-block: 7rem 4rem; background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #fff; }
+.pl-hero__grid { display: grid; gap: 2.75rem; }
+.pay-lp .pl-hero h1 { color: #fff; font-size: clamp(2.3rem, 5.4vw, 3.9rem); font-weight: 900; line-height: 1.4; text-wrap: balance; }
+.pl-hero__copy p { max-width: 30rem; margin-block: 1rem 2rem; color: #cbd8e6; font-size: 1.15rem; }
+.pl-desk { display: grid; min-width: 0; }
 
-  /*
-   * The hero's wallet card is turned in 3D, its near edge towards the copy,
-   * with the credit and cheque cards floating flat in front of it. It turns a
-   * little further under the pointer; the pointer tilt (.lp-tilt) adds on top.
-   */
-  .pay-lp-wallet {
-    transform: perspective(1100px) rotateY(-24deg) rotateX(8deg) rotateZ(-5deg);
-    transform-origin: 30% 50%;
-    transition: transform .6s cubic-bezier(.2, .8, .2, 1);
-  }
-  .lp-tilt:hover .pay-lp-wallet {
-    transform: perspective(1100px) rotateY(-16deg) rotateX(6deg) rotateZ(-4deg);
-  }
+.slip { position: relative; z-index: 1; display: grid; align-content: space-between; gap: .35rem; width: min(94%, 33rem); min-height: 15.5rem; margin: 0 auto -1.4rem; padding: 1.1rem 1.4rem 1.2rem; overflow: hidden; border-radius: .5rem; background: linear-gradient(160deg, #fbfffd, #dcf1ec); color: #142b4f; box-shadow: 0 1px 0 #fff inset, 0 26px 40px -18px rgb(2 10 25 / 75%); transform: rotate(-3deg); }
+.slip--phone { background: linear-gradient(160deg, #fbfeff, #d6e6f4); }
+.slip--weekly { background: linear-gradient(160deg, #fffefa, #f3ecd9); }
+.slip__print { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #13a6a0; stroke-width: 1; opacity: .2; }
+.slip > :not(svg) { position: relative; }
+.slip__top, .slip__line, .slip__due, .slip__foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.slip__brand { display: flex; align-items: center; gap: .6rem; font-size: 1.1rem; font-weight: 900; }
+.slip__brand img { width: auto; height: 1.9rem; }
+.slip__sample { padding: 0 .7rem; border: 1.5px solid #a8483c; border-radius: .3rem; color: #a8483c; font-size: .875rem; font-weight: 800; transform: rotate(-6deg); }
+.slip__line { padding-bottom: .15rem; border-bottom: 1px dashed rgb(20 43 79 / 45%); }
+.slip__line span, .slip__due span, .slip__id { color: #46597a; font-size: .875rem; }
+.slip__line b { font-size: 1.15rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.slip__due { order: 9; }
+.slip__due b { font-size: 1.05rem; font-weight: 900; }
+.slip__id { white-space: nowrap; }
+.slip__id em { font-style: normal; letter-spacing: .08em; direction: ltr; unicode-bidi: isolate; }
+.slip__sign { width: 6rem; fill: none; stroke: #1c4f9c; stroke-width: 2; stroke-linecap: round; }
+.slip__figure { font-size: 3rem; font-weight: 900; line-height: 1.2; }
+.slip__figure small { font-size: 1.1rem; font-weight: 700; }
+.slip__weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: .3rem; }
+.slip__weeks i { display: grid; place-items: center; height: 2.1rem; border: 1px dashed rgb(20 43 79 / 35%); border-radius: .25rem; color: rgb(20 43 79 / 55%); font-size: .875rem; font-style: normal; font-weight: 700; }
+.slip__weeks .is-on { border: 0; background: #142b4f; color: #fff; }
+
+.pl-panel { padding: 2.9rem 1.25rem 1.35rem; border-radius: 1.25rem; background: #fff; color: #142b4f; }
+.pl-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pl-tabs button { flex: 1 1 auto; min-height: 2.75rem; padding: .3rem .8rem; border: 1px solid #c3d0d8; border-radius: .7rem; background: none; color: #142b4f; font: inherit; font-size: .95rem; font-weight: 700; cursor: pointer; }
+.pl-tabs button:hover { border-color: #0b7a75; }
+.pl-tabs [aria-pressed="true"] { border-color: #142b4f; background: #142b4f; color: #fff; }
+.pl-slider { margin-top: 1.2rem; }
+.pl-slider > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.pl-slider label { font-weight: 700; }
+.pl-slider output { font-size: 1.35rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.pl-slider__ends { color: #566a83; font-size: .875rem; }
+.pl-slider input { width: 100%; height: 2.75rem; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.pl-slider input::-webkit-slider-runnable-track { height: .55rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
+.pl-slider input::-moz-range-track { height: .55rem; border-radius: 1rem; background: linear-gradient(to left, #13a6a0 var(--fill), #d8e2e7 var(--fill)); }
+.pl-slider input::-webkit-slider-thumb { width: 1.75rem; height: 1.75rem; margin-top: -.6rem; border: 6px solid #142b4f; border-radius: 50%; background: #fff; appearance: none; -webkit-appearance: none; }
+.pl-slider input::-moz-range-thumb { width: 1rem; height: 1rem; border: 6px solid #142b4f; border-radius: 50%; background: #fff; }
+.pay-lp .pl-sum { display: grid; gap: .3rem; margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #d3dfe3; }
+.pl-sum div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.pl-sum dd { font-weight: 800; font-variant-numeric: tabular-nums; }
+.pl-sum .is-total { color: #0b6a66; font-size: 1.15rem; font-weight: 800; }
+.pay-lp .pl-panel__note { margin-top: .8rem; color: #566a83; font-size: .9rem; line-height: 1.8; }
+
+/* Four figures */
+.pl-figures { background: #13a6a0; color: #06202b; }
+.pl-figures dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1rem; padding-block: 1.75rem !important; }
+.pl-figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.pl-figures dd { font-weight: 800; }
+.pl-figures b { font-size: clamp(2.1rem, 4.6vw, 3.3rem); font-weight: 900; line-height: 1.25; }
+
+/* Plans table */
+.pl-table { width: 100%; margin-top: 2.25rem; border-collapse: collapse; color: var(--tg-text); }
+.pl-table th, .pl-table td { padding: 1rem .9rem; border-bottom: 1px solid var(--rule); text-align: start; vertical-align: top; }
+.pl-table thead td { border-bottom: 3px solid var(--teal); }
+.pl-table thead th { border-bottom: 3px solid var(--teal); color: var(--tg-title); font-size: 1.15rem; font-weight: 900; }
+.pl-table tbody th { width: 9rem; color: var(--tg-muted); font-weight: 600; }
+.pl-table tbody td { font-weight: 600; }
+.pay-lp .pl-more { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: 1.25rem; color: var(--teal); font-weight: 800; }
+
+/* Steps: one line through four stops */
+.pl-band { background: var(--band); scroll-margin-top: 2rem; }
+.pl-steps { position: relative; display: grid; margin-top: 2.5rem !important; }
+.pl-steps li { position: relative; padding: 0 4.25rem 2.25rem 0; }
+.pl-steps li:last-child { padding-bottom: 0; }
+.pl-steps li:not(:last-child)::before { content: ""; position: absolute; top: 0; bottom: 0; right: 1.4rem; width: 3px; background: #13a6a0; }
+.pl-steps span { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: #142b4f; color: #fff; font-size: 1.3rem; font-weight: 900; }
+.pl-steps h3 { padding-top: .5rem; }
+.pl-steps p, .pl-tools p { margin-top: .3rem !important; color: var(--tg-muted); }
+
+.pl-docs { display: grid; gap: 2.5rem; }
+.pl-docs__intro .pl-btn { margin-top: 1.75rem; }
+.pl-docs h3 { padding-bottom: .8rem; border-bottom: 3px solid var(--teal); }
+.pl-docs li { display: flex; gap: .7rem; padding-block: .8rem; border-bottom: 1px solid var(--rule); color: var(--tg-text); }
+.pl-docs li svg { flex: none; margin-top: .3rem; color: var(--teal); }
+
+.pay-lp .pl-tools { display: grid; gap: 2rem 2.5rem; margin-top: 2.25rem; }
+.pl-tools + * , #documents + .pl-section { padding-top: 0; }
+.pl-tools svg { color: var(--teal); }
+.pl-tools h3 { margin-top: .6rem !important; }
+
+.pl-faq { display: grid; gap: 1.75rem; padding-top: 0; }
+.pl-faq details { border-bottom: 1px solid var(--rule); }
+.pl-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.1rem; color: var(--tg-title); font-size: 1.05rem; font-weight: 800; cursor: pointer; list-style: none; }
+.pl-faq summary::-webkit-details-marker { display: none; }
+.pl-faq summary svg { flex: none; color: var(--teal); transition: transform .2s; }
+.pl-faq [open] summary svg { transform: rotate(45deg); }
+.pay-lp .pl-faq details p { padding-bottom: 1.25rem; color: var(--tg-muted); }
+
+.pl-closing { background: linear-gradient(200deg, #1a3863, #0c1d38 75%); color: #cbd8e6; }
+.pl-closing__cta { display: grid; gap: 1.75rem; padding-block: clamp(3.5rem, 8vw, 6rem); }
+.pay-lp .pl-closing h2 { color: #fff; }
+.pl-closing__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; padding-block: 1.75rem; border-top: 1px solid rgb(255 255 255 / 18%); }
+.pl-closing__foot img { width: auto; height: 4.5rem; }
+.pl-closing__foot nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; font-weight: 700; }
+.pl-closing__foot nav a { padding-block: .6rem; }
+.pl-closing__foot nav a:hover { color: #fff; }
+
+@media (max-width: 40rem) {
+  .pl-hero .pl-btn { flex: 1 1 100%; }
+  .slip { padding-inline: 1.1rem; }
+  .slip__id em { letter-spacing: 0; }
+  .slip__sign { width: 4.5rem; }
+  .pl-sum .is-total { font-size: 1rem; }
+  /* Each rule becomes a block that names its plans. */
+  .pl-table thead { display: none; }
+  .pl-table tr { display: block; padding-block: 1rem; border-bottom: 1px solid var(--rule); }
+  .pl-table tbody th { display: block; width: auto; padding: 0 0 .3rem; border: 0; color: var(--tg-title); font-size: 1.1rem; font-weight: 900; }
+  .pl-table tbody td { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .75rem; padding: .3rem 0; border: 0; }
+  .pl-table tbody td::before { content: attr(data-plan); color: var(--tg-muted); font-weight: 500; }
+}
+@media (min-width: 40.01rem) {
+  .pl-header__shop { display: flex; }
+  .pl-panel { padding-inline: 1.75rem; }
+  .pl-figures dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pay-lp .pl-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-docs__intro { grid-column: 1 / -1; }
+  .pl-closing__cta { grid-template-columns: 1fr auto; align-items: center; }
+}
+@media (min-width: 60rem) {
+  .pl-header nav { display: flex; }
+  .pl-hero { padding-block: 8rem 5rem; }
+  .pl-hero__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 4rem; }
+  .pl-hero__copy { padding-top: 5.5rem; }
+  .pl-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pl-steps li { padding: 4rem 0 0 2rem; }
+  .pl-steps li:not(:last-child)::before { top: 1.4rem; bottom: auto; right: 0; width: 100%; height: 3px; }
+  .pl-docs { grid-template-columns: 1.15fr 1fr 1fr; gap: 3.5rem; }
+  .pl-docs__intro { grid-column: auto; }
+  .pay-lp .pl-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pl-faq { grid-template-columns: 1fr 2.2fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pay-lp *, .pl-header { transition: none !important; }
 }

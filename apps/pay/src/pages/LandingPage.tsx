@@ -1,132 +1,75 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowLeft,
-  CalendarClock,
-  ChartLine,
-  ChevronDown,
-  CircleCheck,
-  CreditCard,
-  FileText,
-  Landmark,
-  LockKeyhole,
-  Receipt,
-  ShieldCheck,
-  ShoppingBag,
-  Smartphone,
-  Store,
-  UserRound,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeft, CalendarCheck, Check, FileText, Plus, ShieldCheck, Store, UserRound, Wallet, type LucideIcon } from 'lucide-react';
 import { ThemeToggle } from '@web/components/ThemeToggle';
-import { cn } from '@web/components/ui/cn';
 import { useInjectedStyles } from '@web/components/ui/useInjectedStyles';
-// The shop home page's own motion and pointer effects, so both landings feel the same.
-import { FlipWords, GlowCard, Marquee, Reveal, SpotCard, TiltFrame } from '@web/storefront/landing/effects';
-import { chequePlanFee, formatMoney, formatNumber, type ChequePlanPublic } from '@tamas/shared';
+import { formatMoney, formatNumber, type ChequePlanPublic } from '@tamas/shared';
+import { PlanSlip } from '../components/PlanSlip';
 import { millionFa, percentFa, useChequePlan } from '../lib/chequePlan';
+import { INVOICE, PLAN_LIMITS, lastDueLabel, phonePreview, type PlanKey } from '../lib/planPreview';
 import { shopLink, useSites } from '../lib/sites';
 import landingCss from '../landing.css?inline';
 
 // Every claim below matches how the system works today (see apps/api/src/services).
-const SERVICES: Array<{ icon: LucideIcon; title: string; text: string; phonePlan?: boolean }> = [
-  { icon: Wallet, title: 'کیف پول', text: 'موجودی را از درگاه بانکی شارژ کنید و سفارش‌ها را در یک لحظه بپردازید. اگر سفارشی لغو شود، مبلغش خودکار به کیف پول برمی‌گردد.' },
-  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'لوازم جانبی را با چک صیادی تا شش ماهه بخرید. تاریخ و مبلغ هر چک پیش از ثبت سفارش مشخص است.' },
-  { icon: CalendarClock, title: 'سررسید هفتگی بدون چک', text: 'مبلغ خرید لوازم جانبی را بدون چک، در سررسیدهای هفتگی تا ۱۶ هفته بپردازید. سقف و باقی‌ماندهٔ اعتبار همیشه جلوی چشمتان است.' },
-  { icon: Smartphone, title: 'چک دیجیتال گوشی', text: 'گوشی سامسونگ و شیائومی را با یک چک دیجیتال ۱۰ تا ۲۰ روزه بخرید. مبلغ چک فقط اصل کالاست و هزینهٔ خدمات جدا و شفاف پرداخت می‌شود.', phonePlan: true },
-  { icon: Receipt, title: 'اقساط و رسیدها', text: 'سررسید اقساط را ببینید، رسید پرداخت را بارگذاری کنید و وضعیت بررسی هر قسط را دنبال کنید.' },
-  { icon: ChartLine, title: 'گزارش اعتبارسنجی', text: 'گزارش رسمی ICS24 را بارگذاری کنید. اطلاعاتش خودکار خوانده می‌شود و تا دو ماه برای پرونده‌تان معتبر است.' },
+const CREDIT_LINK = '/login?next=%2Fcredit';
+
+const PLAN_TABS: Array<{ key: PlanKey; label: string }> = [
+  { key: 'cheque', label: 'چکی تا ۶ ماه' },
+  { key: 'weekly', label: 'هفتگی بدون چک' },
+  { key: 'phone', label: 'گوشی با چک دیجیتال' },
 ];
 
-/** The headline credit offers, shown as a banner in the hero. */
-const OFFERS: Array<{ icon: LucideIcon; title: string; text: string; phonePlan?: boolean }> = [
-  { icon: FileText, title: 'خرید چکی تا ۶ ماه', text: 'لوازم جانبی، با چک صیادی' },
-  { icon: CalendarClock, title: 'سررسید هفتگی تا ۱۶ هفته', text: 'لوازم جانبی، بدون چک' },
-  { icon: Smartphone, title: 'چک دیجیتال گوشی', text: 'سامسونگ و شیائومی، ۱۰ تا ۲۰ روزه', phonePlan: true },
+const STEPS = [
+  { title: 'وارد شوید', text: 'با همان شمارهٔ موبایل و حساب تماس مارکت. حساب جدا لازم نیست.' },
+  { title: 'پرونده را کامل کنید', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی را بارگذاری کنید.' },
+  { title: 'نتیجه را ببینید', text: 'واحد مالی پرونده را بررسی و سقف و روش‌های مجاز شما را مشخص می‌کند.' },
+  { title: 'با اعتبار بخرید', text: 'کالا را در تماس مارکت انتخاب کنید و در تماس پی روش پرداخت را بزنید.' },
 ];
 
-const PAYMENT_METHODS = ['کیف پول تماس پی', 'درگاه بانکی', 'خرید چکی تا ۶ ماه', 'سررسید هفتگی بدون چک تا ۱۶ هفته', 'اعتبار هفتگی', 'پرداخت اقساط', 'شارژ آنلاین کیف پول'];
-
-const CHECKOUT_FLOW = [
-  { title: 'سبد خرید در فروشگاه', text: 'کالاها را در تماس مارکت انتخاب کنید.' },
-  { title: 'انتخاب روش پرداخت در تماس پی', text: 'کیف پول، درگاه بانکی، چکی یا اعتباری.' },
-  { title: 'ثبت سفارش و بازگشت', text: 'پیگیری سفارش در حساب تماس مارکت.' },
+const DOCUMENTS = [
+  'اطلاعات هویتی و تصویر کارت ملی',
+  'اطلاعات کسب‌وکار و فروشگاه',
+  'جواز کسب یا اجاره‌نامه',
+  'گزارش اعتبارسنجی ICS24 به‌صورت PDF، با اعتبار دو ماه',
+];
+const CONDITIONS = [
+  'حساب فعال در تماس مارکت',
+  'تأیید پروندهٔ اعتباری در تماس پی',
+  'چک صیادی برای خرید چکی',
+  'برای خرید هفتگی، چک ضمانت در صورت درخواست واحد مالی',
 ];
 
-const CREDIT_STEPS = [
-  { title: 'ورود با حساب تماس مارکت', text: 'حساب جدا لازم نیست؛ با همان شمارهٔ موبایل و حساب فروشگاه وارد می‌شوید.' },
-  { title: 'تشکیل پروندهٔ اعتباری', text: 'اطلاعات کسب‌وکار، مدارک و گزارش اعتبارسنجی ICS24 را بارگذاری کنید.' },
-  { title: 'بررسی واحد مالی', text: 'کارشناسان تماس مارکت پرونده را بررسی می‌کنند و وضعیت آن را همین‌جا می‌بینید.' },
-  { title: 'خرید با اعتبار', text: 'پس از تأیید، سقف و روش‌های مجاز شما مشخص و هنگام خرید فعال می‌شود.' },
-];
-
-const SECURITY: Array<{ icon: LucideIcon; title: string; text: string }> = [
-  { icon: ShieldCheck, title: 'ورود یکپارچه و یک‌بارمصرف', text: 'ورود از فروشگاه با یک کد کوتاه‌مدت انجام می‌شود که فقط در همان مرورگر و فقط یک بار قابل استفاده است.' },
-  { icon: LockKeyhole, title: 'مدارک محرمانه', text: 'مدارک و گزارش‌های اعتباری خصوصی ذخیره می‌شوند و فقط شما و کارشناسان مجاز به آن‌ها دسترسی دارید.' },
-  { icon: Landmark, title: 'پرداخت از درگاه بانکی', text: 'شارژ کیف پول و پرداخت آنلاین سفارش‌ها از درگاه پرداخت بانکی انجام می‌شود.' },
+const TOOLS: Array<{ icon: LucideIcon; title: string; text: string }> = [
+  { icon: Wallet, title: 'کیف پول', text: 'از درگاه بانکی شارژ کنید و سفارش را یک‌لحظه‌ای بپردازید. مبلغ سفارش لغوشده خودکار برمی‌گردد.' },
+  { icon: CalendarCheck, title: 'سررسیدها و رسیدها', text: 'تاریخ و مبلغ هر سررسید را ببینید، رسید بفرستید و نتیجهٔ بررسی را دنبال کنید.' },
+  { icon: FileText, title: 'چک‌ها', text: 'چک هر سفارش را ثبت کنید و وضعیتش را تا وصول ببینید.' },
+  { icon: ShieldCheck, title: 'مدارک محرمانه', text: 'مدارک شما خصوصی ذخیره می‌شود و فقط خودتان و کارشناسان مجاز آن را می‌بینند.' },
 ];
 
 const FAQ: Array<{ q: string; a: string }> = [
-  { q: 'تماس پی چیست؟', a: 'سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت است: کیف پول، پروندهٔ اعتباری، چک‌ها، اقساط و پرداخت سفارش‌های فروشگاه در یک‌جا.' },
-  { q: 'برای استفاده باید حساب جدیدی بسازم؟', a: 'خیر. حساب شما همان حساب تماس مارکت است. از فروشگاه با یک کلیک وارد تماس پی می‌شوید، یا مستقیم با شمارهٔ موبایل و کد پیامکی وارد شوید.' },
-  { q: 'برای خرید چکی یا اعتباری چه مدارکی لازم است؟', a: 'اطلاعات هویتی و کسب‌وکار، تصویر کارت ملی و جواز کسب یا اجاره‌نامه، و گزارش اعتبارسنجی ICS24 به‌صورت فایل PDF. واحد مالی ممکن است مدارک تکمیلی هم بخواهد.' },
-  { q: 'گزارش اعتبارسنجی تا کی معتبر است؟', a: 'هر گزارش ICS24 تا دو ماه پس از بارگذاری معتبر است. پس از آن برای درخواست یا تمدید اعتبار باید گزارش تازه بارگذاری کنید.' },
-  { q: 'خرید چکی و سررسید هفتگی تا چه مدتی است؟', a: 'خرید لوازم جانبی با چک تا ۶ ماه و با سررسید هفتگی بدون چک تا ۱۶ هفته، برای مشتریانی که پروندهٔ اعتباری‌شان تأیید شده است. شرایط دقیق هر سفارش پیش از پرداخت نمایش داده می‌شود.' },
+  { q: 'تماس پی چیست؟', a: 'سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت است: کیف پول، پروندهٔ اعتباری، چک‌ها، سررسیدها و پرداخت سفارش‌های فروشگاه در یک‌جا.' },
+  { q: 'برای استفاده باید حساب جدیدی بسازم؟', a: 'خیر. حساب شما همان حساب تماس مارکت است. از فروشگاه با یک کلیک وارد می‌شوید، یا مستقیم با شمارهٔ موبایل و کد پیامکی.' },
+  { q: 'هزینهٔ خرید چکی و هفتگی لوازم جانبی چقدر است؟', a: 'به کالا و مهلتی که انتخاب می‌کنید بستگی دارد. مبلغ نهایی، تعداد و تاریخ همهٔ سررسیدها پیش از ثبت سفارش نمایش داده می‌شود.' },
   { q: 'اعتبار هفتگی چطور تسویه می‌شود؟', a: 'خریدهای اعتباری هفتگی، پس از تأیید واحد مالی، هر پنجشنبه تسویه می‌شوند.' },
-  { q: 'اگر سفارشی که با کیف پول پرداخت کرده‌ام لغو شود چه می‌شود؟', a: 'مبلغ سفارش لغوشده خودکار به موجودی کیف پول شما برمی‌گردد.' },
-  { q: 'اطلاعات و مدارک من کجا نگهداری می‌شود؟', a: 'مدارک و گزارش‌های اعتباری به‌صورت محرمانه ذخیره می‌شوند و فقط خود شما و کارشناسان مجاز تماس مارکت به آن‌ها دسترسی دارند.' },
+  { q: 'گزارش اعتبارسنجی تا کی معتبر است؟', a: 'هر گزارش ICS24 تا دو ماه پس از بارگذاری معتبر است. پس از آن برای درخواست یا تمدید اعتبار باید گزارش تازه بارگذاری کنید.' },
 ];
 
-const ROTATING_WORDS = ['خرید چکی', 'سررسید هفتگی', 'کیف پول', 'اقساط'];
-
 const ANCHORS = [
-  { id: 'services', label: 'خدمات' },
-  { id: 'plans', label: 'طرح‌ها و شرایط' },
-  { id: 'checkout', label: 'پرداخت سفارش' },
-  { id: 'credit', label: 'خرید اعتباری' },
-  { id: 'faq', label: 'سؤالات رایج' },
+  { id: 'plans', label: 'طرح‌ها' },
+  { id: 'credit', label: 'مراحل' },
+  { id: 'documents', label: 'شرایط و مدارک' },
+  { id: 'faq', label: 'سؤالات' },
 ];
 
 /** Questions about the phone cheque plan, answered for its state today. */
 function phonePlanFaq(plan: ChequePlanPublic): Array<{ q: string; a: string }> {
   return [
-    { q: 'گوشی موبایل را چطور با چک بخرم؟', a: `${plan.enabled ? '' : 'این طرح به‌زودی فعال می‌شود. '}فقط گوشی سامسونگ و شیائومیِ مشمول طرح، با یک چک دیجیتال ${formatNumber(plan.defaultDays)} روزه که برای خوش‌حساب‌ها تا ${formatNumber(plan.maxDays)} روز بیشتر می‌شود. سقف چک هر مشتری حداکثر ${millionFa(plan.maxLimit)} است و جدا تعیین می‌شود.` },
-    { q: 'هزینهٔ خدمات تماس پی در طرح گوشی چقدر است؟', a: `${plan.enabled ? '' : 'در برنامهٔ فعلی، '}${percentFa(plan.dailyFeePercent)} مبلغ چک برای هر روز. این هزینه هنگام سفارش و جدا از چک پرداخت می‌شود و روی بخش نقدی فاکتور حساب نمی‌شود.${plan.enabled ? '' : ' نرخ قطعی پیش از شروع طرح اعلام می‌شود.'}` },
+    { q: 'گوشی موبایل را چطور با چک بخرم؟', a: `${plan.enabled ? '' : 'این طرح به‌زودی فعال می‌شود. '}فقط گوشی سامسونگ و شیائومیِ مشمول طرح، با یک چک دیجیتال ${formatNumber(plan.defaultDays)} روزه که برای خوش‌حساب‌ها تا ${formatNumber(plan.maxDays)} روز افزایش می‌یابد. سقف چک هر مشتری حداکثر ${millionFa(plan.maxLimit)} است و جدا تعیین می‌شود.` },
     { q: 'اگر فاکتور گوشی از سقف چک من بیشتر باشد؟', a: 'تا سقف شما با چک و بقیه هم‌زمان با سفارش نقدی پرداخت می‌شود. تا وصول این چک، خرید چکی تازه در این طرح ممکن نیست.' },
   ];
 }
 
-const SoonBadge = () => <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-600 ring-1 ring-amber-500/40 in-data-[theme=dark]:text-amber-300">به‌زودی</span>;
-
-/** The shop's "خرید عمده" button: a light running around its border. */
-function PrimaryButton({ to, label, size = 'md', className }: { to: string; label: string; size?: 'md' | 'lg'; className?: string }) {
-  return (
-    <Link to={to} className={cn('lp-moving-border group shadow-[0_0_40px_-8px_rgba(19,166,160,.55)]', className)}>
-      <span
-        className={cn(
-          'flex w-full items-center justify-center gap-3 bg-pay-ink-2 font-extrabold text-white transition group-hover:bg-pay-navy',
-          size === 'lg' ? 'whitespace-nowrap px-5 py-4 text-base sm:px-8 sm:py-5 sm:text-lg md:text-xl' : 'whitespace-nowrap px-6 py-3.5 text-base',
-        )}
-      >
-        <CreditCard className={size === 'lg' ? 'size-6' : 'size-5'} />
-        {label}
-        <ArrowLeft className="size-5 transition group-hover:-translate-x-1" />
-      </span>
-    </Link>
-  );
-}
-
-function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h2 className="text-2xl font-black text-title-50 md:text-4xl">{title}</h2>
-        {subtitle && <p className="mt-2 text-text-100 md:text-lg">{subtitle}</p>}
-      </div>
-    </div>
-  );
-}
+const Soon = () => <span className="pl-soon">به‌زودی</span>;
 
 function Header({ shop }: { shop: string }) {
   const [scrolled, setScrolled] = useState(false);
@@ -137,396 +80,247 @@ function Header({ shop }: { shop: string }) {
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     return () => window.removeEventListener('scroll', onScroll, { capture: true });
   }, []);
-
   return (
-    <header
-      data-theme="dark"
-      className={cn(
-        'tg-store fixed inset-x-0 top-0 z-[60] transition-all duration-300',
-        scrolled ? 'border-b border-white/10 bg-pay-ink/80 py-2 shadow-lg backdrop-blur-xl' : 'bg-transparent py-4',
-      )}
-    >
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4">
-        <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="تماس پی">
-          <img src="/brand/T-mark-white.svg" alt="" className="h-9 w-auto md:h-10" />
-          <img src="/brand/logotype-fa-white.svg" alt="تماس پی" className="h-7 w-auto md:h-8" />
+    <header data-theme="dark" className={`tg-store pl-header${scrolled ? ' is-scrolled' : ''}`}>
+      <div className="pl-wrap">
+        <Link to="/" className="pl-logo" aria-label="تماس پی">
+          <img src="/brand/T-mark-white.svg" alt="" /><img src="/brand/logotype-fa-white.svg" alt="" />
         </Link>
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="بخش‌های صفحه">
-          {ANCHORS.map((anchor) => (
-            <a key={anchor.id} href={`#${anchor.id}`} className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white">{anchor.label}</a>
-          ))}
-        </nav>
-        <div className="ms-auto flex items-center gap-2">
-          <div className="hidden sm:block"><ThemeToggle /></div>
-          <a href={shopLink(shop, '/')} className="hidden items-center gap-2 whitespace-nowrap rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/10 xl:flex">
-            <Store className="size-4" /> فروشگاه تماس مارکت
-          </a>
-          <Link to="/login" className="lp-moving-border shrink-0">
-            <span className="flex items-center gap-2 whitespace-nowrap bg-pay-ink-2 px-4 py-2.5 text-sm font-extrabold text-white"><UserRound className="size-4" /> ورود به تماس پی</span>
-          </Link>
+        <nav aria-label="بخش‌های صفحه">{ANCHORS.map((anchor) => <a key={anchor.id} href={`#${anchor.id}`}>{anchor.label}</a>)}</nav>
+        <div className="pl-header__end">
+          <ThemeToggle />
+          <a href={shopLink(shop, '/')} className="pl-header__shop"><Store size={18} /> فروشگاه</a>
+          <Link to="/login" className="pl-header__login"><UserRound size={18} /> ورود</Link>
         </div>
       </div>
     </header>
   );
 }
 
-/** Decorative wallet and credit preview under the hero, laid at an angle and tilting towards the pointer. */
-function Showcase() {
+function Slider({ id, label, output, min, max, step = 1, value, onChange, ends }: {
+  id: string; label: string; output: string; min: number; max: number; step?: number; value: number; onChange: (value: number) => void; ends: [string, string];
+}) {
   return (
-    <Reveal delay={0.15} className="mx-auto mt-14 max-w-5xl md:mt-20">
-      <TiltFrame>
-        {/* A tilted wallet card with the credit and cheque cards floating in front of it. */}
-        <div aria-hidden="true" className="relative mx-auto aspect-[36/31] w-full max-w-[22rem] text-start sm:max-w-[30rem] md:max-w-[34rem]">
-          <span className="absolute -top-6 end-0 text-[10px] text-slate-500">نمای نمونه</span>
+    <div className="pl-slider">
+      <div><label htmlFor={id}>{label}</label><output htmlFor={id}>{output}</output></div>
+      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={output}
+        style={{ '--fill': `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
+        onChange={(event) => onChange(Number(event.target.value))} />
+      <div className="pl-slider__ends"><span>{ends[0]}</span><span>{ends[1]}</span></div>
+    </div>
+  );
+}
 
-          <div className="pay-lp-wallet absolute start-[5%] top-0 h-[62%] w-[86%] overflow-hidden rounded-[1.4rem] border border-white/15 bg-[linear-gradient(140deg,#1d3d6b_0%,#142b4f_45%,#0c2a3f_100%)] p-5 shadow-[0_40px_90px_-30px_rgba(19,166,160,.55)] sm:p-7">
-            <div className="pointer-events-none absolute -bottom-20 -end-16 size-60 rounded-full bg-pay-teal/30 blur-3xl" />
-            <div className="pointer-events-none absolute inset-x-[15%] top-0 h-px bg-gradient-to-l from-transparent via-pay-mint/70 to-transparent" />
-            <div className="relative flex items-start justify-between text-sm text-slate-200">
-              <span className="flex items-center gap-2 font-bold"><Wallet className="size-4" /> موجودی کیف پول</span>
-              <img src="/brand/T-mark-white.svg" alt="" className="h-7 w-auto" />
-            </div>
-            <div className="relative mt-[8%] text-3xl font-black text-white sm:text-4xl md:text-5xl">۲۴٬۵۰۰٬۰۰۰ <span className="text-sm font-bold text-slate-300 sm:text-base">تومان</span></div>
-            <div className="relative mt-[6%] text-sm text-slate-300">تماس پی</div>
-            <span className="absolute bottom-4 end-5 rounded-full bg-pay-teal/20 px-3 py-1 text-xs font-bold text-pay-mist ring-1 ring-pay-teal/30 sm:bottom-6 sm:end-7">آماده پرداخت</span>
-          </div>
+function Hero({ plan, tab, onTab }: { plan: ChequePlanPublic; tab: PlanKey; onTab: (tab: PlanKey) => void }) {
+  const [months, setMonths] = useState<number>(PLAN_LIMITS.months);
+  const [weeks, setWeeks] = useState<number>(PLAN_LIMITS.weeks);
+  const [invoice, setInvoice] = useState(250_000_000);
+  const [days, setDays] = useState(plan.defaultDays);
+  const phone = phonePreview(plan, invoice, days);
+  const slip = tab === 'phone' ? { kind: tab, term: days, dueLabel: phone.dueLabel, amount: phone.cheque }
+    : { kind: tab, term: tab === 'cheque' ? months : weeks, dueLabel: lastDueLabel(tab, tab === 'cheque' ? months : weeks) };
 
-          <div className="absolute end-0 top-[58%] w-[64%] rounded-2xl bg-white p-4 text-slate-900 shadow-[0_24px_60px_-20px_rgba(4,12,28,.65)] sm:p-5">
-            <span className="flex items-center gap-2 text-xs font-bold text-slate-500"><CreditCard className="size-4" /> اعتبار خرید</span>
-            <div className="mt-2 text-sm font-black sm:text-lg">۱۸۰٬۰۰۰٬۰۰۰ تومان باقی‌مانده</div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-[64%] rounded-full bg-gradient-to-l from-pay-mint to-pay-teal" /></div>
-          </div>
-
-          <div className="absolute start-0 top-[80%] flex items-center gap-3 rounded-2xl border border-white/15 bg-pay-navy/70 px-4 py-3 shadow-[0_20px_50px_-20px_rgba(4,12,28,.8)] backdrop-blur-md">
-            <span className="lp-pulse size-3 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_0_6px_rgba(52,211,153,.18)]" />
-            <div>
-              <div className="whitespace-nowrap text-sm font-black text-white">چک دوم · ثبت شد</div>
-              <div className="text-xs text-slate-400">طرح چکی شش ماهه</div>
-            </div>
+  return (
+    <section data-theme="dark" className="tg-store pl-hero">
+      <div className="pl-wrap pl-hero__grid">
+        <div className="pl-hero__copy">
+          <h1>امروز بخرید، سر{'\u00a0'}موعد بپردازید</h1>
+          <p>اعتبار خرید عمده برای همکاران تماس مارکت؛ با چک، سررسید هفتگی یا کیف پول.</p>
+          <div className="pl-actions">
+            <Link to={CREDIT_LINK} className="pl-btn pl-btn--mint">درخواست اعتبار <ArrowLeft size={20} /></Link>
+            <a href="#credit" className="pl-btn pl-btn--line">مراحل دریافت</a>
           </div>
         </div>
-      </TiltFrame>
-    </Reveal>
-  );
-}
 
-function Hero({ plan }: { plan: ChequePlanPublic }) {
-  return (
-    <section data-theme="dark" className="tg-store pay-lp-hero relative overflow-hidden pb-16 pt-28 md:pb-28 md:pt-36">
-      <div className="lp-grid pointer-events-none absolute inset-0" />
-      <div className="lp-beam animate-lp-drift -top-24 -start-40 bg-[radial-gradient(closest-side,#13a6a0,transparent)]" />
-      <div className="lp-beam animate-lp-drift-rev -top-10 -end-48 bg-[radial-gradient(closest-side,#2f62a8,transparent)] opacity-35" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-pay-ink to-transparent" />
-
-      <div className="relative mx-auto max-w-7xl px-4">
-        <Reveal className="mx-auto max-w-4xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-pay-teal/25 bg-pay-teal/10 px-4 py-1.5 text-sm font-medium text-pay-mist">
-            <span className="lp-pulse size-2 rounded-full bg-pay-teal" />
-            سامانهٔ پرداخت و اعتبار تماس مارکت
-          </span>
-          <h1 className="mt-6 text-4xl font-black leading-[1.35] text-white md:text-6xl md:leading-[1.3]">
-            خرید عمده با{' '}
-            <span className="block md:inline"><FlipWords words={ROTATING_WORDS} className="lp-gradient-text" /></span>
-            <br className="hidden md:block" /> با اعتبار و آرامش
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-slate-300 md:text-lg">
-            خرید چکی تا ۶ ماه، سررسید هفتگی بدون چک تا ۱۶ هفته، چک دیجیتال گوشی و کیف پول همکاران تماس مارکت، در یک سامانه. با همان حساب فروشگاه وارد شوید و همهٔ پرداخت‌ها و تعهدات مالی‌تان را یک‌جا مدیریت کنید.
-          </p>
-
-          <ul className="mx-auto mt-8 grid max-w-4xl gap-3 md:grid-cols-3" aria-label="شرایط خرید اعتباری">
-            {OFFERS.map((offer) => (
-              <li key={offer.title} className="relative flex items-center gap-4 overflow-hidden rounded-2xl border border-pay-teal/30 bg-[linear-gradient(135deg,rgba(19,166,160,.22),rgba(20,43,79,.55))] px-5 py-4 text-start shadow-[0_20px_50px_-24px_rgba(19,166,160,.7)]">
-                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-pay-teal/25 text-pay-mint ring-1 ring-pay-teal/40">
-                  <offer.icon className="size-6" />
-                </span>
-                <span>
-                  <span className="flex flex-wrap items-center gap-2 text-base font-black text-white">{offer.title}{offer.phonePlan && !plan.enabled && <SoonBadge />}</span>
-                  <span className="block text-sm text-pay-mist">{offer.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-            <PrimaryButton to="/login?next=%2Fcredit" label="درخواست اعتبار خرید" size="lg" />
-            <Link to="/login" className="rounded-2xl border border-white/15 bg-white/5 px-7 py-5 text-base font-bold text-white transition hover:border-white/30 hover:bg-white/10">
-              ورود با حساب تماس مارکت
-            </Link>
-          </div>
-
-          <div className="lp-hide-scrollbar mt-7 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:justify-center">
-            {SERVICES.map((service) => (
-              <a key={service.title} href="#services" className="shrink-0 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:border-pay-teal/40 hover:text-white">
-                {service.title}
-              </a>
-            ))}
-          </div>
-
-          <dl className="mx-auto mt-8 flex max-w-xl flex-wrap justify-center gap-x-8 gap-y-4 text-center">
-            <div><dt className="text-xs text-slate-400">خرید چکی</dt><dd className="text-xl font-black text-white">تا ۶ ماه</dd></div>
-            <div><dt className="text-xs text-slate-400">سررسید هفتگی بدون چک</dt><dd className="text-xl font-black text-white">تا ۱۶ هفته</dd></div>
-            <div><dt className="text-xs text-slate-400">اعتبار گزارش ICS24</dt><dd className="text-xl font-black text-white">۲ ماه</dd></div>
-          </dl>
-        </Reveal>
-
-        <Showcase />
-      </div>
-    </section>
-  );
-}
-
-function ServicesSection({ plan }: { plan: ChequePlanPublic }) {
-  return (
-    <section id="services" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title="هر آن‌چه برای پرداخت و اعتبار خرید لازم دارید" subtitle="از شارژ کیف پول تا مدیریت چک‌ها و اقساط، بدون رفت‌وآمد و تماس تلفنی." /></Reveal>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {SERVICES.map((item, index) => (
-          <Reveal key={item.title} delay={index * 0.06} className="h-full">
-            <SpotCard className="h-full overflow-hidden rounded-2xl border border-base-100 bg-card-background-50 p-6 transition hover:border-primary-400">
-              <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-pay-teal text-white shadow-lg shadow-primary-500/25"><item.icon className="size-6" /></span>
-              <h3 className="mt-5 flex flex-wrap items-center gap-2 text-lg font-black text-title-50">{item.title}{item.phonePlan && !plan.enabled && <SoonBadge />}</h3>
-              <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
-            </SpotCard>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** The two credit plans side by side, so their rules are never mixed up. */
-function PlansSection({ plan }: { plan: ChequePlanPublic }) {
-  const principal = 200_000_000;
-  const fee = chequePlanFee(principal, plan.dailyFeePercent, plan.defaultDays);
-  const accessory = [
-    'خرید با چک صیادی، سررسید تا ۶ ماه',
-    'سررسید هفتگی بدون چک، تا ۱۶ هفته',
-    'از اعتبار عمومی تماس پی شما استفاده می‌کند',
-    'مبلغ و تاریخ هر سررسید پیش از ثبت سفارش مشخص است',
-  ];
-  const phone = [
-    'فقط گوشی سامسونگ و شیائومیِ مشمول طرح',
-    `یک چک دیجیتال، شروع از ${formatNumber(plan.defaultDays)} روز و حداکثر ${formatNumber(plan.maxDays)} روز`,
-    `سقف چک جدا برای هر مشتری، حداکثر ${millionFa(plan.maxLimit)}`,
-    `هزینهٔ خدمات${plan.enabled ? '' : ' (برنامهٔ فعلی)'}: روزانه ${percentFa(plan.dailyFeePercent)} مبلغ چک، جدا از چک`,
-    'خرید چکی بعدی پس از وصول چک قبلی',
-  ];
-  const example: Array<[string, string]> = [
-    ['مبلغ چک دیجیتال', formatMoney(principal)],
-    ['مازاد بر سقف، نقدی', formatMoney(50_000_000)],
-    [`هزینهٔ خدمات ${formatNumber(plan.defaultDays)} روز`, formatMoney(fee)],
-    ['پرداخت هنگام سفارش', formatMoney(50_000_000 + fee)],
-  ];
-  const card = 'h-full rounded-2xl border border-base-100 bg-card-background-50 p-6 md:p-8';
-  const list = (items: string[]) => (
-    <ul className="mt-5 grid gap-3">
-      {items.map((item) => <li key={item} className="flex gap-3 text-sm leading-7 text-text-100"><CircleCheck className="mt-1 size-5 shrink-0 text-primary-500" /> {item}</li>)}
-    </ul>
-  );
-  return (
-    <section id="plans" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title="دو طرح جدا، با شرایط روشن" subtitle="شرایط لوازم جانبی و گوشی موبایل با هم فرق دارد؛ هر کدام سقف و قاعدهٔ خودش را دارد." /></Reveal>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Reveal className="h-full">
-          <div className={card}>
-            <h3 className="flex items-center gap-3 text-xl font-black text-title-50"><FileText className="size-6 text-primary-500" /> لوازم جانبی</h3>
-            {list(accessory)}
-          </div>
-        </Reveal>
-        <Reveal delay={0.08} className="h-full">
-          <div className={card}>
-            <h3 className="flex flex-wrap items-center gap-3 text-xl font-black text-title-50"><Smartphone className="size-6 text-primary-500" /> گوشی موبایل با چک دیجیتال {!plan.enabled && <SoonBadge />}</h3>
-            {list(phone)}
-            <div className="mt-6 rounded-xl bg-background-soft-50 p-4">
-              <p className="text-sm font-bold text-title-50">مثال: فاکتور ۲۵۰ میلیون تومانی با سقف چک ۲۰۰ میلیون</p>
-              <dl className="mt-3 grid gap-2 text-sm">
-                {example.map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-x-4"><dt className="text-text-100">{label}</dt><dd className="font-bold text-title-50">{value}</dd></div>)}
-              </dl>
-            </div>
-          </div>
-        </Reveal>
-      </div>
-      <Reveal className="mt-6"><Link to="/terms" className="inline-flex items-center gap-2 font-bold text-primary-500">متن کامل قوانین تماس پی <ArrowLeft className="size-4" /></Link></Reveal>
-    </section>
-  );
-}
-
-function MethodsMarquee() {
-  return (
-    <section aria-label="روش‌های پرداخت" className="py-6">
-      <Marquee seconds={30}>
-        {PAYMENT_METHODS.map((method) => (
-          <span key={method} className="flex h-16 min-w-44 items-center justify-center gap-3 rounded-2xl border border-base-100 bg-card-background-50 px-5 text-sm font-black text-title-50">
-            <CircleCheck className="size-5 shrink-0 text-primary-500" /> {method}
-          </span>
-        ))}
-      </Marquee>
-    </section>
-  );
-}
-
-function CheckoutSection() {
-  return (
-    <section id="checkout" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 md:py-20">
-      <Reveal>
-        <GlowCard className="overflow-hidden rounded-[2rem] border border-base-100 bg-card-background-50 shadow-xl">
-          <div className="pointer-events-none absolute -end-24 -top-24 size-80 rounded-full bg-primary-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-32 -start-16 size-72 rounded-full bg-pay-teal/10 blur-3xl" />
-          <div className="relative grid gap-10 p-7 md:grid-cols-[1.15fr_1fr] md:p-12">
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-bold text-primary-500"><ShoppingBag className="size-4" /> پرداخت سفارش‌های تماس مارکت</span>
-              <h2 className="mt-4 text-3xl font-black leading-tight text-title-50 md:text-5xl">سبد را در فروشگاه بچینید، پرداخت را به تماس پی بسپارید.</h2>
-              <p className="mt-4 text-base leading-8 text-text-100 md:text-lg">هنگام خرید در تماس مارکت، برای انتخاب روش پرداخت به تماس پی می‌آیید و پس از ثبت سفارش، به فروشگاه برمی‌گردید. مبلغ نهایی هر روش، پیش از ثبت سفارش نمایش داده می‌شود.</p>
-            </div>
-            <ol className="flex flex-col justify-center gap-3">
-              {CHECKOUT_FLOW.map((step, index) => (
-                <li key={step.title} className="flex items-center gap-4 rounded-2xl border border-base-100 bg-background-soft-50 p-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-pay-teal text-lg font-black text-white shadow-lg shadow-primary-500/25">{(index + 1).toLocaleString('fa-IR')}</span>
-                  <div>
-                    <div className="font-black text-title-50">{step.title}</div>
-                    <div className="text-sm text-text-100">{step.text}</div>
-                  </div>
-                </li>
+        <div className="pl-desk">
+          <PlanSlip data={slip} />
+          <div className="pl-panel">
+            <div className="pl-tabs" role="group" aria-label="روش خرید">
+              {PLAN_TABS.map((item) => (
+                <button key={item.key} type="button" aria-pressed={tab === item.key} onClick={() => onTab(item.key)}>
+                  {item.label}{item.key === 'phone' && !plan.enabled && <Soon />}
+                </button>
               ))}
-            </ol>
+            </div>
+            {tab === 'cheque' && (
+              <>
+                <Slider id="pl-months" label="مهلت" output={`${formatNumber(months)} ماه`} min={1} max={PLAN_LIMITS.months} value={months} onChange={setMonths} ends={['۱ ماه', '۶ ماه']} />
+                <p className="pl-panel__note">برای لوازم جانبی. مهلت مجاز و هزینهٔ هر کالا پیش از ثبت سفارش نمایش داده می‌شود.</p>
+              </>
+            )}
+            {tab === 'weekly' && (
+              <>
+                <Slider id="pl-weeks" label="مهلت" output={`${formatNumber(weeks)} هفته`} min={1} max={PLAN_LIMITS.weeks} value={weeks} onChange={setWeeks} ends={['۱ هفته', '۱۶ هفته']} />
+                <p className="pl-panel__note">برای لوازم جانبی. مهلت مجاز و هزینهٔ هر کالا پیش از ثبت سفارش نمایش داده می‌شود.</p>
+              </>
+            )}
+            {tab === 'phone' && (
+              <>
+                <Slider id="pl-invoice" label="مبلغ فاکتور" output={millionFa(invoice)} {...INVOICE} value={invoice} onChange={setInvoice} ends={['۵۰ میلیون', '۵۰۰ میلیون']} />
+                <Slider id="pl-days" label="مهلت چک" output={`${formatNumber(days)} روز`} min={plan.defaultDays} max={plan.maxDays} value={days} onChange={setDays} ends={[`${formatNumber(plan.defaultDays)} روز`, `${formatNumber(plan.maxDays)} روز`]} />
+                <dl className="pl-sum" aria-live="polite">
+                  <div><dt>هزینهٔ خدمات</dt><dd>{formatMoney(phone.fee)}</dd></div>
+                  {phone.cash > 0 && <div><dt>مازاد نقدی</dt><dd>{formatMoney(phone.cash)}</dd></div>}
+                  <div className="is-total"><dt>پرداخت هنگام سفارش</dt><dd>{formatMoney(phone.now)}</dd></div>
+                </dl>
+                <p className="pl-panel__note">محاسبه با حداکثر سقف چک، {millionFa(plan.maxLimit)}. سقف شما جدا تعیین می‌شود.{plan.enabled ? '' : ' نرخ‌ها برنامهٔ فعلی است و پیش از شروع طرح قطعی می‌شود.'}</p>
+              </>
+            )}
           </div>
-        </GlowCard>
-      </Reveal>
-    </section>
-  );
-}
-
-function CreditStepsSection() {
-  return (
-    <section id="credit" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title="در چهار قدم به اعتبار خرید برسید" /></Reveal>
-      <div className="relative grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <div className="pointer-events-none absolute inset-x-[12%] top-8 hidden h-px bg-gradient-to-l from-transparent via-primary-500 to-transparent lg:block" />
-        {CREDIT_STEPS.map((item, index) => (
-          <Reveal key={item.title} delay={index * 0.12} className="relative text-center">
-            <div className="mx-auto grid size-16 place-items-center rounded-2xl border border-primary-400/40 bg-card-background-50 text-2xl font-black text-primary-500 shadow-lg shadow-primary-500/15">{(index + 1).toLocaleString('fa-IR')}</div>
-            <h3 className="mt-5 text-lg font-black text-title-50">{item.title}</h3>
-            <p className="mx-auto mt-2 max-w-xs text-sm leading-7 text-text-100">{item.text}</p>
-          </Reveal>
-        ))}
-      </div>
-      <Reveal className="mt-10 flex justify-center">
-        <PrimaryButton to="/login?next=%2Fcredit" label="شروع تشکیل پرونده" />
-      </Reveal>
-    </section>
-  );
-}
-
-function SecuritySection() {
-  return (
-    <section id="security" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title="اطلاعات مالی شما، با دقت محافظت می‌شود" subtitle="تماس پی برای جابه‌جایی بین فروشگاه و سامانهٔ پرداخت، رمز یا اطلاعات ورود شما را جابه‌جا نمی‌کند." /></Reveal>
-      <div className="grid gap-4 md:grid-cols-3">
-        {SECURITY.map((item, index) => (
-          <Reveal key={item.title} delay={index * 0.08} className="h-full">
-            <GlowCard className="h-full rounded-2xl border border-base-100 bg-card-background-50 p-6">
-              <item.icon className="size-8 text-primary-500" />
-              <h3 className="mt-4 text-lg font-black text-title-50">{item.title}</h3>
-              <p className="mt-2 text-sm leading-7 text-text-100">{item.text}</p>
-            </GlowCard>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FaqSection({ plan }: { plan: ChequePlanPublic }) {
-  const items = [...FAQ.slice(0, 5), ...phonePlanFaq(plan), ...FAQ.slice(5)];
-  return (
-    <section id="faq" className="mx-auto max-w-4xl scroll-mt-24 px-4 py-14">
-      <Reveal><SectionHeading title="سؤالات رایج" /></Reveal>
-      <div className="grid gap-3">
-        {items.map((item, index) => (
-          <Reveal key={item.q} delay={index * 0.04}>
-            <details className="group rounded-2xl border border-base-100 bg-card-background-50 transition open:border-primary-400">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 font-black text-title-50 [&::-webkit-details-marker]:hidden">
-                {item.q}
-                <ChevronDown className="size-5 shrink-0 text-text-100 transition group-open:rotate-180" />
-              </summary>
-              <p className="px-5 pb-5 leading-8 text-text-100">{item.a}</p>
-            </details>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CtaSection({ shop }: { shop: string }) {
-  return (
-    <section className="px-4 py-14">
-      <div data-theme="dark" className="tg-store relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-pay-ink px-6 py-20 text-center md:py-28">
-        <div className="lp-lamp pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <div className="pointer-events-none absolute inset-x-[20%] top-0 h-px bg-gradient-to-l from-transparent via-pay-mint to-transparent" />
-        <div className="pointer-events-none absolute inset-x-[30%] top-0 h-10 bg-pay-teal/30 blur-2xl" />
-        <div className="lp-grid pointer-events-none absolute inset-0 opacity-50" />
-        <Reveal className="relative">
-          <img src="/brand/T-mark-white.svg" alt="" className="mx-auto h-14 w-auto" />
-          <h2 className="mx-auto mt-6 max-w-3xl text-3xl font-black leading-tight text-white md:text-5xl">آمادهٔ خرید با اعتبار هستید؟</h2>
-          <p className="mx-auto mt-5 max-w-2xl leading-8 text-slate-300 md:text-lg">با حساب تماس مارکت وارد شوید؛ کیف پول و پروندهٔ اعتباری‌تان منتظر شماست.</p>
-          <div className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-            <PrimaryButton to="/login" label="ورود به تماس پی" size="lg" />
-            <a href={shopLink(shop, '/')} className="rounded-2xl border border-white/15 bg-white/5 px-7 py-5 text-base font-bold text-white transition hover:border-white/30 hover:bg-white/10">رفتن به فروشگاه</a>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-function Footer({ shop }: { shop: string }) {
-  return (
-    <footer data-theme="dark" className="tg-store border-t border-white/10 bg-pay-ink">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-10">
-        <div className="flex items-center gap-4">
-          <img src="/brand/logo-reversed-for-navy.svg" alt="تماس پی" className="h-20 w-auto" />
-          <p className="max-w-xs text-sm leading-7 text-slate-400">تماس پی، سامانهٔ پرداخت و اعتبار مشتریان تماس مارکت.</p>
         </div>
-        <nav className="flex flex-wrap gap-5 text-sm font-bold" aria-label="پیوندهای پایین صفحه">
-          <a href={shopLink(shop, '/')} className="text-slate-200 transition hover:text-pay-mint">فروشگاه تماس مارکت</a>
-          <Link to="/terms" className="text-slate-200 transition hover:text-pay-mint">قوانین و مقررات</Link>
-          <Link to="/login" className="text-slate-200 transition hover:text-pay-mint">ورود به تماس پی</Link>
-        </nav>
       </div>
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-5 text-xs text-slate-500">
-        <img src="/brand/wordmark-en-white.svg" alt="Tamas Pay" className="h-4 w-auto opacity-70" />
-        <span>© {new Date().toLocaleDateString('fa-IR', { year: 'numeric' })} تماس مارکت. همهٔ حقوق محفوظ است.</span>
+    </section>
+  );
+}
+
+/** The chosen plan in four figures. */
+function Figures({ plan, tab }: { plan: ChequePlanPublic; tab: PlanKey }) {
+  const figures: Record<PlanKey, Array<[string, string, string]>> = {
+    cheque: [['۶', 'ماه', 'بیشترین مهلت'], ['۱', 'ماه', 'فاصلهٔ چک‌ها'], ['۴', 'قدم', 'از پرونده تا خرید'], ['۲', 'ماه', 'اعتبار گزارش ICS24']],
+    weekly: [['۱۶', 'هفته', 'بیشترین مهلت'], ['۷', 'روز', 'فاصلهٔ سررسیدها'], ['۴', 'قدم', 'از پرونده تا خرید'], ['۲', 'ماه', 'اعتبار گزارش ICS24']],
+    phone: [
+      [formatNumber(plan.maxLimit / 1_000_000), 'میلیون تومان', 'بیشترین سقف چک'],
+      [formatNumber(plan.maxDays), 'روز', 'بیشترین مهلت'],
+      [percentFa(plan.dailyFeePercent), 'روزانه', 'هزینهٔ خدمات، روی مبلغ چک'],
+      ['۲', 'برند', 'سامسونگ و شیائومی'],
+    ],
+  };
+  return (
+    <section className="pl-figures" aria-label={`${PLAN_TABS.find((item) => item.key === tab)!.label} در یک نگاه`}>
+      <dl className="pl-wrap">
+        {figures[tab].map(([value, unit, label]) => <div key={label}><dt>{label}</dt><dd><b>{value}</b> {unit}</dd></div>)}
+      </dl>
+    </section>
+  );
+}
+
+/** All three plans in one table, so their rules are never mixed up. */
+function Plans({ plan }: { plan: ChequePlanPublic }) {
+  const head = PLAN_TABS.map((item) => item.label);
+  const rows: Array<[string, string, string, string]> = [
+    ['کالا', 'لوازم جانبی', 'لوازم جانبی', 'گوشی سامسونگ و شیائومیِ مشمول طرح'],
+    ['مهلت', 'تا ۶ ماه', 'تا ۱۶ هفته', `${formatNumber(plan.defaultDays)} تا ${formatNumber(plan.maxDays)} روز`],
+    ['تضمین پرداخت', 'چک صیادی', 'بدون چک برای هر سررسید', 'یک چک دیجیتال'],
+    ['سقف', 'اعتبار عمومی شما', 'اعتبار عمومی شما', `سقف جدا، حداکثر ${millionFa(plan.maxLimit)}`],
+    ['هزینه', 'پیش از ثبت سفارش اعلام می‌شود', 'پیش از ثبت سفارش اعلام می‌شود', `روزانه ${percentFa(plan.dailyFeePercent)} مبلغ چک، جدا از چک`],
+    ['خرید بعدی', 'تا باقی‌ماندهٔ اعتبار', 'تا باقی‌ماندهٔ اعتبار', 'پس از وصول چک قبلی'],
+  ];
+  return (
+    <section id="plans" className="pl-section pl-wrap">
+      <h2>کدام روش به خرید شما می‌خورد؟</h2>
+      <p className="pl-lead">لوازم جانبی و گوشی قاعدهٔ جدا دارند. هر سه روش پس از تأیید پروندهٔ اعتباری فعال می‌شوند.</p>
+      <table className="pl-table">
+        <thead><tr><td />{head.map((label, i) => <th key={label} scope="col">{label}{i === 2 && !plan.enabled && <Soon />}</th>)}</tr></thead>
+        <tbody>
+          {rows.map(([label, ...cells]) => (
+            <tr key={label}><th scope="row">{label}</th>{cells.map((cell, i) => <td key={i} data-plan={i === 2 && !plan.enabled ? `${head[i]} (به‌زودی)` : head[i]}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+      <Link to="/terms" className="pl-more">متن کامل قوانین تماس پی <ArrowLeft size={18} /></Link>
+    </section>
+  );
+}
+
+function Steps() {
+  return (
+    <section id="credit" className="pl-band">
+      <div className="pl-section pl-wrap">
+        <h2>از پرونده تا خرید، چهار قدم</h2>
+        <ol className="pl-steps">
+          {STEPS.map((step, i) => <li key={step.title}><span>{formatNumber(i + 1)}</span><h3>{step.title}</h3><p>{step.text}</p></li>)}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function Documents() {
+  const list = (title: string, items: string[]) => (
+    <div><h3>{title}</h3><ul>{items.map((item) => <li key={item}><Check size={20} aria-hidden="true" /> {item}</li>)}</ul></div>
+  );
+  return (
+    <section id="documents" className="pl-section pl-wrap pl-docs">
+      <div className="pl-docs__intro">
+        <h2>پیش از شروع، این‌ها را آماده کنید</h2>
+        <p className="pl-lead">این مدارک را هنگام تشکیل پرونده بارگذاری می‌کنید. ممکن است واحد مالی مدرک تکمیلی هم بخواهد.</p>
+        <Link to={CREDIT_LINK} className="pl-btn pl-btn--teal">شروع تشکیل پرونده <ArrowLeft size={20} /></Link>
+      </div>
+      {list('مدارک', DOCUMENTS)}
+      {list('شرایط', CONDITIONS)}
+    </section>
+  );
+}
+
+function Tools() {
+  return (
+    <section className="pl-section pl-wrap">
+      <h2>همهٔ حساب‌وکتاب خرید در یک پیشخوان</h2>
+      <ul className="pl-tools">
+        {TOOLS.map((tool) => <li key={tool.title}><tool.icon size={28} strokeWidth={1.75} aria-hidden="true" /><h3>{tool.title}</h3><p>{tool.text}</p></li>)}
+      </ul>
+    </section>
+  );
+}
+
+function Faq({ plan }: { plan: ChequePlanPublic }) {
+  return (
+    <section id="faq" className="pl-section pl-wrap pl-faq">
+      <h2>سؤالات رایج</h2>
+      <div>
+        {[...FAQ.slice(0, 3), ...phonePlanFaq(plan), ...FAQ.slice(3)].map((item) => (
+          <details key={item.q}><summary>{item.q}<Plus size={22} aria-hidden="true" /></summary><p>{item.a}</p></details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Closing({ shop }: { shop: string }) {
+  return (
+    <footer data-theme="dark" className="tg-store pl-closing">
+      <div className="pl-wrap pl-closing__cta">
+        <h2>پرونده‌تان را امروز شروع کنید</h2>
+        <div className="pl-actions">
+          <Link to={CREDIT_LINK} className="pl-btn pl-btn--mint">درخواست اعتبار <ArrowLeft size={20} /></Link>
+          <a href={shopLink(shop, '/')} className="pl-btn pl-btn--line">رفتن به فروشگاه</a>
+        </div>
+      </div>
+      <div className="pl-wrap pl-closing__foot">
+        <img src="/brand/logo-reversed-for-navy.svg" alt="تماس پی" />
+        <nav aria-label="پیوندهای پایین صفحه">
+          <a href={shopLink(shop, '/')}>فروشگاه تماس مارکت</a>
+          <Link to="/terms">قوانین و مقررات</Link>
+          <Link to="/login">ورود به تماس پی</Link>
+        </nav>
+        <span>© {new Date().toLocaleDateString('fa-IR', { year: 'numeric' })} تماس مارکت</span>
       </div>
     </footer>
   );
 }
 
-function Page({ children }: { children: ReactNode }) {
-  return <div className="tg-root tg-store lp-page pay-lp min-h-screen">{children}</div>;
-}
-
-/** tamaspay.com for visitors: the shop home page's look and motion, Tamas Pay's content. */
+/** tamaspay.com for visitors: pick a way to pay and see it written on the slip, then what it takes to get it. */
 export function LandingPage() {
   const ready = useInjectedStyles('pay-landing', landingCss);
   const { shop } = useSites();
   const plan = useChequePlan();
+  const [chosen, setChosen] = useState<PlanKey | null>(null);
+  // A plan that is not open yet is there to try, but never the first thing offered.
+  const tab = chosen ?? (plan.enabled ? 'phone' : 'cheque');
   if (!ready) return null;
   return (
-    <Page>
+    <div className="tg-root tg-store pay-lp">
       <Header shop={shop} />
       <main>
-        <Hero plan={plan} />
-        <ServicesSection plan={plan} />
-        <PlansSection plan={plan} />
-        <MethodsMarquee />
-        <CheckoutSection />
-        <CreditStepsSection />
-        <SecuritySection />
-        <FaqSection plan={plan} />
-        <CtaSection shop={shop} />
+        <Hero plan={plan} tab={tab} onTab={setChosen} />
+        <Figures plan={plan} tab={tab} />
+        <Plans plan={plan} />
+        <Steps />
+        <Documents />
+        <Tools />
+        <Faq plan={plan} />
       </main>
-      <Footer shop={shop} />
-    </Page>
+      <Closing shop={shop} />
+    </div>
   );
 }
