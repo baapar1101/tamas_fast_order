@@ -25,7 +25,7 @@ import {
 import { env } from '../env.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { invalidateCatalog } from './catalog.js';
-import { transitionOrderStatusInTransaction } from './order-inventory.js';
+import { StockShortageError, assertOrderInStock, takeOrderStock, transitionOrderStatusInTransaction } from './order-inventory.js';
 import { getPaymentTermsConfig } from './payment-terms.js';
 import { upsertOrderPayment } from './payments.js';
 import { claimPrivateFile } from './private-files.js';
@@ -444,6 +444,7 @@ export async function startDeposit(
     for (const order of rows) {
       const reason = reasons.get(order.id);
       if (reason) throw badRequest(`فاکتور ${order.orderCode}: ${reason}`);
+      await assertOrderInStock(tx, order);
     }
     const allocations = rows.map((order) => ({ orderId: order.id, amount: minimumDepositFor(invoiceUpfrontDue(order), order.total) }));
     const amount = allocations.reduce((sum, item) => sum + item.amount, 0);
@@ -593,6 +594,15 @@ export async function confirmSettlementPaymentInTx(tx: Tx, settlementPaymentId: 
     const { rows, reasons } = await eligibleOrders(tx, row.userId, row.orderIds, true);
     const usable = rows.filter((order) => !reasons.get(order.id));
     if (usable.length !== row.orderIds.length) return refundNow('بازگشت بیعانه؛ فاکتور دیگر قابل رزرو نبود');
+    // The deposit pays for a reservation, so the goods of invoices still waiting for approval are held now.
+    try {
+      await tx.transaction(async (savepoint) => {
+        for (const order of usable) if (order.status === 'new') await takeOrderStock(savepoint, order, 'reserved');
+      });
+    } catch (err) {
+      if (err instanceof StockShortageError) return refundNow('بازگشت بیعانه؛ موجودی کالا برای رزرو کافی نبود');
+      throw err;
+    }
     let group = await openGroupFor(tx, row.userId, true);
     if (!group) {
       const [created] = await tx.insert(settlementGroups).values({
@@ -613,8 +623,6 @@ export async function confirmSettlementPaymentInTx(tx: Tx, settlementPaymentId: 
       return { groupId: group!.id, orderId: order.id, upfrontDue, minimumDeposit: minimumDepositFor(upfrontDue, order.total), addedAt: now };
     }));
     await tx.update(settlementPayments).set({ groupId: group.id }).where(eq(settlementPayments.id, row.id));
-    // Reserved invoices follow the basket's deadline, not the 10-minute payment window.
-    await tx.update(orders).set({ paymentDueAt: null }).where(inArray(orders.id, usable.map((order) => order.id)));
     notify(row.userId, '🔒 فاکتور رزرو شد',
       `بیعانهٔ ${fa(row.amount)} تومان دریافت شد و فاکتور ${row.note ?? ''} تا ${faDateTime(group.deadline)} برای شما رزرو است. برای تسویه به «سبد رزروهای من» بروید.`);
     return;

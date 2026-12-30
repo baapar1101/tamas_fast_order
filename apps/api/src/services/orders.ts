@@ -3,8 +3,6 @@ import type { LoyaltyOrderSnapshot, LoyaltyPricing, OrderAdminEdit, OrderCreate,
 import { orderInSettlementGroup } from './settlement-groups.js';
 import {
   WAREHOUSE_LABELS,
-  orderPaymentDueAt,
-  orderPaymentWindowApplies,
   planChequeDueDate,
   formatPersianDueDate,
   nextThursdayDueDate,
@@ -37,6 +35,7 @@ import { getFlashSaleConfig } from './flash-sale.js';
 import { checkoutCampaignAt, getPointsCampaignConfig } from './points-campaign.js';
 import { yaldaNonMobileProducts } from './yalda-reward.js';
 import { allocateInventory, type InventoryQuantities } from './inventory-policy.js';
+import { assertOrderInStock, takeOrderStock } from './order-inventory.js';
 import {
   blackFridayCashSelectionAllowed,
   cashOnlyDiscountSplit,
@@ -91,7 +90,6 @@ export function toOrderDTO(row: OrderRow, items: OrderItemRow[], instruction?: P
       channels: instruction.channels,
     } : null,
     note: row.note,
-    paymentDueAt: row.status === 'new' && row.paymentStatus === 'unpaid' ? row.paymentDueAt?.toISOString() ?? null : null,
     editedAt: row.editedAt?.toISOString() ?? null,
     acquisitionSource: row.acquisitionSource,
     acquisitionMedium: row.acquisitionMedium,
@@ -174,9 +172,9 @@ function editedClub(
 
 /**
  * Prices and titles are read from the database, never from the request body —
- * the browser only ever says *which* product and how many. Stock is decremented
- * in the same transaction that writes the order, so two shoppers racing for the
- * last unit cannot both win.
+ * the browser only ever says *which* product and how many. The goods must be
+ * available, but they leave the stock only when the order is confirmed (see
+ * `takeOrderStock`), so two orders may wait for the same last unit.
  */
 export async function createOrder(user: UserRow, input: OrderCreate): Promise<OrderDTO> {
   await syncKermanPriceRule();
@@ -254,7 +252,6 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     let subtotal = 0;
     const paymentLines: PaymentTermsProductLine[] = [];
     const toInsert: Array<typeof orderItems.$inferInsert> = [];
-    const stockUpdates: Array<{ id: number; warehouse: Warehouse; qty: number }> = [];
 
     for (const line of lines) {
       const product = byId.get(line.productId);
@@ -281,9 +278,8 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
               { productId: part.productId, available },
             );
           }
-          stockUpdates.push({ id: part.id, warehouse: line.warehouse, qty: requiredQty });
         }
-        // Add bundle itself to order line items (but stockUpdates only has parts)
+        // Add bundle itself to order line items (its stock is counted by its parts)
         toInsert.push({
           orderId: 0,
           productId: product.productId,
@@ -320,7 +316,6 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
           campaignPoints: pointsFor(product.campaignPoints),
           yaldaNonMobile: yalda && nonMobile.has(product.productId),
         });
-        stockUpdates.push({ id: product.id, warehouse: line.warehouse, qty: line.qty });
       }
     }
 
@@ -459,8 +454,6 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
         freeShipping: (appliedDiscount?.freeShipping ?? false) || (clubSnapshot?.freeShipping ?? false),
         club: clubSnapshot,
         note: input.note?.trim() || null,
-        // Staff-sent payment details start the clock when they are sent instead.
-        paymentDueAt: !paymentInstructionsPending && orderPaymentWindowApplies(paymentPlan, walletPayment) ? orderPaymentDueAt(placedAt) : null,
         acquisitionSource: input.attribution?.source?.trim().toLowerCase() || null,
         acquisitionMedium: input.attribution?.medium?.trim().toLowerCase() || null,
         acquisitionCampaign: input.attribution?.campaign?.trim() || null,
@@ -502,68 +495,10 @@ export async function createOrder(user: UserRow, input: OrderCreate): Promise<Or
     }
     await upsertOrderPayment(tx, order.id, user.id, total, order.paymentStatus, walletPayment ? 'wallet' : undefined);
 
-    if (stockUpdates.length > 0) {
-      const deductions = new Map<
-        number,
-        { product: typeof products.$inferSelect; kerman: number; tehran: number; default: number }
-      >();
-
-      const productsByDbId = new Map([...byId.values()].map((product) => [product.id, product]));
-      for (const update of stockUpdates) {
-        const product = productsByDbId.get(update.id);
-        if (!product) throw new Error(`product ${update.id} disappeared while creating the order`);
-
-        const deduction = deductions.get(update.id) ?? { product, kerman: 0, tehran: 0, default: 0 };
-        if (update.warehouse === 'kerman') deduction.kerman += update.qty;
-        else if (update.warehouse === 'tehran') deduction.tehran += update.qty;
-        else deduction.default += update.qty;
-        deductions.set(update.id, deduction);
-      }
-
-      const reservationStatus = order.status === 'new' ? 'reserved' as const : 'committed' as const;
-      const reservationRows: Array<typeof inventoryReservations.$inferInsert> = [];
-      const now = new Date();
-      for (const [productId, { product, kerman, tehran, default: defaultQty }] of deductions) {
-        const requested: InventoryQuantities = { kerman, tehran, site: defaultQty };
-        const { allocation } = allocateInventory(product, requested);
-        const splitStock = product.kermanStock + product.tehranStock > 0;
-        const physicalAvailable: InventoryQuantities = {
-          kerman: product.kermanStock,
-          tehran: product.tehranStock,
-          site: product.stock,
-        };
-        for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
-          if (allocation[warehouse] > physicalAvailable[warehouse]) {
-            throw conflict(
-              `موجودی «${product.title}» در ${WAREHOUSE_LABELS[warehouse]} فقط ${physicalAvailable[warehouse]} عدد است.`,
-              { productId: product.productId, available: physicalAvailable[warehouse] },
-            );
-          }
-        }
-
-        const nextKerman = product.kermanStock - allocation.kerman;
-        const nextTehran = product.tehranStock - allocation.tehran;
-        await tx.update(products).set({
-          kermanStock: nextKerman,
-          tehranStock: nextTehran,
-          stock: splitStock ? nextKerman + nextTehran : product.stock - allocation.site,
-          updatedAt: now,
-        }).where(eq(products.id, productId));
-
-        for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
-          if (allocation[warehouse] <= 0) continue;
-          reservationRows.push({
-            orderId: order.id,
-            productId,
-            warehouse,
-            quantity: allocation[warehouse],
-            status: reservationStatus,
-            committedAt: reservationStatus === 'committed' ? now : null,
-          });
-        }
-      }
-      if (reservationRows.length > 0) await tx.insert(inventoryReservations).values(reservationRows);
-    }
+    // Stock leaves the warehouses when the order is accepted: a wallet order is paid, so at once;
+    // any other order only has to be available now, and staff confirm it later.
+    if (walletPayment) await takeOrderStock(tx, order, 'committed');
+    else await assertOrderInStock(tx, order);
 
     invalidateCatalog();
 
@@ -636,8 +571,9 @@ type ReservationRow = typeof inventoryReservations.$inferSelect;
 /**
  * Moves an order's stock from its previous lines to the desired ones: what
  * the old lines held goes back, the new lines take from the warehouses, and
- * the reservation ledger is rewritten (reserved for a new order, committed
- * once confirmed). Throws when a warehouse does not have enough.
+ * the reservation ledger is rewritten. A new order holds nothing until it is
+ * accepted, so only added units are checked and no stock moves. Throws when a
+ * warehouse does not have enough.
  */
 async function rebalanceOrderStock(
   tx: Tx,
@@ -674,6 +610,24 @@ async function rebalanceOrderStock(
 
   const beforeNeeds = inventoryNeeds(previousItems);
   const afterNeeds = inventoryNeeds([...desired]);
+  if (order.status === 'new' && previousReservations.length === 0) {
+    const units = (need?: Need) => (need ? need.kerman + need.tehran + need.site : 0);
+    for (const [productDbId, need] of afterNeeds) {
+      if (units(need) <= units(beforeNeeds.get(productDbId))) continue;
+      const { product } = need;
+      const { allocation } = allocateInventory(product, need);
+      const available: InventoryQuantities = { kerman: product.kermanStock, tehran: product.tehranStock, site: product.stock };
+      for (const warehouse of ['kerman', 'tehran', 'site'] as const) {
+        if (allocation[warehouse] > available[warehouse]) {
+          throw conflict(
+            `موجودی «${product.title}» در ${WAREHOUSE_LABELS[warehouse]} فقط ${available[warehouse]} عدد است.`,
+            { productId: product.productId, available: available[warehouse] },
+          );
+        }
+      }
+    }
+    return;
+  }
   const beforePhysical = new Map<number, InventoryQuantities>();
   for (const reservation of previousReservations) {
     const quantities = beforePhysical.get(reservation.productId) ?? { kerman: 0, tehran: 0, site: 0 };
@@ -927,7 +881,7 @@ export async function replaceOrderItems(orderId: number, input: OrderItemsReplac
     const inserted = await tx.insert(orderItems).values(replacementRows).returning();
     const [updated] = await tx
       .update(orders)
-      .set({ subtotal, total, paymentPlan, quantity, ...editedClub(order, replacementRows, addedSavings, discountedSubtotal, paymentPlan), editedAt: new Date(), paymentDueAt: null, updatedAt: new Date() })
+      .set({ subtotal, total, paymentPlan, quantity, ...editedClub(order, replacementRows, addedSavings, discountedSubtotal, paymentPlan), editedAt: new Date(), updatedAt: new Date() })
       .where(eq(orders.id, orderId))
       .returning();
     if (!updated) throw notFound('سفارش پیدا نشد.');
@@ -962,8 +916,7 @@ export interface AdminOrderEditResult {
  * takes price overrides, edits the customer details and discount, and can
  * switch the payment method. In one transaction: stock moves between the old
  * and new lines, totals and the payment plan are recalculated, a wallet
- * payment is topped up or refunded by the difference, and the 10-minute
- * payment deadline is cleared (staff now handle the invoice).
+ * payment is topped up or refunded by the difference.
  */
 export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): Promise<AdminOrderEditResult> {
   await syncKermanPriceRule();
@@ -1105,7 +1058,6 @@ export async function editOrderAsAdmin(orderId: number, input: OrderAdminEdit): 
       paymentPlan,
       paymentMethod,
       ...editedClub(order, replacementRows, addedSavings, discountedSubtotal, paymentPlan),
-      paymentDueAt: null,
       editedAt: new Date(),
       updatedAt: new Date(),
     }).where(eq(orders.id, orderId)).returning();

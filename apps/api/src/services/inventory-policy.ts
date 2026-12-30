@@ -44,12 +44,15 @@ export type InventoryTransitionDecision =
   | { valid: true; effect: InventoryTransitionEffect }
   | { valid: false; reason: 'cancelled_is_terminal' | 'committed_cannot_be_reserved' };
 
-/** `new` is reserving; every accepted status is final inventory consumption. */
+/**
+ * A `new` order takes nothing from the warehouses; accepting it (`commit`)
+ * does. Cancelling at any later stage gives back whatever the order took.
+ */
 export function decideInventoryTransition(from: OrderStatus, to: OrderStatus): InventoryTransitionDecision {
   if (from === to) return { valid: true, effect: 'none' };
   if (from === 'cancelled') return { valid: false, reason: 'cancelled_is_terminal' };
   if (to === 'new' && from !== 'new') return { valid: false, reason: 'committed_cannot_be_reserved' };
-  if (from === 'new' && to === 'cancelled') return { valid: true, effect: 'release' };
+  if (to === 'cancelled') return { valid: true, effect: 'release' };
   if (from === 'new') return { valid: true, effect: 'commit' };
   return { valid: true, effect: 'none' };
 }

@@ -344,6 +344,13 @@
       "when": 1797600000000,
       "tag": "0048_loyalty_club",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0049_stock_on_confirm",
+      "breakpoints": true
     }
   ]
 }

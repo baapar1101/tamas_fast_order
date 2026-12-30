@@ -699,6 +699,7 @@ export const orders = pgTable(
     club: jsonb('club').$type<LoyaltyOrderSnapshot>(),
     note: text('note'),
     /** Unpaid invoices are cancelled at this time unless the customer takes a payment step (cleared then). */
+    /** No longer used: invoices have no payment deadline. Kept until every running copy has stopped reading it. */
     paymentDueAt: timestamp('payment_due_at', { withTimezone: true }),
     /** When staff last corrected the order (items, prices, payment); the customer sees it as the final invoice. */
     editedAt: timestamp('edited_at', { withTimezone: true }),

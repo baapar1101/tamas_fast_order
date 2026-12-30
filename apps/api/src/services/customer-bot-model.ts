@@ -364,10 +364,6 @@ export function formatOrderDetail(order: OrderDTO): string {
   } else if (order.paymentInstructions?.status === 'pending') {
     lines.push('', '⏳ اطلاعات حساب برای پرداخت به‌زودی از طرف واحد مالی ارسال می‌شود.');
   }
-  if (order.status === 'new' && order.paymentStatus === 'unpaid' && order.paymentDueAt) {
-    const time = new Date(order.paymentDueAt).toLocaleTimeString('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false });
-    lines.push('', `⏳ <b>مهلت پرداخت: تا ساعت ${time}</b>. اگر تا آن زمان پرداخت نکنید یا رسید یا چک را ثبت نکنید، فاکتور خودکار لغو می‌شود و کالا به موجودی برمی‌گردد.`);
-  }
   return lines.join('\n');
 }
 

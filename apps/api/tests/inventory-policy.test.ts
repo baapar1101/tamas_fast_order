@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { allocateInventory, decideInventoryTransition } from '../src/services/inventory-policy.js';
 
-test('new orders reserve stock and cancellation releases only that reservation', () => {
+test('confirming an order takes its stock and cancelling at any stage gives it back', () => {
   assert.deepEqual(decideInventoryTransition('new', 'confirmed'), { valid: true, effect: 'commit' });
   assert.deepEqual(decideInventoryTransition('new', 'cancelled'), { valid: true, effect: 'release' });
-  assert.deepEqual(decideInventoryTransition('confirmed', 'cancelled'), { valid: true, effect: 'none' });
+  for (const status of ['confirmed', 'preparing', 'shipped', 'delivered'] as const) {
+    assert.deepEqual(decideInventoryTransition(status, 'cancelled'), { valid: true, effect: 'release' });
+  }
+  assert.deepEqual(decideInventoryTransition('confirmed', 'shipped'), { valid: true, effect: 'none' });
+  assert.deepEqual(decideInventoryTransition('cancelled', 'cancelled'), { valid: true, effect: 'none' });
 });
 
 test('released or committed inventory cannot silently become reserved again', () => {

@@ -6,7 +6,7 @@ import { orders, payments } from '../db/schema.js';
 // @ts-ignore
 import paymentGateway from '@tamas/payment';
 import { applyWalletTransaction } from '../services/wallet.js';
-import { transitionOrderStatusInTransaction } from '../services/order-inventory.js';
+import { acceptPaidOrder } from '../services/order-inventory.js';
 import { quoteCartPaymentTerms } from '../services/cart-quote.js';
 import { createGatewayPayment } from '../services/gateway-payment.js';
 import { issueFirstPurchaseReward } from '../services/discounts.js';
@@ -110,6 +110,7 @@ const routes: FastifyPluginAsync = async (app) => {
       if (verifyData && verifyData.status === 'success') {
         const trackingCode = verifyData.tracking_number || verifyData.code || transid;
 
+        let shortage: string | null = null;
         const newlySettled = await db.transaction(async (tx) => {
            const claimed = await tx.update(payments)
              .set({ status: 'success', trackingCode, updatedAt: new Date() })
@@ -123,7 +124,7 @@ const routes: FastifyPluginAsync = async (app) => {
              return true;
            }
            if (paymentRecord.orderId) {
-             await transitionOrderStatusInTransaction(tx, paymentRecord.orderId, 'confirmed');
+             shortage = await acceptPaidOrder(tx, paymentRecord.orderId);
              await tx.update(orders)
                .set({ paymentStatus: 'paid', updatedAt: new Date() })
                .where(eq(orders.id, paymentRecord.orderId));
@@ -149,6 +150,7 @@ const routes: FastifyPluginAsync = async (app) => {
         }
 
         if (paymentRecord.orderId) {
+          invalidateCatalog();
           const [paidOrder] = await db.select().from(orders).where(eq(orders.id, paymentRecord.orderId)).limit(1);
           if (paidOrder) {
             void issueFirstPurchaseReward(paidOrder.id).catch((err) => req.log.error({ err }, 'failed to issue first purchase reward'));
@@ -160,6 +162,7 @@ const routes: FastifyPluginAsync = async (app) => {
                 { label: 'مشتری', value: paidOrder.customerName },
                 { label: 'مبلغ', value: `${paymentRecord.amount.toLocaleString('fa-IR')} تومان` },
                 { label: 'کد پیگیری', value: trackingCode },
+                ...(shortage ? [{ label: '⚠️ تأیید نشد', value: shortage }] : []),
               ],
             }).catch((err) => req.log.error({ err }, 'failed to send Telegram payment notification'));
             void import('../services/customer-messaging.js').then(({ sendCustomerNotification }) => sendCustomerNotification(

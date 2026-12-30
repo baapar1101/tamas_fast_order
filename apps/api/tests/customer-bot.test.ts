@@ -667,16 +667,3 @@ test('brands: browse each brand\'s products, and narrow a category to one brand'
   const [cleared] = await chat.tap(findButton(xiaomi!, 'حذف فیلتر برند'));
   assert.equal((cleared!.options?.buttons ?? []).flat().filter((button) => button.data?.startsWith(`${BOT_CALLBACK_PREFIX}p:`)).length, 3);
 });
-
-test('an unpaid new invoice shows its payment deadline in Tehran time', () => {
-  const order = {
-    id: 1, orderCode: 'KP-1', userId: 1, customerName: 'رضا', phone: '09120000000', storeName: null, address: '',
-    total: 1000, subtotal: 1000, quantity: 1, status: 'new', paymentStatus: 'unpaid', paymentMethod: 'aqayepardakht',
-    paymentPlan: null, discountCode: null, discountAmount: 0, freeShipping: false, paymentInstructions: null, note: null,
-    paymentDueAt: '2026-12-20T07:10:00.000Z', items: [], createdAt: '2026-12-20T07:00:00.000Z', updatedAt: '2026-12-20T07:00:00.000Z',
-  } as const;
-  const text = formatOrderDetail({ ...order } as unknown as OrderDTO);
-  assert.ok(text.includes('مهلت پرداخت: تا ساعت ۱۰:۴۰'), text);
-  assert.ok(!formatOrderDetail({ ...order, status: 'cancelled' } as unknown as OrderDTO).includes('مهلت پرداخت'));
-  assert.ok(!formatOrderDetail({ ...order, paymentDueAt: null } as unknown as OrderDTO).includes('مهلت پرداخت'));
-});

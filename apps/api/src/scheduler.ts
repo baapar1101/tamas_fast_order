@@ -18,7 +18,6 @@ import { pollSmsInbox } from './services/sms-inbox.js';
 import { checkAllSupplierChannels } from './services/suppliers.js';
 import { syncAllTrackedProducts } from './services/product-tracking-sync.js';
 import { pruneFunnelEvents, runFunnelAutomation } from './services/funnel.js';
-import { expireUnpaidOrders } from './services/order-payment-window.js';
 import { syncKermanPriceRule } from './services/settings.js';
 import { runScheduledSepidarSync } from './services/sepidar/sync.js';
 
@@ -78,22 +77,6 @@ export function startScheduler(log: FastifyBaseLogger): () => void {
   };
   timers.push(setTimeout(() => void settlements(), 45_000));
   timers.push(setInterval(() => void settlements(), 60_000));
-
-  // Customer invoices left unpaid 10 minutes after they were placed: cancel them and return their stock.
-  let paymentWindowRunning = false;
-  const paymentWindow = async () => {
-    if (paymentWindowRunning) return;
-    paymentWindowRunning = true;
-    try {
-      await expireUnpaidOrders(log);
-    } catch (err) {
-      log.error({ err }, 'unpaid invoice expiry failed');
-    } finally {
-      paymentWindowRunning = false;
-    }
-  };
-  timers.push(setTimeout(() => void paymentWindow(), 50_000));
-  timers.push(setInterval(() => void paymentWindow(), 60_000));
 
   // In-store sales: copy Sepidar's invoices, receipts and balances for the customer panel.
   // The connection, switch and interval live in the admin settings, so check every minute.

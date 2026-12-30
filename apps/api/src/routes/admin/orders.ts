@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import * as xlsx from '@e965/xlsx';
 import { z } from 'zod';
 import type { OrderDTO } from '@tamas/shared';
-import { ORDER_STATUSES, ORDER_STATUS_LABELS, orderAdminEditSchema, orderItemsReplaceSchema, orderPatchSchema, orderPaymentDueAt } from '@tamas/shared';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, orderAdminEditSchema, orderItemsReplaceSchema, orderPatchSchema } from '@tamas/shared';
 import { db } from '../../db/client.js';
 import { orderItems, orderPaymentInstructions, orders, products, users } from '../../db/schema.js';
 import { badRequest, notFound } from '../../lib/errors.js';
@@ -81,9 +81,6 @@ async function deliverPaymentInstructions(
       updatedAt: now,
     },
   }).returning();
-  // The customer can pay only once the details arrive, so the 10-minute window starts now.
-  await db.update(orders).set({ paymentDueAt: orderPaymentDueAt(now) })
-    .where(and(eq(orders.id, order.id), eq(orders.status, 'new'), eq(orders.paymentStatus, 'unpaid'), isNotNull(orders.userId)));
   return {
     paymentInstructions: saved ? {
       status: saved.status,

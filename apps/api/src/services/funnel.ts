@@ -407,7 +407,8 @@ async function unpaidCandidates(limit: number): Promise<Array<CandidateUser & { 
   return rows(sql`
     select o.user_id, coalesce(u.phone, o.phone) as phone, u.name, o.id as order_id, o.order_code, o.total
     from orders o join users u on u.id = o.user_id
-    where o.payment_status = 'unpaid' and o.status = 'new' and o.deleted_at is null and o.total > 0
+    -- Only online invoices can be paid before staff confirm the order.
+    where o.payment_status = 'unpaid' and o.status = 'new' and o.payment_method = 'aqayepardakht' and o.deleted_at is null and o.total > 0
       and o.created_at <= ${new Date(now - 2 * HOUR).toISOString()} and o.created_at >= ${new Date(now - 48 * HOUR).toISOString()}
       and (o.payment_plan is null or o.payment_plan->>'kind' = 'cash')
       and coalesce(o.note, '') not like '%اطلاعات پرداخت%'
@@ -462,7 +463,7 @@ export async function runFunnelAutomation(log?: FastifyBaseLogger, now = new Dat
       if (budget <= 0) break;
       const kind: FunnelMessageKind = stage === 1 ? 'cart_reminder_1' : 'cart_reminder_2';
       for (const row of await cartCandidates(stage, budget)) {
-        // Items leave the cart after their hold; a reminder must not point to an empty cart.
+        // A reminder must not point to an empty cart.
         const live = await getSavedCart(row.user_id);
         if (!live.length) continue;
         // Claim the cart first so a parallel pass cannot send the same reminder.

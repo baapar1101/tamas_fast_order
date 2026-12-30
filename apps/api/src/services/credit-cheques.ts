@@ -84,7 +84,6 @@ export async function registerOrderCheque(userId: number, input: RegisterChequeI
 
     if (!inserted) throw badRequest('خطا در ثبت چک.');
     // A registered cheque is a payment step: the invoice no longer expires.
-    await tx.update(schema.orders).set({ paymentDueAt: null }).where(eq(schema.orders.id, order.id));
     return { cheque: inserted, order, installment: next };
   });
 }
