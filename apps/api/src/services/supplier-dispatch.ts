@@ -1,8 +1,9 @@
 import { isPhoneProduct, type ProductDTO } from '@tamas/shared';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db/client.js';
 import { products, productTrackingLinks, supplierPriceItems, supplierPriceLists, suppliers, trackingSites } from '../db/schema.js';
+import { listsUsableSince } from './mobile-supplier-prices.js';
 import { englishColour } from './supplier-matching.js';
 import { normaliseText } from './supplier-pricing.js';
 
@@ -41,26 +42,29 @@ export async function markSupplierDispatch(variants: ProductDTO[]): Promise<void
           .where(and(eq(otherLink.url, productTrackingLinks.url), eq(otherLink.drivesPrice, true), ne(otherLink.productDbId, productTrackingLinks.productDbId), isNull(otherProduct.deletedAt)))),
       )),
     db.selectDistinctOn([supplierPriceItems.productDbId, supplierPriceItems.supplierId], {
-      id: supplierPriceItems.productDbId, color: supplierPriceItems.color, inStock: supplierPriceItems.inStock,
+      id: supplierPriceItems.productDbId, color: supplierPriceItems.color, inStock: supplierPriceItems.inStock, approved: supplierPriceItems.approved,
     }).from(supplierPriceItems)
       .innerJoin(suppliers, eq(suppliers.id, supplierPriceItems.supplierId))
       .innerJoin(supplierPriceLists, eq(supplierPriceLists.id, supplierPriceItems.listId))
-      .where(and(inArray(supplierPriceItems.productDbId, productIds), eq(suppliers.isActive, true), eq(supplierPriceLists.status, 'ready')))
+      .where(and(inArray(supplierPriceItems.productDbId, productIds), eq(suppliers.isActive, true), isNotNull(supplierPriceLists.extractedAt),
+        gte(supplierPriceLists.postedAt, listsUsableSince())))
       .orderBy(asc(supplierPriceItems.productDbId), asc(supplierPriceItems.supplierId),
-        desc(sql`coalesce(${supplierPriceLists.postedAt}, ${supplierPriceLists.createdAt})`), desc(supplierPriceItems.id)),
+        desc(supplierPriceLists.postedAt), desc(supplierPriceLists.id), desc(supplierPriceItems.inStock), desc(supplierPriceItems.id)),
   ]);
 
-  const trackedIds = new Set(tracked.map(({ id }) => id));
+  const confirmedIds = new Set(tracked.map(({ id }) => id));
   const listedColors = new Map<number, Set<string>>();
   for (const row of listed) {
-    if (row.id == null || !row.inStock || !row.color.trim()) continue;
+    if (row.id == null || !row.inStock) continue;
+    if (row.approved) { confirmedIds.add(row.id); continue; }
+    if (!row.color.trim()) continue;
     const colors = listedColors.get(row.id) ?? new Set<string>();
     colors.add(dispatchColorKey(row.color));
     listedColors.set(row.id, colors);
   }
   for (const variant of candidates) {
     const colors = listedColors.get(variant.id);
-    if (trackedIds.has(variant.id) || [variant.color, variant.colorEn].some((color) => color && colors?.has(dispatchColorKey(color)))) {
+    if (confirmedIds.has(variant.id) || [variant.color, variant.colorEn].some((color) => color && colors?.has(dispatchColorKey(color)))) {
       variant.oneBusinessDayDispatch = true;
     }
   }

@@ -4,7 +4,7 @@ import { isPhoneProduct } from '@tamas/shared';
 import { db } from '../db/client.js';
 import { categories, products } from '../db/schema.js';
 import { matchedSupplierOffers, supplierVariantKey } from './mobile-supplier-prices.js';
-import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
+import { rowPricesPhone } from './supplier-phone-match.js';
 import { sendTelegramDocument, sendTelegramMessage } from './telegram.js';
 
 export async function kermanStockWithoutSupplier() {
@@ -23,8 +23,7 @@ export async function kermanStockWithoutSupplier() {
   const stocked = new Set<number>();
   for (const row of lists) {
     const product = row.id == null ? undefined : byId.get(row.id);
-    if (product && row.inStock && (!isPhoneProduct(product) ||
-      (sameSupplierPhone(row.title, product.title) && sameSupplierColor(row.color, product)))) stocked.add(product.id);
+    if (product && row.inStock && (!isPhoneProduct(product) || rowPricesPhone(row, product))) stocked.add(product.id);
   }
   for (const row of tracking) {
     const product = byId.get(row.id);

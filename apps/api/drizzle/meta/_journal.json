@@ -365,6 +365,13 @@
       "when": 1798800000000,
       "tag": "0051_tracking_match_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0052_supplier_list_safety",
+      "breakpoints": true
     }
   ]
 }

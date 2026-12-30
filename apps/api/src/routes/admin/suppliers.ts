@@ -13,6 +13,7 @@ import { userClientConfigured } from '../../services/supplier-telegram.js';
 import { applyMobileSupplierPrices } from '../../services/mobile-supplier-prices.js';
 import {
   applyListPrices,
+  approveSuggestions,
   checkAllSupplierChannels,
   createUploadedList,
   listPriceLists,
@@ -194,8 +195,22 @@ export const supplierRoutes: FastifyPluginAsync = async (app) => {
   app.post('/admin/suppliers/items/:id/match', async (req) => {
     const { id } = idParam.parse(req.params);
     const { productDbId } = z.object({ productDbId: z.number().int().positive().nullable() }).parse(req.body);
-    await setItemMatch(id, productDbId, req.currentUser!.id);
-    return { ok: true };
+    const { contradicts } = await setItemMatch(id, productDbId, req.currentUser!.id);
+    await logAction(req.currentUser!.id, 'match', 'supplier_price_item', String(id), { productDbId, contradicts });
+    return { ok: true, contradicts };
+  });
+
+  /** Approve suggested phones: their rows set price and stock from now on. */
+  app.post('/admin/suppliers/items/approve', limited(20), async (req) => {
+    const { itemIds } = z.object({ itemIds: z.array(z.number().int().positive()).min(1).max(1000) }).parse(req.body);
+    const report = await approveSuggestions(itemIds, req.currentUser!.id);
+    await logAction(req.currentUser!.id, 'approve_matches', 'supplier_price_item', null, { itemIds, ...report });
+    const fa = (n: number) => n.toLocaleString('fa-IR');
+    return {
+      ok: true, ...report,
+      message: !report.approved ? 'پیشنهادی برای تأیید نمانده است.'
+        : `${fa(report.approved)} تطبیق تأیید شد و قیمت ${fa(report.repriced)} گوشی به‌روز شد.${report.held ? ` قیمت ${fa(report.held)} گوشی غیرعادی بود و دست نخورد.` : ''}`,
+    };
   });
 
   app.get('/admin/suppliers/products', async (req) => {

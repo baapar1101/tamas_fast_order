@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql, sum } from 'drizzle-orm';
 import { BLACK_FRIDAY_RIBBON } from '@tamas/shared';
 import { db, type Db } from '../db/client.js';
 import { categories, inventoryReservations, products, productTrackingLinks, supplierPriceChanges, supplierPriceItems, supplierPriceLists, suppliers, trackingSites } from '../db/schema.js';
 import { env } from '../env.js';
 import { catalogCache } from '../lib/cache.js';
 import { enqueueCrmProductSync } from './crm-product-sync.js';
-import { sameSupplierColor, sameSupplierPhone } from './supplier-matching.js';
+import { rowPricesPhone } from './supplier-phone-match.js';
 import { mobileSupplierSellPrice, normaliseText, printedMobileCost, safeMobileReprice } from './supplier-pricing.js';
 
 type Phone = { id: number; title: string; color: string | null; colorEn: string | null };
@@ -14,22 +14,34 @@ type Offer = { cost: number; price: number; supplier: string; itemId: number | n
 
 /** What the sources said about a phone, apart from its offers. */
 export interface SupplySources {
-  /** A supplier's latest list names this exact variant (in stock or not). */
+  /** A supplier's recent list names this exact variant (in stock or not). */
   listed: boolean;
   /** A tracking site read this exact variant without an error (in stock or not). */
   tracked: boolean;
+  /** Only a list that is too old to trust names it. */
+  expired?: boolean;
+  /** A tracking site that sets its price could not be read. */
+  unread?: boolean;
 }
+
+/** From this time on a list still sets prices and stock. */
+export function listsUsableSince(now = new Date()): Date {
+  return new Date(now.getTime() - env.SUPPLIER_LIST_MAX_AGE_HOURS * 3_600_000);
+}
+/** An older list only tells which phones it used to stock; after this many days even that is forgotten. */
+const LIST_MEMORY_DAYS = 30;
 
 /**
  * Units the Tehran warehouse sells for a phone: the units of the source its
  * price comes from (the cheapest offer). A Telegram list gives no quantity, so
  * it counts as `listStock` units. With no offer, a definite out-of-stock answer
- * from a list or a tracking site means 0; otherwise null leaves the stock alone
+ * from a list or a tracking site means 0, and so does a list that has expired:
+ * nobody has confirmed those units since. Otherwise null leaves the stock alone
  * (a site that could not be read is not proof the phone is gone).
  */
 export function tehranSupply(offer: Pick<Offer, 'quantity'> | undefined, sources: SupplySources, listStock: number): number | null {
   if (offer) return offer.quantity ?? listStock;
-  return sources.listed || sources.tracked ? 0 : null;
+  return sources.listed || sources.tracked || (sources.expired && !sources.unread) ? 0 : null;
 }
 
 export function supplierVariantKey(product: Omit<Phone, 'id'>): string {
@@ -37,28 +49,38 @@ export function supplierVariantKey(product: Omit<Phone, 'id'>): string {
 }
 
 export async function matchedSupplierOffers(ids: number[], database: Pick<Db, 'select' | 'selectDistinctOn'> = db) {
-  if (!ids.length) return { lists: [], tracking: [] };
-  const [lists, tracking] = await Promise.all([
+  if (!ids.length) return { lists: [], expired: [], tracking: [], unread: [] };
+  const since = listsUsableSince();
+  const [named, links] = await Promise.all([
+    // The supplier's newest list that names the phone; when it repeats a row, the cheapest one in stock.
     database.selectDistinctOn([supplierPriceItems.productDbId, supplierPriceItems.supplierId], {
-      id: supplierPriceItems.productDbId, itemId: supplierPriceItems.id, title: supplierPriceItems.title,
+      id: supplierPriceItems.productDbId, itemId: supplierPriceItems.id, section: supplierPriceItems.section, title: supplierPriceItems.title,
+      approved: supplierPriceItems.approved, postedAt: supplierPriceLists.postedAt,
       color: supplierPriceItems.color, priced: sql<boolean>`${supplierPriceItems.price} is not null`,
       priceText: supplierPriceItems.priceText, inStock: supplierPriceItems.inStock, supplier: suppliers.name,
       priceUnit: suppliers.priceUnit, priceMultiplier: suppliers.priceMultiplier,
     }).from(supplierPriceItems)
       .innerJoin(suppliers, eq(suppliers.id, supplierPriceItems.supplierId))
       .innerJoin(supplierPriceLists, eq(supplierPriceLists.id, supplierPriceItems.listId))
-      .where(and(inArray(supplierPriceItems.productDbId, ids), eq(suppliers.isActive, true), eq(supplierPriceLists.status, 'ready')))
+      .where(and(inArray(supplierPriceItems.productDbId, ids), eq(suppliers.isActive, true), isNotNull(supplierPriceLists.extractedAt),
+        gt(supplierPriceLists.postedAt, new Date(Date.now() - LIST_MEMORY_DAYS * 86_400_000))))
       .orderBy(asc(supplierPriceItems.productDbId), asc(supplierPriceItems.supplierId),
-        desc(sql`coalesce(${supplierPriceLists.postedAt}, ${supplierPriceLists.createdAt})`), desc(supplierPriceItems.id)),
-    database.select({ id: productTrackingLinks.productDbId, cost: productTrackingLinks.lastPrice,
+        desc(supplierPriceLists.postedAt), desc(supplierPriceLists.id), desc(supplierPriceItems.inStock),
+        sql`${supplierPriceItems.price} asc nulls last`, desc(supplierPriceItems.id)),
+    database.select({ id: productTrackingLinks.productDbId, cost: productTrackingLinks.lastPrice, error: productTrackingLinks.lastError,
       variantKey: productTrackingLinks.verifiedVariantKey, supplier: trackingSites.name,
       inStock: productTrackingLinks.inStock, quantity: productTrackingLinks.quantity,
     }).from(productTrackingLinks)
       .innerJoin(trackingSites, eq(trackingSites.id, productTrackingLinks.siteId))
       .where(and(inArray(productTrackingLinks.productDbId, ids), eq(trackingSites.isActive, true),
-        eq(productTrackingLinks.drivesPrice, true), isNull(productTrackingLinks.lastError))),
+        eq(productTrackingLinks.drivesPrice, true))),
   ]);
-  return { lists, tracking };
+  return {
+    lists: named.filter((row) => row.postedAt >= since),
+    expired: named.filter((row) => row.postedAt < since),
+    tracking: links.filter((row) => row.error === null),
+    unread: links.filter((row) => row.error !== null),
+  };
 }
 
 export async function bestMobileSupplierOffers(phones: Phone[], database: Pick<Db, 'select' | 'selectDistinctOn'> = db): Promise<Map<number, Offer>> {
@@ -70,7 +92,7 @@ export async function mobileSupplierState(phones: Phone[], database: Pick<Db, 's
   const best = new Map<number, Offer>();
   const sources = new Map<number, SupplySources>();
   const byId = new Map(phones.map((phone) => [phone.id, phone]));
-  const { lists, tracking } = await matchedSupplierOffers([...byId.keys()], database);
+  const { lists, expired, tracking, unread } = await matchedSupplierOffers([...byId.keys()], database);
   const source = (id: number) => {
     const current = sources.get(id) ?? { listed: false, tracked: false };
     sources.set(id, current);
@@ -87,10 +109,15 @@ export async function mobileSupplierState(phones: Phone[], database: Pick<Db, 's
   };
   for (const row of lists) {
     const phone = row.id == null ? undefined : byId.get(row.id);
-    if (!phone || !sameSupplierColor(row.color, phone) || !sameSupplierPhone(row.title, phone.title)) continue;
+    if (!phone || !rowPricesPhone(row, phone)) continue;
     source(phone.id).listed = true;
     if (row.priced && row.inStock) compare(phone.id, printedMobileCost(row.priceText, row), row.supplier, row.itemId, null);
   }
+  for (const row of expired) {
+    const phone = row.id == null ? undefined : byId.get(row.id);
+    if (phone && rowPricesPhone(row, phone)) source(phone.id).expired = true;
+  }
+  for (const row of unread) if (byId.has(row.id)) source(row.id).unread = true;
   for (const row of tracking) {
     const phone = byId.get(row.id);
     if (!phone || row.variantKey !== supplierVariantKey(phone)) continue;

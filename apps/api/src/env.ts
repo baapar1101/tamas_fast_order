@@ -83,6 +83,8 @@ const envSchema = z.object({
   SEPIDAR_SYNC_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
   /** Tehran units shown for a phone priced from a supplier's Telegram list, which gives no quantity. */
   SUPPLIER_LIST_TEHRAN_STOCK: z.coerce.number().int().min(0).max(10_000).default(5),
+  /** A supplier's list older than this sets no price and no stock. Channels rest on Fridays, so a day is too short. */
+  SUPPLIER_LIST_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(720).default(48),
   MELIPAYAMAK_USERNAME: z.string().default(''),
   MELIPAYAMAK_API_KEY: z.string().default(''),
   MELIPAYAMAK_FROM: z.string().default(''),

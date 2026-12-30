@@ -1728,6 +1728,9 @@ export const suppliers = pgTable('suppliers', {
   lastMessageId: integer('last_message_id').notNull().default(0),
   lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
   lastError: varchar('last_error', { length: 1000 }),
+  /** The problem the team was last told about (credit | config | read | stale | channel); null when all is well. */
+  alertKind: varchar('alert_kind', { length: 16 }),
+  alertedAt: timestamp('alerted_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('suppliers_name_key').on(t.name)]);
@@ -1749,7 +1752,14 @@ export const supplierPriceLists = pgTable('supplier_price_lists', {
   aiModel: varchar('ai_model', { length: 120 }),
   error: varchar('error', { length: 1000 }),
   itemCount: integer('item_count').notNull().default(0),
+  /** When its rows were last read well. Set: the rows are usable, whatever a later reading does. */
   extractedAt: timestamp('extracted_at', { withTimezone: true }),
+  /** Why the last reading failed: credit | config | read. */
+  failure: varchar('failure', { length: 16 }),
+  readAttempts: integer('read_attempts').notNull().default(0),
+  lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+  /** When its rows were matched to products by the current rules. */
+  matchedAt: timestamp('matched_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('supplier_price_lists_message_key').on(t.supplierId, t.telegramMessageId),
@@ -1773,6 +1783,12 @@ export const supplierPriceItems = pgTable('supplier_price_items', {
   /** auto | manual | '' */
   matchSource: varchar('match_source', { length: 12 }).notNull().default(''),
   matchScore: integer('match_score').notNull().default(0),
+  /** An admin approved this match, so the row may set the phone's price although it words it differently. */
+  approved: boolean('approved').notNull().default(false),
+  /** A phone this row seems to be. Never used for prices until an admin approves it. */
+  suggestedProductDbId: integer('suggested_product_db_id').references(() => products.id, { onDelete: 'set null' }),
+  suggestionCertain: boolean('suggestion_certain').notNull().default(false),
+  suggestionReason: varchar('suggestion_reason', { length: 300 }).notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index('supplier_price_items_list_idx').on(t.listId),
@@ -1785,6 +1801,8 @@ export const supplierProductLinks = pgTable('supplier_product_links', {
   supplierId: integer('supplier_id').notNull().references(() => suppliers.id, { onDelete: 'cascade' }),
   matchKey: varchar('match_key', { length: 300 }).notNull(),
   productDbId: integer('product_db_id').references(() => products.id, { onDelete: 'cascade' }),
+  /** The match may set the phone's price (see supplier_price_items.approved). */
+  approved: boolean('approved').notNull().default(false),
   createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('supplier_product_links_key').on(t.supplierId, t.matchKey)]);

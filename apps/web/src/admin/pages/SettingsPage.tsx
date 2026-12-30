@@ -119,7 +119,8 @@ type TelegramEvent =
   | 'credit.application_submitted'
   | 'credit.application_status_changed'
   | 'credit.cheque_submitted'
-  | 'credit.cheque_status_changed';
+  | 'credit.cheque_status_changed'
+  | 'supplier.list_problem';
 
 const TELEGRAM_EVENT_LABELS: Record<TelegramEvent, string> = {
   'order.created': 'سفارش جدید',
@@ -134,6 +135,7 @@ const TELEGRAM_EVENT_LABELS: Record<TelegramEvent, string> = {
   'credit.application_status_changed': 'تغییر وضعیت اعتبار',
   'credit.cheque_submitted': 'چک جدید',
   'credit.cheque_status_changed': 'تغییر وضعیت چک',
+  'supplier.list_problem': 'مشکل در خواندن لیست قیمت تامین‌کننده',
 };
 
 type CustomerTelegramEvent =
@@ -1103,9 +1105,11 @@ export function SettingsPage() {
                     <tr key={event}>
                       <td>{TELEGRAM_EVENT_LABELS[event]}</td>
                       {telegramGroups.map((group) => {
-                        const checked = (telegramRoutes[event] ?? []).includes(group.id);
+                        // Until groups are picked for it, this warning goes where new orders go (as on the server).
+                        const routed = telegramRoutes[event] ?? (event === 'supplier.list_problem' ? telegramRoutes['order.created'] : undefined) ?? [];
+                        const checked = routed.includes(group.id);
                         return <td key={group.id}><input type="checkbox" checked={checked} onChange={() => {
-                          const ids = new Set(telegramRoutes[event] ?? []);
+                          const ids = new Set(routed);
                           if (checked) ids.delete(group.id); else ids.add(group.id);
                           updateTelegramRoutes({ ...telegramRoutes, [event]: [...ids] });
                         }} /></td>;

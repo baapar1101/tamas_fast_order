@@ -21,6 +21,9 @@ export interface ChannelPost {
   /** 'photo' (Telegram-compressed) or 'document' (original file). */
   kind: 'photo' | 'document' | 'none';
   mimeType: string;
+  sticker?: boolean;
+  /** Longer side of an image file in pixels, when Telegram says it. */
+  longSide?: number;
 }
 
 export interface ChannelReader {
@@ -108,12 +111,16 @@ function postFrom(message: any): ChannelPost {
   const media = message?.media;
   const document = media?.document;
   const kind: ChannelPost['kind'] = message?.photo ? 'photo' : document ? 'document' : 'none';
+  const attributes: any[] = document?.attributes ?? [];
+  const size = attributes.find((attribute) => attribute?.className === 'DocumentAttributeImageSize');
   return {
     id: Number(message.id),
     date: new Date(Number(message.date) * 1000),
     caption: String(message.message ?? ''),
     kind,
     mimeType: kind === 'photo' ? 'image/jpeg' : String(document?.mimeType ?? ''),
+    sticker: attributes.some((attribute) => attribute?.className === 'DocumentAttributeSticker'),
+    ...(size ? { longSide: Math.max(Number(size.w) || 0, Number(size.h) || 0) } : {}),
   };
 }
 
@@ -146,11 +153,15 @@ export function isPriceListPost(post: ChannelPost, keyword: string): boolean {
 
 /** Channels often follow the compressed photo with the original file; it is used when it comes within this window. */
 export const ORIGINAL_FILE_WINDOW_MS = 90 * 60_000;
+/** A list has hundreds of rows; anything smaller is a sticker («فروش بسته شد») or a logo. */
+const MIN_LIST_SIDE = 1000;
 
 /** An uncaptioned image file right after a list post: the full-resolution copy of that list. */
 export function isOriginalFileFor(post: ChannelPost, list: { postedAt: Date; telegramMessageId: number | null }): boolean {
   return post.kind === 'document'
     && post.mimeType.startsWith('image/')
+    && !post.sticker
+    && (post.longSide === undefined || post.longSide >= MIN_LIST_SIDE)
     && !post.caption.trim()
     && list.telegramMessageId !== null
     && post.id > list.telegramMessageId

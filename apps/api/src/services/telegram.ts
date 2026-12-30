@@ -19,9 +19,13 @@ export const TELEGRAM_EVENTS = [
   'credit.application_status_changed',
   'credit.cheque_submitted',
   'credit.cheque_status_changed',
+  'supplier.list_problem',
 ] as const;
 
 export type TelegramEvent = (typeof TELEGRAM_EVENTS)[number];
+
+/** Until an admin picks groups for these events, they go where the named event goes: a warning nobody receives is no warning. */
+const DEFAULT_ROUTE_OF: Partial<Record<TelegramEvent, TelegramEvent>> = { 'supplier.list_problem': 'order.created' };
 
 export interface TelegramGroup {
   id: string;
@@ -511,7 +515,7 @@ export async function sendTelegramNotification(
   const config = await getTelegramConfig();
   if (!config.enabled || !config.botToken) return { sent: 0, errors: [] };
 
-  const targetIds = new Set(config.routes[event] ?? []);
+  const targetIds = new Set(config.routes[event] ?? config.routes[DEFAULT_ROUTE_OF[event] ?? event] ?? []);
   const targets = config.groups.filter((group) => group.enabled && targetIds.has(group.id));
   if (targets.length === 0) return { sent: 0, errors: [] };
 

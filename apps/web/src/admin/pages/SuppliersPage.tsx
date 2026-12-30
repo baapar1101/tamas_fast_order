@@ -22,6 +22,10 @@ interface Supplier {
   lastCheckedAt: string | null;
   lastError: string | null;
   latestList: { id: number; status: ListStatus; postedAt: string; itemCount: number } | null;
+  /** The list whose prices are in use; null when there is none recent enough. */
+  usedList: { id: number; postedAt: string; suggestions: number } | null;
+  lastReadAt: string | null;
+  problem: { kind: string; text: string } | null;
 }
 interface SuppliersResponse {
   suppliers: Supplier[];
@@ -56,6 +60,7 @@ interface ReviewRow {
   newPrice: number | null;
   ruleName: string | null;
   blocked: string | null;
+  suggestion: null | { product: { id: number; productId: string; title: string; color: string | null; price: number }; certain: boolean; reason: string; price: number | null; held: boolean };
 }
 interface Rule {
   id: number;
@@ -147,6 +152,15 @@ export function SuppliersPage() {
           </button>
         </div>
       </section>
+
+      {data?.suppliers.filter((supplier) => supplier.problem).map((supplier) => (
+        <p key={supplier.id} className="a-note supplier-warning" role="alert">
+          <strong>{supplier.name}:</strong> {supplier.problem!.text}{' '}
+          {supplier.usedList
+            ? `قیمت‌ها فعلاً از لیست ${dateTime(supplier.usedList.postedAt)} گرفته می‌شود.`
+            : `آخرین لیست خوانده‌شده: ${dateTime(supplier.lastReadAt)}. تا خوانده شدن لیست تازه، این تامین‌کننده قیمت و موجودی نمی‌دهد.`}
+        </p>
+      ))}
 
       <nav className="a-tabs" aria-label="بخش‌های تامین‌کنندگان">
         {TABS.map(([value, label]) => (
@@ -320,6 +334,7 @@ function ListsTab({ suppliers }: { suppliers: Supplier[] }) {
   const data = lists.data;
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.perPage ?? 20)));
 
+  const waiting = suppliers.filter((supplier) => supplier.usedList?.suggestions);
   if (openId) return <ListReview listId={openId} onBack={() => setOpenId(null)} />;
 
   return (
@@ -341,6 +356,12 @@ function ListsTab({ suppliers }: { suppliers: Supplier[] }) {
           </label>
         </div>
       </div>
+      {waiting.map((supplier) => (
+        <div key={supplier.id} className="supplier-suggest-bar">
+          <p className="a-note">{num(supplier.usedList!.suggestions)} ردیف از آخرین لیست {supplier.name} به گوشی‌های سایت می‌خورد و منتظر تأیید شماست.</p>
+          <button type="button" className="a-btn a-btn--primary" onClick={() => setOpenId(supplier.usedList!.id)}>دیدن پیشنهادها</button>
+        </div>
+      ))}
       {lists.isError && !data ? <AdminState compact kind="error" title="لیست‌ها دریافت نشد." error={lists.error} onRetry={() => void lists.refetch()} /> : (
         <div className="a-table-wrap" aria-busy={lists.isFetching || undefined}>
           <table className="a-table">
@@ -377,15 +398,16 @@ function ListsTab({ suppliers }: { suppliers: Supplier[] }) {
   );
 }
 
-type RowFilter = 'changes' | 'unmatched' | 'all';
+type RowFilter = 'suggestions' | 'changes' | 'unmatched' | 'all';
 
 function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) {
   const toast = useToast();
   const client = useQueryClient();
-  const [filter, setFilter] = useState<RowFilter>('changes');
+  const [chosenFilter, setFilter] = useState<RowFilter | null>(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirming, setConfirming] = useState<'selected' | 'all' | null>(null);
+  const [approving, setApproving] = useState<ReviewRow[] | null>(null);
   const [matching, setMatching] = useState<ReviewRow | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [showImage, setShowImage] = useState(false);
@@ -415,12 +437,22 @@ function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) 
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const approve = useMutation({
+    mutationFn: (itemIds: number[]) => api.post<{ message: string }>('/admin/suppliers/items/approve', { itemIds }),
+    onSuccess: (res) => { toast.ok(res.message); setApproving(null); refresh(); void client.invalidateQueries({ queryKey: ['admin', 'products'] }); },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const rows = review.data?.rows ?? [];
+  const suggested = rows.filter((r) => r.suggestion);
+  const certain = suggested.filter((r) => r.suggestion!.certain && !r.suggestion!.held);
+  const repriced = approving?.filter(({ suggestion }) => suggestion && suggestion.price !== null && !suggestion.held && suggestion.price !== suggestion.product.price) ?? [];
+  const filter: RowFilter = chosenFilter ?? (suggested.length ? 'suggestions' : 'changes');
   const actionable = rows.filter((r) => !r.blocked && r.newPrice !== null);
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => (filter === 'all' || (filter === 'changes' ? !r.blocked : !r.product))
-      && (!q || `${r.section} ${r.title} ${r.color} ${r.product?.title ?? ''}`.toLowerCase().includes(q)));
+    return rows.filter((r) => (filter === 'all' || (filter === 'suggestions' ? r.suggestion : filter === 'changes' ? !r.blocked : !r.product))
+      && (!q || `${r.section} ${r.title} ${r.color} ${r.product?.title ?? ''} ${r.suggestion?.product.title ?? ''}`.toLowerCase().includes(q)));
   }, [rows, filter, search]);
   const list = review.data?.list;
   const toggle = (id: number, on: boolean) => setSelected((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
@@ -447,19 +479,26 @@ function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) 
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <nav className="a-segmented" aria-label="فیلتر ردیف‌ها">
-          {([['changes', `تغییر قیمت (${num(actionable.length)})`], ['unmatched', `وصل‌نشده (${num(rows.filter((r) => !r.product).length)})`], ['all', `همه (${num(rows.length)})`]] as Array<[RowFilter, string]>).map(([value, label]) => (
+          {([...(suggested.length ? [['suggestions', `پیشنهادها (${num(suggested.length)})`]] : []), ['changes', `تغییر قیمت (${num(actionable.length)})`], ['unmatched', `وصل‌نشده (${num(rows.filter((r) => !r.product).length)})`], ['all', `همه (${num(rows.length)})`]] as Array<[RowFilter, string]>).map(([value, label]) => (
             <button key={value} type="button" className={`a-seg${filter === value ? ' a-seg--on' : ''}`} aria-current={filter === value ? 'true' : undefined} onClick={() => setFilter(value)}>{label}</button>
           ))}
         </nav>
         <input className="a-input w-full sm:w-72" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="مدل، رنگ یا کالای سایت…" aria-label="جست‌وجو در ردیف‌ها" />
       </div>
 
+      {filter === 'suggestions' && suggested.length > 0 && (
+        <div className="supplier-suggest-bar">
+          <p className="a-note">این ردیف‌ها به گوشی‌های سایت می‌خورند ولی تا تأیید شما هیچ قیمتی را عوض نمی‌کنند. هر تأیید برای لیست‌های بعدی هم می‌ماند.</p>
+          {certain.length > 0 && <button type="button" className="a-btn a-btn--primary" disabled={approve.isPending} onClick={() => setApproving(certain)}>تأیید {num(certain.length)} مورد مطمئن</button>}
+        </div>
+      )}
+
       {review.isError && !review.data ? <AdminState compact kind="error" title="لیست دریافت نشد." error={review.error} onRetry={() => void review.refetch()} /> : (
         <div className="a-table-wrap" aria-busy={review.isFetching || undefined}>
           <table className="a-table supplier-review">
             <thead>
               <tr>
-                <th className="a-center"><input type="checkbox" aria-label="انتخاب همهٔ ردیف‌های قابل اعمال" checked={allSelected} onChange={(e) => selectable.forEach((r) => toggle(r.itemId, e.target.checked))} /></th>
+                <th className="a-center">{filter !== 'suggestions' && <input type="checkbox" aria-label="انتخاب همهٔ ردیف‌های قابل اعمال" checked={allSelected} onChange={(e) => selectable.forEach((r) => toggle(r.itemId, e.target.checked))} />}</th>
                 <th>ردیف لیست</th><th>قیمت تامین‌کننده</th><th>کالای سایت</th><th>قیمت فعلی سایت</th><th>قیمت جدید</th><th>وضعیت</th>
               </tr>
             </thead>
@@ -467,6 +506,7 @@ function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) 
               {review.isPending ? <TableState colSpan={7} kind="loading" title="در حال دریافت ردیف‌ها…" /> : !visible.length ? (
                 <TableState colSpan={7} kind={rows.length ? 'filtered' : 'empty'} noun="ردیف" title={rows.length ? undefined : list?.status === 'failed' ? 'هوش مصنوعی این لیست را نخواند.' : 'ردیفی خوانده نشده است.'} />
               ) : visible.map((r) => {
+                if (filter === 'suggestions' && r.suggestion) return <SuggestionRow key={r.itemId} row={r} suggestion={r.suggestion} busy={approve.isPending} onApprove={() => setApproving([r])} onChange={() => setMatching(r)} />;
                 const diff = r.newPrice !== null && r.product ? r.newPrice - r.product.price : null;
                 return (
                   <tr key={r.itemId} className={r.inStock ? undefined : 'is-muted'}>
@@ -507,8 +547,45 @@ function ListReview({ listId, onBack }: { listId: number; onBack: () => void }) 
         onConfirm={() => apply.mutate(confirming === 'selected' ? [...selected] : undefined)}
         onClose={() => setConfirming(null)}
       />
+      <ConfirmDialog
+        open={approving !== null}
+        tone="primary"
+        title={approving?.length === 1 ? 'تأیید تطبیق' : 'تأیید گروهی تطبیق‌ها'}
+        confirmLabel="تأیید و اعمال قیمت"
+        busyLabel="در حال اعمال…"
+        description={<>از این به بعد قیمت و موجودی تهران {num(approving?.length)} گوشی از این لیست هم گرفته می‌شود. {repriced.length ? `همین حالا قیمت ${num(repriced.length)} گوشی در سایت عوض می‌شود.` : 'قیمتی همین حالا عوض نمی‌شود.'}</>}
+        hint={repriced.slice(0, 6).map((r) => (
+          <span className="block" key={r.itemId}>{r.suggestion!.product.title}{r.suggestion!.product.color ? ` (${r.suggestion!.product.color})` : ''}: {num(r.suggestion!.product.price)} ← {num(r.suggestion!.price)}</span>
+        ))}
+        busy={approve.isPending}
+        onConfirm={() => approving && approve.mutate(approving.map((r) => r.itemId))}
+        onClose={() => setApproving(null)}
+      />
       {matching && <MatchDialog row={matching} onClose={() => setMatching(null)} onDone={() => { setMatching(null); refresh(); }} />}
     </section>
+  );
+}
+
+/** A row that seems to be one of our phones, next to that phone and the price approving it would set. */
+function SuggestionRow({ row, suggestion, busy, onApprove, onChange }: { row: ReviewRow; suggestion: NonNullable<ReviewRow['suggestion']>; busy: boolean; onApprove: () => void; onChange: () => void }) {
+  const { product, price } = suggestion;
+  const diff = price === null ? 0 : price - product.price;
+  return (
+    <tr className={row.inStock ? undefined : 'is-muted'}>
+      <td className="a-center" />
+      <td><span className="flex flex-col"><span className="a-ltr" dir="ltr">{row.title}{row.color ? ` — ${row.color}` : ''}</span><span className="a-note">{row.section}</span></span></td>
+      <td className="whitespace-nowrap" title={row.priceText}>{row.inStock ? num(row.cost) : 'ناموجود'}</td>
+      <td><span className="flex flex-col items-start gap-1">
+        <span>{product.title}{product.color ? ` (${product.color})` : ''}</span>
+        {suggestion.certain ? <span className="a-badge a-badge--success">مطمئن</span> : <span className="a-note supplier-doubt">{suggestion.reason}</span>}
+      </span></td>
+      <td className="whitespace-nowrap">{num(product.price)}</td>
+      <td className="whitespace-nowrap"><span className="flex flex-col"><strong>{num(price)}</strong>{diff !== 0 && <span className={diff > 0 ? 'supplier-up' : 'supplier-down'}>{diff > 0 ? '+' : ''}{num(diff)}</span>}{suggestion.held && <span className="a-note supplier-doubt">غیرعادی است و خودکار اعمال نمی‌شود</span>}</span></td>
+      <td><span className="flex flex-wrap gap-2">
+        <button type="button" className="a-btn a-btn--primary a-btn--xs" disabled={busy} onClick={onApprove}>تأیید</button>
+        <button type="button" className="a-btn a-btn--ghost a-btn--xs" onClick={onChange}>کالای دیگر</button>
+      </span></td>
+    </tr>
   );
 }
 
@@ -523,8 +600,12 @@ function MatchDialog({ row, onClose, onDone }: { row: ReviewRow; onClose: () => 
     enabled: term.length > 0,
   });
   const save = useMutation({
-    mutationFn: (productDbId: number | null) => api.post(`/admin/suppliers/items/${row.itemId}/match`, { productDbId }),
-    onSuccess: (_r, productDbId) => { toast.ok(productDbId ? 'به کالا وصل شد؛ از این به بعد همین ردیف خودکار وصل می‌شود.' : 'این ردیف از این به بعد نادیده گرفته می‌شود.'); onDone(); },
+    mutationFn: (productDbId: number | null) => api.post<{ contradicts: boolean }>(`/admin/suppliers/items/${row.itemId}/match`, { productDbId }),
+    onSuccess: (res, productDbId) => {
+      if (res.contradicts) toast.error('وصل شد، ولی مدل، حافظه، کشور یا رنگ این ردیف با کالا یکی نیست و قیمتش اعمال نمی‌شود.');
+      else toast.ok(productDbId ? 'به کالا وصل شد؛ از این به بعد همین ردیف خودکار وصل می‌شود.' : 'این ردیف از این به بعد نادیده گرفته می‌شود.');
+      onDone();
+    },
     onError: (err: Error) => toast.error(err.message),
   });
   useEffect(() => {
@@ -543,7 +624,7 @@ function MatchDialog({ row, onClose, onDone }: { row: ReviewRow; onClose: () => 
             <ul className="space-y-1">
               {results.data.items.map((p) => (
                 <li key={p.id}>
-                  <button type="button" className={`supplier-match-item${row.product?.id === p.id ? ' is-current' : ''}`} disabled={save.isPending} onClick={() => save.mutate(p.id)}>
+                  <button type="button" className={`supplier-match-item${(row.product ?? row.suggestion?.product)?.id === p.id ? ' is-current' : ''}`} disabled={save.isPending} onClick={() => save.mutate(p.id)}>
                     <span>{p.title}{p.color ? ` (${p.color})` : ''}</span>
                     <span className="a-note a-ltr">{p.productId} · {num(p.price)}</span>
                   </button>
