@@ -28,7 +28,9 @@ import { SiteHeader } from './SiteHeader';
 import { scrollPageToTop } from '../lib/scroll';
 import { shopHref } from './landing/shopLinks';
 import { enableCategoryTrackInput } from './categoryTrackInput';
+import { useCartDock } from './useCartDock';
 import './storefront.css';
+import './shop-layout.css';
 
 const SORT_LABELS: Record<CatalogFilters['sort'], string> = {
   featured: 'پیشنهادی',
@@ -144,6 +146,19 @@ export function StorefrontPage() {
   const [mobileTab, setMobileTab] = useState<MobileAppTab>(() => (
     location.hash === '#cart' ? 'cart' : parseMobileTab(searchParams.get('tab'))
   ));
+
+  const cartDock = useCartDock(viewMode, setViewMode, location.hash === '#cart');
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  // The header's height changes with its promo line; the sticky columns start right under it.
+  useEffect(() => {
+    const shell = shellRef.current;
+    const header = shell?.querySelector<HTMLElement>('.topbar');
+    if (!shell || !header) return undefined;
+    const observer = new ResizeObserver(() => shell.style.setProperty('--shop-header-h', `${header.offsetHeight}px`));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   // The tab is written to the URL by the same effect as every other filter.
   // A separate setSearchParams call here raced that effect: tapping «صفحه اصلی»
@@ -459,8 +474,15 @@ export function StorefrontPage() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, groups.length]);
 
   return (
-    <div className="shell shop-shell">
+    <div ref={shellRef} className="shell shop-shell">
       <SiteHeader
+        cart={cartDock.docked ? {
+          count: cartCount(lines),
+          open: cartDock.open,
+          onToggle: cartDock.toggle,
+          buttonRef: cartDock.buttonRef,
+          panel: <CartPanel docked onCheckout={openCheckout} canViewPrices={canViewPrices} />,
+        } : undefined}
         search={search}
         onSearchChange={(value) => {
           setSearch(value);
@@ -506,7 +528,7 @@ export function StorefrontPage() {
 
         {/* Mobile-only Cart View */}
         <div className="mobile-only-cart" style={{ paddingBottom: 100 }}>
-          <CartPanel onCheckout={openCheckout} canViewPrices={canViewPrices} hidePrintLayout onBrowse={() => selectMobileTab('home')} />
+          <CartPanel onCheckout={openCheckout} canViewPrices={canViewPrices} hidePrintLayout={!cartDock.docked || cartDock.open} onBrowse={() => selectMobileTab('home')} />
         </div>
 
         {/* Mobile-only Profile View */}
@@ -640,7 +662,7 @@ export function StorefrontPage() {
         </div>
 
         {/* 3-Column Layout Grid */}
-        <div className={viewMode === 'grid' ? 'layout layout--grid' : 'layout'}>
+        <div className={cartDock.docked ? 'layout layout--docked' : 'layout'}>
           {/* Sidebar (Right Column in RTL) */}
           <aside className={`sidebar${filtersOpen ? ' open' : ''}`}>
             <div className="sidebar-body">
@@ -730,7 +752,7 @@ export function StorefrontPage() {
                       type="button"
                       className={`view-btn${viewMode === 'list' ? ' active' : ''}`}
                       aria-pressed={viewMode === 'list'}
-                      onClick={() => setViewMode('list')}
+                      onClick={() => cartDock.switchView('list')}
                     >
                       <StorefrontArtwork name="quick" size={20} className="view-btn-art" /> خرید سریع
                     </button>
@@ -738,7 +760,7 @@ export function StorefrontPage() {
                       type="button"
                       className={`view-btn${viewMode === 'grid' ? ' active' : ''}`}
                       aria-pressed={viewMode === 'grid'}
-                      onClick={() => setViewMode('grid')}
+                      onClick={() => cartDock.switchView('grid')}
                     >
                       <StorefrontArtwork name="grid" size={20} className="view-btn-art" /> شبکه‌ای
                     </button>
@@ -816,8 +838,8 @@ export function StorefrontPage() {
             )}
           </section>
 
-          {/* Cart Panel (Left Column) */}
-          <CartPanel onCheckout={openCheckout} canViewPrices={canViewPrices} />
+          {/* Cart: the left column, unless it lives in the header (see `cart` above) */}
+          {!cartDock.docked && <CartPanel onCheckout={openCheckout} canViewPrices={canViewPrices} />}
         </div>
       </main>
 

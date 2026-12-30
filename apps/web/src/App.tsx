@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ComponentType } from 'react';
+import { Suspense, lazy, useEffect, useRef, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { scrollPageToTop } from './lib/scroll';
 import { retryImport } from './lib/retryImport';
@@ -71,7 +71,11 @@ function LegacyAccountRedirect({ target }: { target: string }) {
 function ScrollToTopOnNavigate() {
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
+  const shownPath = useRef(pathname);
   useEffect(() => {
+    // The same page with another filter or view is not a new page.
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
     if (navigationType !== 'POP') scrollPageToTop();
   }, [pathname, navigationType]);
   return null;

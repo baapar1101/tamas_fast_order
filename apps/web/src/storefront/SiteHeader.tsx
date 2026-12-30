@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { formatNumber } from '@tamas/shared';
 import { Icon } from '../components/Icon';
@@ -16,10 +16,12 @@ interface SiteHeaderProps {
   onSearchChange?: (value: string) => void;
   /** Opens the sign-in dialog of the page that renders the header. */
   onRequestLogin: () => void;
+  /** Given while the shop's cart lives in the header: an icon that opens it. */
+  cart?: { count: number; open: boolean; onToggle: () => void; buttonRef: Ref<HTMLButtonElement>; panel: ReactNode };
 }
 
 /** The storefront's main header, shared by the home page and the account area. */
-export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeaderProps) {
+export function SiteHeader({ search, onSearchChange, onRequestLogin, cart }: SiteHeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -127,6 +129,23 @@ export function SiteHeader({ search, onSearchChange, onRequestLogin }: SiteHeade
 
         <div className="user-actions">
           <CampaignTab className="site-header-campaign-tab" />
+          {cart && (
+            <div className="header-cart">
+              <button
+                ref={cart.buttonRef}
+                type="button"
+                className="btn btn-icon-only header-cart-btn"
+                onClick={cart.onToggle}
+                title="سبد خرید"
+                aria-label={cart.count > 0 ? `سبد خرید (${formatNumber(cart.count)} عدد)` : 'سبد خرید'}
+                aria-expanded={cart.open}
+              >
+                <Icon name="bag" />
+                {cart.count > 0 && <span key={cart.count} className="badge-count" aria-hidden="true">{formatNumber(cart.count)}</span>}
+              </button>
+              {cart.open && cart.panel}
+            </div>
+          )}
           <ThemeToggle />
           <button
             type="button"

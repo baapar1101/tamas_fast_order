@@ -15,6 +15,8 @@ interface Props {
   hidePrintLayout?: boolean;
   /** Shown on the empty cart so the shopper has a way back to the catalog. */
   onBrowse?: () => void;
+  /** Opened from the header icon instead of standing in its own column. */
+  docked?: boolean;
 }
 
 const WHOLESALE_THRESHOLD = 5_000_000;
@@ -36,7 +38,7 @@ function WhatsAppIcon() {
   );
 }
 
-export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse }: Props) {
+export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse, docked }: Props) {
   const lines = useCart((s) => s.lines);
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
@@ -87,7 +89,7 @@ export function CartPanel({ onCheckout, canViewPrices, hidePrintLayout, onBrowse
   const priceClass = (base: string) => (canViewPrices ? base : `${base} price-obscured`);
 
   return (
-    <aside className="cart cp" id="cart" aria-label="سبد خرید">
+    <aside className={docked ? 'cart cp cart--dock' : 'cart cp'} id="cart" aria-label="سبد خرید">
       <header className="cp-head">
         <span className="cp-head-icon"><Icon name="bag" /></span>
         <div className="cp-head-text">

@@ -291,7 +291,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
       </div>
 
       <div className="card-price-box">
-        {!selectedUnavailable && <div className={canViewPrices ? undefined : 'price-obscured'} style={{ marginBottom: "var(--ds-space-2)" }} aria-label={canViewPrices ? undefined : 'قیمت پس از تأیید حساب نمایش داده می‌شود'}>
+        {!selectedUnavailable && <div className={`card-price-line${canViewPrices ? '' : ' price-obscured'}`} aria-label={canViewPrices ? undefined : 'قیمت پس از تأیید حساب نمایش داده می‌شود'}>
           {hasRealDiscount(selectedVariant.price, selectedVariant.oldPrice) && (
             <span className="card-old-price"><Price amount={selectedVariant.oldPrice!} /></span>
           )}
@@ -299,7 +299,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
         </div>}
 
         {whButtons.length > 0 && (
-          <div className="warehouse-section" style={{ marginBottom: "var(--ds-space-2)" }}>
+          <div className="warehouse-section">
             {whButtons.map((wh) => {
               const n = stockFor(selectedVariant, wh);
               const cartKey = `${selectedVariant.productId}::${wh}`;
@@ -342,8 +342,7 @@ export const ProductCard = memo(function ProductCard({ group, colorMap, canViewP
 
         <Link
           to={`/p/${selectedVariant.productId}`}
-          className="btn"
-          style={{ width: '100%', fontSize: '11.5px', padding: '5px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+          className="btn card-detail-btn"
         >
           <Icon name="eye" /> مشاهده جزئیات
         </Link>

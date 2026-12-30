@@ -615,12 +615,6 @@
   margin-top: var(--ds-space-6);
 }
 
-@media (min-width: 1281px) {
-  .shop-shell .layout--grid {
-    grid-template-columns: 280px minmax(0, 1fr) min(390px, 26vw);
-  }
-}
-
 .sidebar,
 .cart,
 .main-content {
@@ -1753,6 +1747,18 @@
   padding-top: 10px;
   border-top: 1px dashed var(--tamas-border);
 }
+
+.card-detail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-1);
+  width: 100%;
+  padding: 5px var(--ds-space-3);
+  font-size: var(--ds-text-xs);
+  text-decoration: none;
+}
+.card-price-line { margin-bottom: var(--ds-space-2); }
 
 .card-price {
   font-size: 19px;
@@ -2911,7 +2917,7 @@
   .card-price-box > .warehouse-section {
     grid-area: 2 / 1 / 3 / 3;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     gap: var(--tamas-radius-sm);
     width: 100%;
     margin: 0 !important;
